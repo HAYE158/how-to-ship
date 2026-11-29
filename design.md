@@ -4,8 +4,8 @@
 
 | 项目 | 说明 |
 |---|---|
-| 版本 / 状态 | v0.2 · 2026-11-28 · 待人工评审，以下验收均待执行 |
-| 依据 | [PRD v0.2.6](<PRD.md>)、[Design 模板](<docs/docs_prompt/02-design.md>)。首岛规则已同步，见 §6.1 对照表。 |
+| 版本 / 状态 | v0.4 · 2026-11-29 · 待人工评审，以下验收均待执行 |
+| 依据 | [PRD v0.2.8](<PRD.md>)、[Design 模板](<docs/docs_prompt/02-design.md>)。首岛与物品/交互规则已同步，见 §7.1–§7.2 对照表。 |
 | 环境 | Steam / Windows；Godot 4.7.x、带类型标注的 GDScript、房主权威 Steam P2P。具体插件、导出模板组合以两机实测为准。 |
 | 深度 | M0–M2：第一岛公开 Demo 可拆任务；M3：第二岛内部验证后才扩岛；M4–M5：终战、发布回归。正式版目标五岛、1–4 人、简中/英文、键鼠/手柄。 |
 
@@ -56,7 +56,7 @@ GameRoot (Node)
 
 | 场景 / 根节点 | 脚本 | 关键子节点与职责 |
 |---|---|---|
-| Player / CharacterBody3D | player_actor.gd | Interactor、Loadout、SkillSlots[2]、相机挂点；控制分离于角色外观，死亡后解绑输入。 |
+| Player / CharacterBody3D | player_actor.gd | InteractionSensor、PlayerInventory、EquipStateMachine、PlayerVitals、SkillSlots[2]、相机挂点；控制分离于角色外观，死亡后解绑输入。物品与动作细节见 §4。 |
 | Camp / Node3D | camp.gd | Seat[4]、CraftStation、UpgradeZone、领取点、AnimationPlayer；等级决定篝火/小屋等设施，不由动画发放奖励。 |
 | GuideRabbit / CharacterBody3D | guide_rabbit.gd | 对话区、名牌、商兑菜单；与普通兔不同实体 ID，建议不可攻击、不可计入抓兔任务。每人独立对话。 |
 | FishingZone / Area3D | fishing_zone.gd | 水域标签、钓点、捕获表；木杆专用目标与正式鱼竿分表，深海召唤不属于普通掉落表。 |
@@ -65,6 +65,7 @@ GameRoot (Node)
 | Boat / RigidBody3D | boat.gd | 舵位、炮位、船仓、弹射点、重召计时；模型与浮力体分开。个人载具复用座位/召唤接口。 |
 | Surfboard / RigidBody3D | surfboard.gd | 读取房主水域标签；浅海航行 → 深海越界沉没 → 解除骑乘并进入个人载具冷却。 |
 | ReviveBody / Node3D | revive_body.gd | 拾取区、炮位挂点、预测弧线；表现随角色死亡序号创建/销毁，不把尸体刚体当权威状态。 |
+| WorldItem / Area3D | world_item.gd | 拾取区、世界模型（引用 `ItemData.world_model`）、描边高亮、提示锚点；销毁只发事件，不掉落副本。 |
 | School / Area3D（岛二） | school.gd | 鱼群体积与群 ID；网区检测整群入网，不同步每根网绳。 |
 
 ## 3. 核心状态机与数据流
@@ -105,22 +106,75 @@ GameRoot (Node)
 | `revive_resolved(death_id: String, actor_id: String, position: Vector3, hit: bool)` | 战斗 → 玩家/表现 | 命中时房主一次裁决伤害和复活；未命中不据此创建角色。 |
 | `world_snapshot(tick: int, revision: int, entities: Array)` | 房主 → 客户端 | 载具位置/速度按快照插值，关键事务可靠有序；丢位置包不重放交易。 |
 
-## 4. 数据结构与持久化设计
+## 4. 玩家物品、交互与动作系统设计
+
+### 4.1 数据结构与可扩展性（GDScript + Custom Resource）
+
+* **`ItemData`（自定义 Resource）**：
+  * `item_id: StringName`（稳定 ID，用于存档与联机同步）
+  * `hold_category: HoldCategory`（枚举：`UNARMED / ONE_HAND_SMALL / ONE_HAND_MELEE / TWO_HAND_LONG / PISTOL / TWO_HAND_CARRY`，预留扩展）
+  * `max_stack: int = 1`（当前食物统一填 `1`，后期改数值即可开启堆叠）
+  * `heal_amount: float` / `hunger_restore: float`（食物属性，后期配表）
+  * `can_drop: bool = true`
+  * `world_model: PackedScene`（地面掉落与队友可见的世界模型，必须与贴图配套交付）
+  * `view_model: PackedScene`（第一人称手持视图模型，与 `world_model` 共用贴图与配色）
+  * `icon: Texture2D`（快捷栏与商店图标，外观必须与模型一致）
+  * `albedo: Texture2D`（该物品的贴图；两个模型的内嵌材质引用同一份，不另存第二套）
+  * `lod_model: PackedScene`（可选低模，轮廓与比例须与主模型一致）
+* **`PlayerInventory`（组件，挂于玩家节点下）**：
+  * `slot_capacity: int = 4`（动态数组 `slots: Array[InventorySlot]`，通过 `resize_capacity(new_cap: int)` 支持后期道具/升级扩容，严禁在 UI 或输入层硬编码 `4`）。
+  * `active_slot_index: int = -1`（`-1` 表示空手；按当前已激活的槽位键时，直接置回 `-1` 实现同键收起）。
+  * `overflow_held_item: InventorySlot = null`（用于 **B3 满栏临时手持**；当 `overflow_held_item != null` 时，切换槽位或收起会自动触发 `drop_overflow_item()` 将其丢弃在玩家面前）。
+  * `carry_entity: Node = null`（用于 **B5 双手搬运**，独立于快捷栏；进入搬运时暂存 `prev_slot_index`，放下后恢复）。
+
+**动物同样按 ID 绑定资源。** `SpeciesDef` 带 `world_model`、`albedo` 与 `icon`；生态实例、尸体与掉落物共用同一个 `world_model`，不单独为拾取再做一份模型。模型或贴图缺失时，由 §5 的 `AssetBinding` 提供占位体并登记进缺失清单，不静默显示纯白。
+
+### 4.2 交互检测与高亮（`InteractionSensor`）
+
+* 第一人称相机发射射线（`RayCast3D`），检测 `Interactable` 层。
+* 命中多个重叠碰撞体时，按“准心夹角最小 → 距离最近”选出唯一 `focused_target`。
+* 目标切换时，通过信号通知目标节点的描边/高亮组件（Outline Shader 或 Overlay Material）开关高亮，并更新 HUD 准心提示文本（如 `[E] 拾取木杆` / `[E] 交谈`）。
+
+### 4.3 动作状态机与视角分离
+
+* **输入覆盖策略**：`EquipStateMachine` 记录 `target_slot_index`。快速连续切换（如 `2 → 3 → 1`）时，仅刷新 `target_slot_index` 并中断当前切出/切入动画，直接向最终目标过渡，不建立动画队列。
+* **拾取拉伸表现**：通过局部手部骨骼/节点缩放或 Tween 实现“手部变形拉伸拾取”，不依赖按物品定制的拾取动画资产。
+* **第一 / 第三人称表现**：
+  * 第一人称手臂挂于相机视图模型节点，由移动速度驱动水平正弦摆动（行走小幅、奔跑大幅）。
+  * 第三人称/队友可见模型使用 `AnimationTree` 上下半身混合（UpperBody Mask 维持 `hold_category` 对应持姿与使用/进食动作，LowerBody 播放移动混合树）。
+* **效果同步**：近战命中框（Hitbox）开关与进食结算（`consume_commit`）均通过 `AnimationPlayer` 的 **Call Method Track** 在指定帧触发；动作被中断时未走到该帧即自动取消，不做额外回滚。
+
+### 4.4 生存数值与载具输入上下文
+
+* **`PlayerVitals`（组件）**：维护 `health` 与 `hunger`，由房主权威结算进食恢复与饥饿衰减，通过带类型信号通知本地 HUD 刷新。
+* **输入上下文切换（`InputContext`）**：
+  * `ON_FOOT` / `PASSENGER`：快捷栏数字键、滚轮、手柄切槽生效；主动技能键独立响应。
+  * `HELM_DRIVER`（掌舵）：自动记录 `prev_slot_index` 并将手持状态置为空手；锁定切槽输入；HUD 发出 `hide_hotbar` 信号隐去快捷物品栏，切换显示操船、开炮与载具技能键位提示。离舵后恢复 `prev_slot_index` 并重新显示快捷栏。
+
+### 4.5 联机权威与同步边界
+
+* **拾取仲裁**：客户端按 `E` 仅向房主发送 `rpc_request_pickup(world_item_id)`；房主校验该世界实体是否仍存在，成功后销毁世界实体并下发 `rpc_grant_item(peer_id, item_id, slot_or_overflow)`，确保两人同帧拾取不复制物品。
+* **丢弃与进食**：丢弃请求由房主在玩家前方生成世界物品实体；进食生效帧由本地动画触发请求，房主校验玩家当前确实持有该食物后扣减槽位并结算 `PlayerVitals`，广播动作状态给其余客户端播放表现。
+* **存档边界**：仅持久化 `slot_capacity` 与各槽位内的 `item_id`、数量等稳定数据；临时手持物（`overflow_held_item`）与双手搬运状态不直接写为节点引用。
+
+## 5. 数据结构与持久化设计
 
 | 数据 / 类型 | 必要字段与不变量 |
 |---|---|
 | `IslandDef / EncounterDef`（Resource） | `id, zones, camp_elite_id, water_boss_id, first_clear_rewards, next_island_id, feature_flags`。首岛额外登记钳将军船权；第五岛目的地为终局。 |
-| `SpeciesDef / RodDef / RecipeDef`（Resource） | 物种、生态容量、血量、行为与掉落；竿具目标标签和区域；配方原料数量、点数、最低设施与来源提示键。普通与首领蜜獾分 ID、刷新池、奖励表。 |
+| `SpeciesDef / RodDef / RecipeDef`（Resource） | 物种、生态容量、血量、行为与掉落；物种必带 `world_model, albedo, icon`，生态实例、尸体与掉落共用同一模型。竿具目标标签和区域；配方原料数量、点数、最低设施与来源提示键。普通与首领蜜獾分 ID、刷新池、奖励表。 |
 | `GearDef / SkillDef / VehicleDef`（Resource） | 最低营地等级、价格、攻击动作（小刀刺、球棍挥，木棍动作待调）；载具通航区和越界行为（冲浪板：浅海通航、入深海沉没；船：允许进深海）、冷却与座位。技能独立配置载体、冷却与落点。 |
 | `WorldSave`（JSON） | `schema_version:int, world_id:String, revision:int, island_id:String, camp_level:int, points:int, port_stock:Dictionary, quest_items:Dictionary, first_clears:Array, entitlements:Array, purchased:Array, rabbit_count:int, quest_flags:Array, exit_flags:Array`。点数非负；首胜与对应道具/权利在同一版本提交。 |
 | `PlayerRecord`（随房主世界保存） | 稳定玩家 ID → `pistol_claimed:bool, personal_grants:Array, equipped_ids:Array, active_skills:Array`（两个主动槽）。个人赠枪不等于给全队重复增加可售库存；共享装备使用权与个人当前装配分开。 |
+| `ItemData / InventorySlot`（Resource / 值对象） | `item_id, hold_category, max_stack, can_drop, world_model, view_model, icon, albedo, lod_model` 与食物数值字段；模型与贴图必填，缺项进缺失清单。槽位只存稳定数据，`slot_capacity` 随存档升级，`overflow_held_item` 与 `carry_entity` 仅为运行期状态，不写节点引用。 |
+| `AssetBinding / AssetManifest`（Resource / JSON） | `stable_id → world_model, view_model, icon, albedo, lod, license, source`，按 `item_id`／物种 ID 与配置对齐；缺失项写入 `missing_assets:Array`，开发构建只告警，正式构建拒绝出包。 |
 | `CargoLot / EncounterRun / Life / UpgradeTxn` | 批次 ID、数量、唯一容器/终态；遭遇 ID、首领类型、阶段、截止 tick；玩家死亡序号与发射标记；升级事务 ID、源/目标等级、道具与完成标记。位置快照、动画帧不写入长期成长。 |
 
 **存储边界（首版提案）：** `user://worlds/<world_id>/save.json` 由房主写入；设置、改键、语言另存本机。卸港、打包、兑换、首胜、领枪、购买、升级、离岛等有价值变更在同一事务提交点保存。写临时文件并校验，成功后替换，保留上一份有效备份；保存失败不广播持久交易成功，提示房主重试。Steam 云同步已提交文件，不合并两个房主账本。新字段有默认值，未知高版本拒绝覆盖；读取失败先验备份，再提示选择恢复，不静默建新档。
 
 **恢复约定：** 升级先持久化待办并预留道具，砸落结束后一次提交扣物、等级和解锁；过场中断则重载后安全完成同一待办。船仓按稳定船 ID 保存，不自动卸货。蜜獾挑战资格以 `entitlements` 中的岛屿遭遇 ID 保存；开战后团灭或断线只清遭遇实例，保留已付费资格。首胜、去资格与发升级道具同次提交，避免重复收费或有首胜无道具。
 
-## 5. 关键算法与边界处理
+## 6. 关键算法与边界处理
 
 | 场景 | 裁决与验收重点（待测） |
 |---|---|
@@ -130,32 +184,42 @@ GameRoot (Node)
 | 操作与可读性 | 图形/动作加声音提示蓄力、收网、追击、Boss 时间与冷却，不依赖颜色；改键和手柄均能打包、领枪、投掷、施放两技能、重试。逐条在简中/英文验证缺料、拒绝原因和窄屏布局。 |
 | Demo 测试入口 | 仅开发构建、隔离测试档；可注入升级道具、安排占座/模拟多端、切到升级后刷新池、准备船与礁槽复战。走正式校验与演出，不向正式档授资格，不作为新档通关测试的替代。 |
 | 放行顺序 | M0 两机同船返港、打包一次（测试船不写正式进度）；M1 实现蜜獾与免费重试，从新档实测近战首胜、升营、手枪胜蟹、得船进深海。M2 验证四人 30 分钟无崩溃/重复奖励，测复活、深浅水边界、过场中断重载；巨蟹首次交手以 5 名新手中 4 人辨认反击为观察目标。M3 内测满载返港/抛货/伏击及两种毁船；正式版四人 60 分钟无崩溃或账本分歧。 |
-| 后续扩展 | 岛二“剑吻”验证个人载具追击；岛三装甲车与狭道、岛四狭水道多部位、岛五免费飞行与原创风暴终战。上一代装备能打下岛初期精英；每种最终代主武器均需单人可达的输出窗口，含近战。宽松/标准优先调动作预警而非只加血。岛三、五的具体陆水场地见 §6.2。 |
+| 后续扩展 | 岛二“剑吻”验证个人载具追击；岛三装甲车与狭道、岛四狭水道多部位、岛五免费飞行与原创风暴终战。上一代装备能打下岛初期精英；每种最终代主武器均需单人可达的输出窗口，含近战。宽松/标准优先调动作预警而非只加血。岛三、五的具体陆水场地见 §7.3。 |
 
-## 6. 技术风险与待定项
+## 7. 技术风险与待定项
 
-### 6.1 首岛规则对照（已同步）
+### 7.1 首岛规则对照（已同步）
 
 | 产品规则 | 房主验收 |
 |---|---|
-| [0/1 级营地](<PRD.md#L59-L72>) | 新档可卖蟹虾单品、买近战武器；升营前无免费手枪或冲浪板购买资格。 |
-| [Boss 蜜獾与普通蜜獾](<PRD.md#L104-L118>) | 小刀刺与球棍挥均有反击窗口；团灭再战不扣点。升营后普通版按独立配置生成。 |
-| [钳将军与深海入口](<PRD.md#L192-L205>) | 先验证无船用手枪首胜；另测冲浪板浅海走位和越界沉没，再验证首船能带全队进入深海。 |
-| [实施与回归](<PRD.md#L240-L246>) | 蜜獾开发在 M1，不是 M2 才引入；M2 做平衡与多人回归。 |
+| [0/1 级营地](<PRD.md#L63-L68>) | 新档可卖蟹虾单品、买近战武器；升营前无免费手枪或冲浪板购买资格。 |
+| [Boss 蜜獾与普通蜜獾](<PRD.md#L106-L122>) | 小刀刺与球棍挥均有反击窗口；团灭再战不扣点。升营后普通版按独立配置生成。 |
+| [钳将军与深海入口](<PRD.md#L252-L263>) | 先验证无船用手枪首胜；另测冲浪板浅海走位和越界沉没，再验证首船能带全队进入深海。 |
+| [实施与回归](<PRD.md#L300-L307>) | 蜜獾开发在 M1，不是 M2 才引入；M2 做平衡与多人回归。 |
 
-### 6.2 待评审与验证
+### 7.2 物品、交互与动作对照（已同步）
+
+| 产品规则 | 房主／本地验收 |
+|---|---|
+| [物品栏、拾取与动作](<PRD.md#L165-L215>) | 快捷栏按 `slot_capacity` 生成，UI 与输入层不硬编码 4 格；同键取出/收回回到空手；满栏拾取走 `overflow_held_item`，切槽或收起时落于玩家面前地面；双手搬运不占快捷栏，放下恢复原槽位。 |
+| [拾取仲裁](<PRD.md#L175-L183>) | 同一世界物品只被一名玩家取得，其余客户端立即移除；丢弃由房主生成世界实体，客户端不自建可拾取物。 |
+| [进食与掌舵](<PRD.md#L196-L205>) | 进食只在生效帧由房主扣物并结算 `PlayerVitals`，中断不扣减、生效后不可退回；掌舵锁切槽并隐藏快捷栏，离舵恢复原槽位与 HUD。 |
+| [模型与贴图的实体对应](<PRD.md#L207-L215>) | 每个物种与每把枪都有 `world_model`、`view_model`、`albedo`、`icon`；掉落、手持与队友视角同源；资产清单按 ID 对齐，缺项进缺失清单；正式构建不出现纯白、丢材质或只剩图标。 |
+
+### 7.3 待评审与验证
 
 1. **近战手感：** 用小刀刺和球棍挥分别测旋转后能否安全接近、出手、撤离；木棍具体动作、武器价格与硬直时长待调。
 2. **深海边界：** 在边界前显示深海标记和冲浪板下沉提示。房主按区域判定一次沉没、解除骑乘；建议骑手退回最近浅海安全点。徒步或骑板不能取得深海准入，乘船队员不要求各自占舵。边界宽度与落点待测。
 3. **后续岛怎样套用新规则？** 请确认岩甲巨犀是升级精英还是守关者，岛五是否作为空战终局例外。现阶段仅定义配置槽，不臆造替代 Boss。
 4. **联机与数据风险：** 锁版前测试弱网越界、同时开战、团灭重载免费重试、断电恢复与同人换局领枪。正式新档通路不得依赖开发入口。
 5. **数值与内容留白：** 普通蜜獾血量差、召唤价格、技能/车辆冷却、阶段上限、追猎阈值、网宽、动物刷新、枕木附加功能与隐藏奖励均留数据或试玩记录。素材许可台账覆盖船、角色、Boss、音效与字体；成就订阅里程碑，不反向修改游戏进度。
+6. **贴图化后的预算（v0.4）：** 《小型动物模型规范》v0.2 已推翻 v0.1 的「单材质、顶点色、无贴图」约定，小型动物改为必带 1 张 ≤512×512 albedo。新的 GLB 体积上限（≤500 KB）、图集复用方案、统一调色板是否直接画进贴图，需美术确认后再定逐物种预算；确认前不按旧的无贴图预算出包。
 
 ### 质量门禁自检报告
 
 | 检查项 | 状态 | 结论 |
 |---|---|---|
-| PRD 覆盖度 | WARNING | 首岛规则、岛二内测及成长有模块落点；后续陆水 Boss 的具体身份仍待策划。 |
+| PRD 覆盖度 | WARNING | 首岛规则、物品／交互与动作（§4）、模型与贴图绑定（§5）、岛二内测及成长均有模块落点；后续陆水 Boss 的具体身份仍待策划。 |
 | 耦合度与通信 | PASS | 输入、权威事务、复制、表现单向传递；奖励不在 UI、动画或访客端发放。 |
 | 状态与持久化 | PASS | 已定义挑战资格跨团灭/重载、首胜原子发物、过场恢复与领枪去重；运行验证待执行。 |
 | 可开发性 | PASS | 可按 M1 拆近战、召唤重试、升营、领枪购板、浅海战及深海准入任务；价格与窗口留待试玩。 |
