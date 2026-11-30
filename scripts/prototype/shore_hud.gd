@@ -1,0 +1,270 @@
+extends CanvasLayer
+
+signal host_requested
+signal join_requested(address: String)
+signal leave_requested
+signal close_requested
+
+const Cooking := preload("res://scripts/prototype/crab_cooking.gd")
+const Hotbar := preload("res://scripts/prototype/shore_hotbar.gd")
+const INK := Color("#eef9ed")
+const MINT := Color("#9ce8d3")
+const GOLD := Color("#ffd58c")
+
+var menu: PanelContainer
+var _room: Label
+var _room_status: Label
+var _points: Label
+var _objective: Label
+var _prompt: Label
+var _notice: Label
+var _roast_panel: PanelContainer
+var _roast_status: Label
+var _heat_bar: ProgressBar
+var _window_bar: ProgressBar
+var _reticle: Label
+var _hit_flash: Tween
+var _address: LineEdit
+var _host: Button
+var _join: Button
+var _leave: Button
+var _feedback: PanelContainer
+var _hotbar := Hotbar.new()
+
+
+func _ready() -> void:
+	var ui := Control.new()
+	add_child(ui)
+	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var top := _dock(ui, Control.PRESET_TOP_WIDE, Vector4(22, 18, -22, 18))
+	var header := HBoxContainer.new()
+	top.add_child(header)
+	header.add_theme_constant_override("separation", 24)
+	_objective = _label("到木杆架钓蟹，或转身沿路牌前往近战练习区", 18)
+	_objective.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_objective)
+	_points = _label("营地点数  0", 20, GOLD)
+	header.add_child(_points)
+	_build_roast_panel(ui)
+
+	_reticle = _label("+", 22)
+	ui.add_child(_reticle)
+	_reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
+	_reticle.offset_left = -8
+	_reticle.offset_top = -16
+
+	var bottom := VBoxContainer.new()
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.alignment = BoxContainer.ALIGNMENT_END
+	bottom.add_theme_constant_override("separation", 7)
+	ui.add_child(bottom)
+	bottom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.offset_left = -325
+	bottom.offset_top = -185
+	bottom.offset_right = 325
+	bottom.offset_bottom = -18
+
+	_feedback = PanelContainer.new()
+	_feedback.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_feedback.add_theme_stylebox_override("panel", _panel(Color("#19292fdd"), Color("#4b6468")))
+	var feedback_text := VBoxContainer.new()
+	feedback_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_feedback.add_child(feedback_text)
+	bottom.add_child(_feedback)
+	_feedback.hide()
+
+	var guide := _label("WASD 移动  ·  E 交互  ·  1–8 取出/收回  ·  左键使用  ·  V 切视角", 14, MINT)
+	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	guide.add_theme_color_override("font_outline_color", Color("#15252bed"))
+	guide.add_theme_constant_override("outline_size", 5)
+	_prompt = _label("", 19)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_notice = _label("", 15, GOLD)
+	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	feedback_text.add_child(_prompt)
+	feedback_text.add_child(_notice)
+	bottom.add_child(_hotbar)
+	bottom.add_child(guide)
+
+	_room = _label("单人  ·  F1 局域网", 15, MINT)
+	ui.add_child(_room)
+	_room.position = Vector2(24, 74)
+	_build_menu(ui)
+
+
+func show_inventory(items: PackedInt32Array, active: int, points: int, objective: String) -> void:
+	_points.text = "营地点数  %d" % points
+	_objective.text = objective
+	_hotbar.update_items(items, active)
+
+
+func show_prompt(action: String, notice: String) -> void:
+	_prompt.text = action
+	_notice.text = notice
+	_prompt.visible = not action.is_empty()
+	_notice.visible = not notice.is_empty()
+	_feedback.visible = _prompt.visible or _notice.visible
+
+
+func show_melee_hit() -> void:
+	if _hit_flash != null and _hit_flash.is_running():
+		_hit_flash.kill()
+	_reticle.text = "×"
+	_reticle.add_theme_color_override("font_color", GOLD)
+	_hit_flash = create_tween()
+	_hit_flash.tween_interval(0.21)
+	_hit_flash.tween_callback(func() -> void:
+		_reticle.text = "+"
+		_reticle.add_theme_color_override("font_color", INK))
+
+
+func show_roast(stage: int, elapsed_ms: int) -> void:
+	_roast_panel.visible = stage != Cooking.EMPTY
+	if stage == Cooking.EMPTY:
+		return
+	_heat_bar.value = mini(elapsed_ms, Cooking.READY_MS)
+	_window_bar.value = clampi(elapsed_ms - Cooking.READY_MS, 0,
+			Cooking.GOOD_UNTIL_MS - Cooking.READY_MS)
+	match stage:
+		Cooking.HEATING:
+			var seconds := ceili(maxi(Cooking.READY_MS - elapsed_ms, 0) / 1000.0)
+			_roast_status.text = "预计 30 秒 · 还需 %d 秒" % seconds
+			_roast_status.add_theme_color_override("font_color", GOLD)
+		Cooking.GOOD:
+			var seconds := ceili(maxi(Cooking.GOOD_UNTIL_MS - elapsed_ms, 0) / 1000.0)
+			_roast_status.text = "良好品质 · 剩余 %d 秒" % seconds if seconds > 0 else "良好品质 · 现在取下"
+			_roast_status.add_theme_color_override("font_color", MINT)
+		Cooking.ORDINARY:
+			_roast_status.text = "已超过 50 秒 · 普通品质"
+			_roast_status.add_theme_color_override("font_color", GOLD)
+
+
+func _build_roast_panel(ui: Control) -> void:
+	var body := _dock(ui, Control.PRESET_TOP_RIGHT, Vector4(-298, 74, -22, 74))
+	_roast_panel = body.get_parent() as PanelContainer
+	body.add_child(_label("烤蟹", 16))
+	_roast_status = _label("", 17, GOLD)
+	body.add_child(_roast_status)
+	var timeline := HBoxContainer.new()
+	timeline.add_theme_constant_override("separation", 4)
+	body.add_child(timeline)
+	_heat_bar = _roast_bar(timeline, Cooking.READY_MS, GOLD)
+	_window_bar = _roast_bar(timeline, Cooking.GOOD_UNTIL_MS - Cooking.READY_MS, MINT)
+	body.add_child(_label("0–30 秒烤制   ·   30–50 秒良好", 13, MINT))
+	_roast_panel.hide()
+
+
+func _roast_bar(parent: Container, range_ms: int, color: Color) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.max_value = range_ms
+	bar.step = 0.0
+	bar.show_percentage = false
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.size_flags_stretch_ratio = float(range_ms) / Cooking.READY_MS
+	bar.custom_minimum_size.y = 5.0
+	var background := StyleBoxFlat.new()
+	background.bg_color = Color("#2c3d40")
+	background.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", background)
+	var fill := background.duplicate() as StyleBoxFlat
+	fill.bg_color = color
+	bar.add_theme_stylebox_override("fill", fill)
+	parent.add_child(bar)
+	return bar
+
+
+func set_menu_open(open: bool) -> void:
+	menu.visible = open
+	_reticle.visible = not open
+	if not open:
+		_address.release_focus()
+
+
+func update_room(title: String, detail: String, offline: bool) -> void:
+	_room.text = title + "  ·  F1 局域网"
+	_room_status.text = detail
+	_host.disabled = not offline
+	_join.disabled = not offline
+	_address.editable = offline
+	_leave.disabled = offline
+
+
+func _build_menu(ui: Control) -> void:
+	var body := _dock(ui, Control.PRESET_CENTER, Vector4(-210, -137, 210, 137))
+	menu = body.get_parent() as PanelContainer
+	var title := _label("局域网测试", 26)
+	body.add_child(title)
+	_room_status = _label("", 14, MINT)
+	_room_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_room_status.custom_minimum_size.y = 44
+	body.add_child(_room_status)
+	_address = LineEdit.new()
+	_address.placeholder_text = "房主局域网 IP，例如 192.168.1.20"
+	_address.max_length = 64
+	body.add_child(_address)
+	_address.text_submitted.connect(func(address: String) -> void:
+		if not _join.disabled:
+			join_requested.emit(address)
+	)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 8)
+	body.add_child(actions)
+	_host = _button(actions, "创建房间")
+	_join = _button(actions, "加入房间")
+	_leave = _button(actions, "离开房间")
+	_host.pressed.connect(func() -> void: host_requested.emit())
+	_join.pressed.connect(func() -> void: join_requested.emit(_address.text))
+	_leave.pressed.connect(func() -> void: leave_requested.emit())
+	var close := _button(body, "返回游戏")
+	close.pressed.connect(func() -> void: close_requested.emit())
+	set_menu_open(false)
+
+
+func _dock(ui: Control, preset: int, offsets: Vector4) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", _panel(Color("#19292fee"), Color("#4b6468")))
+	ui.add_child(panel)
+	panel.set_anchors_and_offsets_preset(preset)
+	panel.offset_left = offsets.x
+	panel.offset_top = offsets.y
+	panel.offset_right = offsets.z
+	panel.offset_bottom = offsets.w
+	var body := VBoxContainer.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_theme_constant_override("separation", 6)
+	panel.add_child(body)
+	return body
+
+
+func _label(value: String, size: int, color := INK) -> Label:
+	var item := Label.new()
+	item.text = value
+	item.add_theme_font_size_override("font_size", size)
+	item.add_theme_color_override("font_color", color)
+	return item
+
+
+func _button(container: Container, caption: String) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	container.add_child(button)
+	return button
+
+
+func _panel(bg: Color, edge: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = edge
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	return style

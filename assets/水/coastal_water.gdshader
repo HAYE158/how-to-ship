@@ -9,6 +9,7 @@ uniform float visibility_depth : hint_range(0.5, 20.0, 0.1) = 4.8;
 uniform float foam_width : hint_range(0.01, 1.0, 0.01) = 0.24;
 uniform float wave_height : hint_range(0.0, 0.5, 0.01) = 0.12;
 uniform float wave_speed : hint_range(0.0, 3.0, 0.05) = 0.85;
+uniform float preview_wave_time = -1.0;
 uniform float surface_detail : hint_range(0.0, 1.0, 0.01) = 0.65;
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 
@@ -40,8 +41,9 @@ float value_noise(vec2 point) {
 
 void vertex() {
 	vec2 xz = VERTEX.xz;
-	float phase_a = dot(xz, SWELL_A) - TIME * wave_speed;
-	float phase_b = dot(xz, SWELL_B) - TIME * wave_speed * 1.46;
+	float wave_time = preview_wave_time >= 0.0 ? preview_wave_time : TIME;
+	float phase_a = dot(xz, SWELL_A) - wave_time * wave_speed;
+	float phase_b = dot(xz, SWELL_B) - wave_time * wave_speed * 1.46;
 	VERTEX.y += wave_height * (0.66 * sin(phase_a) + 0.34 * sin(phase_b));
 	water_position = VERTEX;
 }
@@ -110,9 +112,10 @@ void fragment() {
 	vec2 xz = water_position.xz;
 	float ripple_a = dot(xz, vec2(3.8, 2.4)) - TIME * 1.46;
 	float ripple_b = dot(xz, vec2(-2.8, 5.0)) + TIME * 1.19;
+	float wave_time = preview_wave_time >= 0.0 ? preview_wave_time : TIME;
 	vec2 slope = wave_height * (
-		SWELL_A * 0.66 * cos(dot(xz, SWELL_A) - TIME * wave_speed)
-		+ SWELL_B * 0.34 * cos(dot(xz, SWELL_B) - TIME * wave_speed * 1.46)
+		SWELL_A * 0.66 * cos(dot(xz, SWELL_A) - wave_time * wave_speed)
+		+ SWELL_B * 0.34 * cos(dot(xz, SWELL_B) - wave_time * wave_speed * 1.46)
 	);
 	slope += surface_detail * (vec2(0.077, 0.055) * cos(ripple_a) + vec2(-0.048, 0.069) * cos(ripple_b));
 	NORMAL = normalize(mat3(VIEW_MATRIX) * vec3(-slope.x, 1.0, -slope.y));

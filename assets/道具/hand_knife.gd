@@ -32,6 +32,23 @@ func toggle_blade() -> bool:
 	return set_blade_open(not _open)
 
 
+## 手持切换以同一个进度驱动刀片和手臂，切换中途也可以反向取出或收回。
+func pose_deployment(amount: float) -> void:
+	if fixed_blade:
+		return
+	if animations.assigned_animation != &"deploy":
+		animations.play(&"deploy")
+	animations.pause()
+	var progress := clampf(amount, 0.0, 1.0)
+	animations.seek(animations.get_animation(&"deploy").length * progress, true)
+	_open = progress == 1.0
+
+
+func blade_grip_point() -> Vector3:
+	var blade := edge_start.get_parent() as Node3D
+	return blade.transform * (edge_start.position.lerp(edge_tip.position, 0.30) + Vector3(-0.035, 0, -0.031))
+
+
 func set_blade_open(open: bool, animated: bool = true) -> bool:
 	if fixed_blade:
 		return open
