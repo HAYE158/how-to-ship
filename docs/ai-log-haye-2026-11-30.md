@@ -4,10 +4,10 @@
 
 | 项目 | 内容 |
 |---|---|
-| 编写 | xianyan · 2026-11-30 |
+| 编写 | haye · 2026-11-30 |
 | 协作工具 | Codex |
-| 关联文档 | [PRD v0.2.11](../PRD.md) · [Design v0.6](../design.md) · [前一日 AI-Log](ai-log-xianyan-2026-11-29.md) |
-| 记录方式 | 承接 `LOG-007`，本文件从 `LOG-008` 起按实际顺序追加 |
+| 关联文档 | [PRD v0.2.11](../PRD.md) · [Design v0.6](../design.md) · [xianyan 的 AI-Log](ai-log-xianyan-2026-11-29.md) |
+| 记录方式 | 承接 xianyan 的 `LOG-007`，本文件从 `LOG-008` 起按实际顺序追加 |
 
 ## 1. 协作记录索引
 
