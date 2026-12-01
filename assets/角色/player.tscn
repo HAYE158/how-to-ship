@@ -12,7 +12,9 @@ radius = 0.25
 
 [node name="Player" type="CharacterBody3D"]
 collision_layer = 2
-collision_mask = 1
+collision_mask = 193
+platform_floor_layers = 128
+platform_on_leave = 2
 script = ExtResource("1_player")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
@@ -29,6 +31,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.58, 0)
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraRig/PitchPivot"]
 spring_length = 3.2
 margin = 0.2
+collision_mask = 129
 shape = SubResource("SphereShape3D_arm")
 
 [node name="Camera3D" type="Camera3D" parent="CameraRig/PitchPivot/SpringArm3D"]

@@ -1,6 +1,7 @@
 extends Node3D
 
 enum Mode { OFFLINE, HOST, CONNECTING, CLIENT }
+enum BoatTransfer { REPOSITION, BOARD, ASHORE }
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Item := Items.Id
 const PLAYER_SCENE := preload("res://assets/角色/player.tscn")
@@ -10,17 +11,23 @@ const Props := preload("res://scripts/prototype/shore_props.gd")
 const Hud := preload("res://scripts/prototype/shore_hud.gd")
 const MeleeAttack := preload("res://scripts/prototype/melee_attack.gd")
 const Wildlife := preload("res://scripts/prototype/shore_wildlife.gd")
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const MELEE_LAYERS := Props.MeleePractice.HIT_LAYER | Wildlife.HIT_LAYER
 const PORT := 7000
 const MAX_PLAYERS := 4
 const PACK_POINTS := 10
 const INTERACT_RANGE := 2.8
 const POSE_INTERVAL := 0.075
+const BOARD_LOCK_MS := 300
+
+@export var layout_path: NodePath = ^"../ShoreLayout"
 
 
 class Angler:
 	var items := PackedInt32Array()
 	var active := -1
+	var overflow := Item.EMPTY
+	var last_drop := 0
 	var rod := -1
 	var fishing := Fishing.IDLE
 	var deadline := 0
@@ -33,6 +40,8 @@ class Angler:
 	var position := Vector3.ZERO
 	var yaw := 0.0
 	var speed := 0.0
+	var boat_ready_at := 0
+	var was_aboard := false
 	var melee_started := -1
 	var melee_aim := Vector3.FORWARD
 	var melee_sample := 0.0
@@ -41,7 +50,19 @@ class Angler:
 	var melee_ready_at := 0
 
 	func selected() -> int:
+		if overflow != Item.EMPTY:
+			return overflow
 		return items[active] if active >= 0 else Item.EMPTY
+
+	func remove_selected() -> void:
+		if overflow != Item.EMPTY:
+			overflow = Item.EMPTY
+		elif active >= 0:
+			items[active] = Item.EMPTY
+		active = -1
+
+	func hands_busy(now: int) -> bool:
+		return fishing != Fishing.IDLE or (melee_started >= 0 and now < melee_ready_at)
 
 	func tell(message: String) -> void:
 		notice = message
@@ -56,6 +77,7 @@ var _mode := Mode.OFFLINE
 var _anglers: Dictionary[int, Angler] = {}
 var _remote_players: Dictionary[int, Player] = {}
 var _snapshot: Dictionary = {}
+var _weapons_in_use := 0
 var _spawn := Vector3.ZERO
 var _points := 0
 var _roast_started := -1
@@ -66,6 +88,9 @@ var _time_to_pose := 0.0
 var _connection_deadline := 0
 var _last_notice := -1
 var _notice_until := 0
+var _canoe: Canoe
+var _landing: Marker3D
+var _remote_rowing_until := 0
 
 
 func _ready() -> void:
@@ -87,12 +112,16 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_spawn = _player.global_position
+	var layout: Node3D = get_node(layout_path)
 	add_child(_props)
 	var space := _player.get_world_3d().direct_space_state
-	_props.build(space, $"../CoastalWater")
+	_props.build(space, $"../CoastalWater", layout)
+	_canoe = layout.get_node("CanoeMooring/Canoe")
+	_landing = layout.get_node("CanoeJetty/Landing")
+	_canoe.configure(func(point: Vector3) -> float: return _props.sample_wave(point, _props.wave_time).x)
 	_wildlife.name = "Wildlife"
 	add_child(_wildlife)
-	_wildlife.build(space)
+	_wildlife.build(layout.get_node("WildlifeSpawns"))
 	_anglers[1] = _new_angler()
 	_ready_to_play = true
 	_player.controls_enabled = true
@@ -110,13 +139,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not _can_play() or not event.pressed or event.echo:
 		return
 	var key: Key = event.physical_keycode
-	if key >= KEY_1 and key < KEY_1 + Items.SLOT_COUNT:
+	if _canoe.rower_id == multiplayer.get_unique_id():
+		if key == KEY_E:
+			_send_action(&"boat_stand")
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"drop_item"):
+		_send_action(&"drop", int(_own_state().get("held", Item.EMPTY)))
+		get_viewport().set_input_as_handled()
+	elif key >= KEY_1 and key < KEY_1 + Items.SLOT_COUNT:
 		_send_action(&"select", key - KEY_1)
 		get_viewport().set_input_as_handled()
 	elif key == KEY_E:
 		var own := _own_state()
+		var boat_action := _boat_focus()
 		if int(own.get("fishing", Fishing.IDLE)) != Fishing.IDLE:
 			_send_action(&"fish")
+		elif boat_action != &"":
+			_send_action(boat_action)
 		else:
 			var loot := _wildlife.focus(_player.camera, _player.global_position, _player.get_rid())
 			if loot > 0:
@@ -135,6 +175,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _can_play() or not (event is InputEventMouseButton):
 		return
 	if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if _canoe.rower_id == multiplayer.get_unique_id():
 		return
 	var item: int = _own_state().get("held", Item.EMPTY)
 	if item == Item.ROD:
@@ -158,6 +200,7 @@ func _physics_process(delta: float) -> void:
 		_close_connection("加入超时。请核对 IP，确认房主已经建房及防火墙允许 UDP %d。" % PORT)
 	if _mode == Mode.OFFLINE or _mode == Mode.HOST:
 		_store_pose(_anglers[1], _player.global_position, _player.avatar.rotation.y, _player.velocity)
+		_tick_boat(now)
 		_tick_fishing(now)
 		var damaged := _tick_melee(now)
 		var respawned := _wildlife.tick(now)
@@ -168,13 +211,13 @@ func _physics_process(delta: float) -> void:
 	if _time_to_pose <= 0.0:
 		_time_to_pose = POSE_INTERVAL
 		if _mode == Mode.CLIENT:
-			_submit_pose.rpc_id(1, _player.global_position, _player.avatar.rotation.y, _player.velocity)
+			_submit_pose.rpc_id(1, _player.global_position, _player.avatar.rotation.y, _player.velocity, _rowing_input())
 		elif _mode == Mode.HOST and _anglers.size() > 1:
 			var poses := {}
 			for id in _anglers:
 				var angler := _anglers[id]
 				poses[id] = [angler.position, angler.yaw, angler.speed]
-			_receive_poses.rpc(poses)
+			_receive_poses.rpc(poses, _canoe.snapshot())
 	_update_prompt(now)
 	var roast_time := now - _roast_view_started if _roast_stage != Cooking.EMPTY else -1
 	_show_roast(roast_time)
@@ -200,13 +243,30 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 	if not _anglers.has(id):
 		return
 	var angler := _anglers[id]
+	var now := Time.get_ticks_msec()
+	if action.begins_with("boat_"):
+		_use_boat(id, action, angler, now)
+		_publish()
+		return
+	if _canoe.rower_id == id or now < angler.boat_ready_at:
+		return
 	var previous := angler.selected()
 	if action == &"select":
-		if slot < 0 or slot >= angler.items.size() or angler.items[slot] == Item.EMPTY:
+		if slot < 0 or slot >= angler.items.size():
 			return
-		angler.active = -1 if angler.active == slot else slot
-		if angler.selected() != Item.ROD:
-			angler.fishing = Fishing.IDLE
+		if angler.overflow != Item.EMPTY:
+			if _drop_held(id, angler) and angler.items[slot] != Item.EMPTY:
+				angler.active = slot
+		elif angler.items[slot] != Item.EMPTY:
+			angler.active = -1 if angler.active == slot else slot
+			if angler.selected() != Item.ROD:
+				angler.fishing = Fishing.IDLE
+		else:
+			return
+	elif action == &"drop":
+		if slot != previous:
+			return
+		_drop_held(id, angler)
 	elif action == &"fish":
 		_fish(angler, aim)
 	elif action == &"loot":
@@ -224,6 +284,194 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 	if angler.selected() != previous:
 		angler.melee_started = -1
 	_publish()
+
+
+func _rowing_input() -> Vector2:
+	if not _can_play() or _canoe.rower_id != multiplayer.get_unique_id():
+		return Vector2.ZERO
+	return Vector2(Input.get_axis(&"move_left", &"move_right"), Input.get_action_strength(&"move_forward"))
+
+
+func _tick_boat(now: int) -> void:
+	var id := _canoe.rower_id
+	if id == 1:
+		_canoe.drive = _rowing_input()
+	elif id == 0 or now > _remote_rowing_until:
+		_canoe.drive = Vector2.ZERO
+	if id != 0 and _anglers.has(id):
+		var rower := _anglers[id]
+		rower.position = _canoe.seat.global_position
+		rower.yaw = _canoe.global_basis.get_euler().y
+		rower.speed = 0.0
+	for peer_id in _anglers:
+		if peer_id == id:
+			continue
+		var passenger := _anglers[peer_id]
+		if _canoe.is_over_deck(passenger.position):
+			passenger.was_aboard = true
+		elif (passenger.was_aboard and passenger.position.y < -0.35
+				and _props.is_underwater(passenger.position)):
+			passenger.fishing = Fishing.IDLE
+			passenger.melee_started = -1
+			passenger.tell("掉进水中，已回到木舟码头。")
+			passenger.was_aboard = false
+			_move_boater(peer_id, passenger, _landing.global_position, now, BoatTransfer.ASHORE)
+			_publish()
+		elif passenger.position.y > 0.42 and passenger.position.distance_to(_canoe.global_position) > 4.0:
+			passenger.was_aboard = false
+
+
+func _use_boat(id: int, action: StringName, angler: Angler, now: int) -> void:
+	if now < angler.boat_ready_at:
+		return
+	if angler.hands_busy(now):
+		angler.tell("动作结束后再操作木舟。")
+		return
+	var on_deck := _canoe.is_over_deck(angler.position)
+	var sailor := _canoe.rower_id == id
+	var by_dock := _boat_at_dock()
+	match action:
+		&"boat_board":
+			if sailor or on_deck or not by_dock or angler.position.distance_to(_landing.global_position) > 1.6:
+				return
+			var entry := _canoe.boarding.global_position
+			if not _boat_space_clear(id, entry, 0.7):
+				angler.tell("登船位置有人，请稍等。")
+				return
+			angler.was_aboard = true
+			_move_boater(id, angler, entry, now, BoatTransfer.BOARD)
+		&"boat_row":
+			if not on_deck or sailor or angler.position.distance_to(_canoe.seat.global_position) > 1.65:
+				return
+			if _canoe.rower_id != 0 or not _boat_space_clear(id, _canoe.seat.global_position, 0.85):
+				angler.tell("划桨位已占用。")
+				return
+			_canoe.set_rower(id)
+			_move_boater(id, angler, _canoe.seat.global_position, now)
+		&"boat_stand":
+			if not sailor:
+				return
+			for exit: Marker3D in _canoe.seat_exits.get_children():
+				if _boat_space_clear(id, exit.global_position, 0.7):
+					_canoe.set_rower(0)
+					_move_boater(id, angler, exit.global_position, now)
+					return
+			angler.tell("两侧都有人，请等出座位置空出来。")
+		&"boat_leave":
+			if (sailor or not on_deck or not by_dock
+					or angler.position.distance_to(_landing.global_position) > Canoe.BOARD_RANGE):
+				return
+			if not _boat_space_clear(id, _landing.global_position, 0.7):
+				angler.tell("码头落脚点有人，请稍等。")
+				return
+			angler.was_aboard = false
+			_move_boater(id, angler, _landing.global_position, now, BoatTransfer.ASHORE)
+
+
+func _boat_space_clear(id: int, point: Vector3, radius: float) -> bool:
+	for peer_id in _anglers:
+		if peer_id == id:
+			continue
+		var offset := _anglers[peer_id].position - point
+		if absf(offset.y) < 1.1 and Vector2(offset.x, offset.z).length_squared() < radius * radius:
+			return false
+	return true
+
+
+func _move_boater(id: int, angler: Angler, point: Vector3, now: int,
+		transfer := BoatTransfer.REPOSITION) -> void:
+	angler.position = point
+	angler.speed = 0
+	angler.boat_ready_at = now + BOARD_LOCK_MS
+	_receive_boat_transfer(id, point, transfer)
+	if _mode == Mode.HOST and _anglers.size() > 1:
+		_receive_boat_transfer.rpc(id, point, transfer)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_boat_transfer(id: int, point: Vector3, transfer: BoatTransfer) -> void:
+	var actor := _player if id == multiplayer.get_unique_id() else _remote_actor(id)
+	actor.place_on_foot(point)
+	if actor == _player and transfer != BoatTransfer.REPOSITION:
+		actor.first_person = transfer == BoatTransfer.ASHORE
+		actor.apply_view_mode()
+
+
+func _boat_focus() -> StringName:
+	var feet := _player.global_position
+	var on_deck := _canoe.is_over_deck(feet)
+	var dock := _landing.global_position
+	var by_dock := _boat_at_dock()
+	if on_deck:
+		var seat := _canoe.seat.global_position
+		if feet.distance_to(seat) <= 1.65 and _looks_at(seat + Vector3.UP * 0.45):
+			return &"boat_row"
+		if by_dock and feet.distance_to(dock) <= Canoe.BOARD_RANGE and _looks_at(dock + Vector3.UP * 0.4):
+			return &"boat_leave"
+	elif (by_dock and feet.distance_to(dock) <= 1.6
+			and _looks_at(_canoe.to_global(Vector3(0.0, 0.45, 0.20)), 0.88)):
+		return &"boat_board"
+	return &""
+
+
+func _boat_at_dock() -> bool:
+	return (
+		_canoe.is_stopped()
+		and _canoe.boarding.global_position.distance_to(_landing.global_position) <= Canoe.BOARD_RANGE
+	)
+
+
+func _looks_at(point: Vector3, alignment := 0.94) -> bool:
+	var camera := _player.camera
+	return -camera.global_basis.z.dot(camera.global_position.direction_to(point)) > alignment
+
+
+func _drop_held(id: int, angler: Angler) -> bool:
+	var item := angler.selected()
+	if item == Item.EMPTY:
+		angler.tell("手上没有可放下的物品。")
+		return false
+	if not Items.can_drop(item):
+		angler.tell("%s是任务物品，不能丢弃。" % Items.LABELS[item])
+		return false
+	var actor := _player if id == 1 else _remote_actor(id)
+	if not actor.controls_enabled or angler.hands_busy(Time.get_ticks_msec()):
+		angler.tell("动作结束后才能放下物品。")
+		return false
+	if not actor.is_holding(Items.KEYS[item]):
+		angler.tell("拿稳物品后再放下。")
+		return false
+
+	var feet := angler.position
+	var facing := Basis(Vector3.UP, angler.yaw)
+	var forward := -facing.z
+	var space := get_world_3d().direct_space_state
+	var height := feet + Vector3.UP * 0.75
+	var terrain := PhysicsRayQueryParameters3D.create(height, height + forward * 1.1, 1, [actor.get_rid()])
+	var obstacle := space.intersect_ray(terrain)
+	var distance := 1.1
+	if not obstacle.is_empty():
+		distance = height.distance_to(obstacle["position"]) - 0.24
+	if distance < 0.48:
+		angler.tell("身前没有足够空间放下物品。")
+		return false
+	terrain.from = height + forward * distance
+	terrain.to = terrain.from - Vector3.UP * 2.0
+	var ground := space.intersect_ray(terrain)
+	if ground.is_empty() or ground["normal"].y < 0.5 or _props.is_underwater(ground["position"]):
+		angler.tell("面前没有可放置物品的地面。")
+		return false
+
+	var normal: Vector3 = ground["normal"]
+	var point: Vector3 = ground["position"] + normal * 0.025
+	var ground_basis := Basis.looking_at(forward.slide(normal), normal)
+	var rod := angler.rod if item == Item.ROD else -1
+	angler.last_drop = _wildlife.drop_item(item, rod, Transform3D(ground_basis, point))
+	if item == Item.ROD:
+		angler.rod = -1
+	angler.remove_selected()
+	angler.tell("已放下%s。对准后按 E 拾回。" % Items.LABELS[item])
+	return true
 
 
 func _melee_aim() -> Vector3:
@@ -332,58 +580,67 @@ func _pickup_loot(id: int, angler: Angler, token: int) -> void:
 	var group := _wildlife.loot_in_reach(token, angler.position, actor.get_rid())
 	if group.is_empty():
 		return
-	var empty_slots := PackedInt32Array()
-	for slot in range(angler.items.size()):
-		if angler.items[slot] == Item.EMPTY:
-			empty_slots.append(slot)
-	if empty_slots.size() < group.size():
+	var rod := _wildlife.dropped_rod(token)
+	if group.has(Item.ROD) and angler.rod >= 0:
+		angler.tell("你已经有一根木杆。")
+		return
+	if group.size() > 1 and angler.items.count(Item.EMPTY) < group.size():
 		angler.tell("拾取这组掉落需要 %d 个空位。" % group.size())
 		return
-	for index in range(group.size()):
-		angler.items[empty_slots[index]] = group[index]
-	if angler.active < 0:
-		angler.active = empty_slots[0]
+	if group.size() == 1 and not _give_item(angler, group[0]):
+		return
+	if group.size() > 1:
+		for item in group:
+			_give_item(angler, item)
+	if rod >= 0:
+		angler.rod = rod
 	_wildlife.claim(token, Time.get_ticks_msec())
 	angler.tell("已拾取%s" % Wildlife.describe(group))
+
+
+func _give_item(angler: Angler, item: int) -> bool:
+	var slot := angler.items.find(Item.EMPTY)
+	if slot >= 0:
+		var was_empty_handed := angler.selected() == Item.EMPTY
+		angler.items[slot] = item
+		if was_empty_handed:
+			angler.active = slot
+		return true
+	if angler.overflow != Item.EMPTY or not Items.can_drop(item) or angler.hands_busy(Time.get_ticks_msec()):
+		angler.tell("快捷栏已满，先腾出空位再拾取。")
+		return false
+	angler.active = -1
+	angler.overflow = item
+	return true
 
 
 func _use_weapon_display(angler: Angler, item: int) -> void:
 	var label: String = Items.LABELS[item]
 	if angler.selected() == item:
-		angler.items[angler.active] = Item.EMPTY
-		angler.active = -1
+		angler.remove_selected()
 		angler.tell("已将%s归还陈列架。" % label)
 		return
 	if (_weapon_mask() & (1 << item)) != 0:
 		return
-	var empty := angler.items.find(Item.EMPTY)
-	if empty < 0:
-		angler.tell("快捷栏已满。")
-		return
-	angler.items[empty] = item
-	if angler.active < 0:
-		angler.active = empty
-	angler.tell("已拾取%s。按 %d 取出或收回。" % [label, empty + 1])
+	if _give_item(angler, item):
+		angler.tell("已拾取%s。" % label)
 
 
 func _take_rod(angler: Angler) -> void:
 	if angler.rod >= 0:
-		angler.tell("快捷栏已有木杆。按对应数字键可收回或拿出。")
+		angler.tell("你已经有一根木杆。")
 		return
 	var available := _rod_mask()
-	var empty := angler.items.find(Item.EMPTY)
-	if available == 0 or empty < 0:
+	if available == 0:
 		angler.tell("木杆架暂时没有可取的木杆。")
+		return
+	if not _give_item(angler, Item.ROD):
 		return
 	for index in range(MAX_PLAYERS):
 		if (available & (1 << index)) != 0:
 			angler.rod = index
 			break
-	var was_empty_handed := angler.active < 0
-	angler.items[empty] = Item.ROD
-	if was_empty_handed:
-		angler.active = empty
-	angler.tell("已拾取木杆。按 %d 取出或收回。" % (empty + 1))
+	angler.tell("已拾取木杆。")
 
 
 func _fish(angler: Angler, aim: Vector3) -> void:
@@ -463,7 +720,7 @@ func _collect_roast(angler: Angler, stage: int, now: int) -> void:
 
 	var is_good := stage == Cooking.GOOD
 	angler.items[slot] = Item.GOOD_CRAB if is_good else Item.ORDINARY_CRAB
-	if angler.active < 0:
+	if angler.selected() == Item.EMPTY:
 		angler.active = slot
 	_roast_started = now if replace_raw else -1
 	var quality := "良好" if is_good else "普通"
@@ -474,7 +731,9 @@ func _collect_roast(angler: Angler, stage: int, now: int) -> void:
 
 
 func _raw_crab_slot(angler: Angler) -> int:
-	return angler.active if angler.selected() == Item.CRAB else angler.items.find(Item.CRAB)
+	if angler.active >= 0 and angler.items[angler.active] == Item.CRAB:
+		return angler.active
+	return angler.items.find(Item.CRAB)
 
 
 func _remove_camp_item(angler: Angler, slot: int) -> void:
@@ -571,6 +830,11 @@ func _update_prompt(now: int) -> void:
 		return
 	var own := _own_state()
 	var prompt := ""
+	var notice: String = own.get("notice", "") if now < _notice_until else ""
+	if _canoe.rower_id == multiplayer.get_unique_id():
+		_wildlife.clear_focus()
+		_hud.show_prompt("W 划桨  ·  A / D 转向  ·  E 起身", notice)
+		return
 	if int(own.get("fishing", Fishing.IDLE)) != Fishing.IDLE:
 		_wildlife.clear_focus()
 	match int(own.get("fishing", 0)):
@@ -580,9 +844,17 @@ func _update_prompt(now: int) -> void:
 		Fishing.ON_GROUND: prompt = "浮漂落地  ·  [E / 左键] 收线"
 		Fishing.REELING, Fishing.MISSED: prompt = "收线中"
 		_:
+			match _boat_focus():
+				&"boat_board": prompt = "[E] 登上木舟"
+				&"boat_row": prompt = "[E] 坐下划桨" if _canoe.rower_id == 0 else "划桨位已占用"
+				&"boat_leave": prompt = "[E] 回到码头"
+			if prompt != "":
+				_wildlife.clear_focus()
+				_hud.show_prompt(prompt, notice)
+				return
 			var loot := _wildlife.focus(_player.camera, _player.global_position, _player.get_rid())
 			if loot > 0:
-				_hud.show_prompt(_wildlife.pickup_prompt(loot), own.get("notice", "") if now < _notice_until else "")
+				_hud.show_prompt(_wildlife.pickup_prompt(loot), notice)
 				return
 			var focused := _focus()
 			match focused:
@@ -596,20 +868,19 @@ func _update_prompt(now: int) -> void:
 					elif _player.can_melee_attack():
 						var key := Items.KEYS[int(own.get("held", Item.EMPTY))]
 						prompt = "[左键] 挥击" if Items.is_long_weapon(key) else "[左键] 刺击"
-	_hud.show_prompt(prompt, own.get("notice", "") if now < _notice_until else "")
+	_hud.show_prompt(prompt, notice)
 
 
 func _weapon_prompt(own: Dictionary, item: int) -> String:
 	var label: String = Items.LABELS[item]
 	var items: PackedInt32Array = own.get("items", PackedInt32Array())
+	if own.get("held", Item.EMPTY) == item:
+		return "[E] 归还%s" % label
 	var slot := items.find(item)
 	if slot >= 0:
-		if own.get("active", -1) == slot:
-			return "[E] 归还%s" % label
 		return "[%d] 拿出%s" % [slot + 1, label]
-	for state: Dictionary in _snapshot.values():
-		if state["items"].has(item):
-			return "%s已被取走" % label
+	if (_weapons_in_use & (1 << item)) != 0:
+		return "%s已被取走" % label
 	return "[E] 拾取%s" % label
 
 
@@ -631,7 +902,7 @@ func _camp_prompt(own: Dictionary) -> String:
 
 
 func _rod_mask() -> int:
-	var mask := (1 << MAX_PLAYERS) - 1
+	var mask := ((1 << MAX_PLAYERS) - 1) & ~_wildlife.dropped_rod_mask()
 	for angler in _anglers.values():
 		if angler.rod >= 0:
 			mask &= ~(1 << angler.rod)
@@ -639,8 +910,10 @@ func _rod_mask() -> int:
 
 
 func _weapon_mask() -> int:
-	var occupied := 0
+	var occupied := _wildlife.dropped_weapon_mask()
 	for angler in _anglers.values():
+		if Items.MELEE_SCENES.has(Items.KEYS[angler.overflow]):
+			occupied |= 1 << angler.overflow
 		for item in angler.items:
 			if Items.MELEE_SCENES.has(Items.KEYS[item]):
 				occupied |= 1 << item
@@ -653,6 +926,7 @@ func _publish() -> void:
 	for id in _anglers:
 		var angler := _anglers[id]
 		players[id] = {"items": angler.items, "active": angler.active, "held": angler.selected(),
+				"overflow": angler.overflow, "last_drop": angler.last_drop,
 				"fishing": angler.fishing, "rod": angler.rod,
 				"phase_ms": now - angler.phase_started if angler.fishing != Fishing.IDLE else 0,
 				"aim": angler.cast_aim, "trajectory": angler.trajectory if angler.fishing != Fishing.IDLE else {},
@@ -662,29 +936,39 @@ func _publish() -> void:
 	var weapons := _weapon_mask()
 	var roast_time := _roast_elapsed(now)
 	var wildlife := _wildlife.snapshot()
-	_receive_state(players, _points, rods, roast_time, weapons, wildlife)
+	var drops := _wildlife.drop_snapshot()
+	var boat := _canoe.snapshot()
+	_receive_state(players, _points, rods, roast_time, weapons, wildlife, drops, boat)
 	if _mode == Mode.HOST and _anglers.size() > 1:
-		_receive_state.rpc(players, _points, rods, roast_time, weapons, wildlife)
+		_receive_state.rpc(players, _points, rods, roast_time, weapons, wildlife, drops, boat)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int, weapons: int, wildlife: Array) -> void:
+func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int, weapons: int,
+		wildlife: Array, drops: Dictionary, boat: Array) -> void:
 	var self_id := multiplayer.get_unique_id()
 	if not players.has(self_id):
 		return
-	if _mode == Mode.CONNECTING:
+	var joined := _mode == Mode.CONNECTING
+	if joined:
 		_mode = Mode.CLIENT
+		_canoe.set_replica(true)
 		_respawn_local()
 		_last_notice = -1
 		_hud.update_room("局域网 · 已连接", "已加入房主的测试场地。营地点数全队共享。", false)
 		_show_menu(false)
+	if _mode == Mode.CLIENT:
+		_canoe.apply_snapshot(boat, joined)
+	var previous := _snapshot
 	_snapshot = players
+	_weapons_in_use = weapons
 	_roast_stage = Cooking.stage(roast_time)
 	_roast_view_started = Time.get_ticks_msec() - roast_time if roast_time >= 0 else -1
 	_show_roast(roast_time)
 	_props.update_rack(rods)
 	_props.update_weapons(weapons)
 	_wildlife.apply_snapshot(wildlife)
+	_wildlife.apply_drops(drops)
 	var occupied_rods := 0
 	for id in _remote_players.keys():
 		if not players.has(id):
@@ -693,18 +977,27 @@ func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int
 	for id: int in players:
 		var actor := _player if id == self_id else _remote_actor(id)
 		var item: int = players[id]["held"]
-		actor.show_held_item(Items.KEYS[item])
+		var last_drop: int = players[id]["last_drop"]
+		var just_dropped: bool = last_drop != 0 and previous.has(id) and previous[id]["last_drop"] != last_drop
+		actor.show_held_item(Items.KEYS[item], just_dropped)
+		var rowing := id == _canoe.rower_id
+		if rowing:
+			actor.set_rowing(_canoe.seat, _canoe.right_grip, _canoe.left_grip)
+		else:
+			actor.set_rowing(null)
 		var rod: int = players[id]["rod"]
 		if rod >= 0:
 			occupied_rods |= 1 << rod
-			_props.update_cast(rod, actor if item == Item.ROD else null, players[id])
+			_props.update_cast(rod, actor if item == Item.ROD and not rowing else null, players[id])
 	_props.clear_unused_casts(occupied_rods)
 
 	var own := _own_state()
 	_props.show_interaction_signs(own["fishing"] == Fishing.IDLE)
 	var items: PackedInt32Array = own["items"]
 	var objective := "到木杆架钓蟹，或转身沿路牌前往近战练习区"
-	if _cooked_slot(items, own["active"]) >= 0:
+	if own["overflow"] != Item.EMPTY:
+		objective = "临时手持%s · Q 放下，或按数字键换手" % Items.LABELS[own["overflow"]]
+	elif _cooked_slot(items, own["active"]) >= 0:
 		objective = "把烤蟹带回篝火打包"
 	elif items.has(Item.CRAB):
 		objective = "把螃蟹带回篝火烤制"
@@ -737,21 +1030,31 @@ func _store_pose(angler: Angler, pos: Vector3, yaw: float, velocity: Vector3) ->
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _submit_pose(pos: Vector3, yaw: float, velocity: Vector3) -> void:
+func _submit_pose(pos: Vector3, yaw: float, velocity: Vector3, rowing: Vector2) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if _mode != Mode.HOST or not _anglers.has(id):
 		return
 	if not pos.is_finite() or not is_finite(yaw) or not velocity.is_finite():
 		return
+	var now := Time.get_ticks_msec()
+	if _canoe.rower_id == id:
+		if rowing.is_finite():
+			_canoe.drive = rowing.clamp(Vector2(-1, 0), Vector2.ONE)
+			_remote_rowing_until = now + 350
+		return
 	if absf(pos.x) > 256.0 or absf(pos.z) > 256.0 or absf(pos.y) > 128.0:
 		return
 	var angler := _anglers[id]
+	if now < angler.boat_ready_at:
+		return
 	_store_pose(angler, pos, yaw, velocity)
 	_remote_actor(id).set_remote_pose(angler.position, angler.yaw, angler.speed)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
-func _receive_poses(poses: Dictionary) -> void:
+func _receive_poses(poses: Dictionary, boat: Array) -> void:
+	if _mode == Mode.CLIENT and boat[2] == _canoe.rower_id:
+		_canoe.apply_snapshot(boat)
 	for id in _remote_players:
 		if poses.has(id):
 			var pose: Array = poses[id]
@@ -825,10 +1128,13 @@ func _register_angler() -> void:
 
 func _remove_angler(id: int) -> void:
 	if _mode == Mode.HOST and _anglers.erase(id):
+		if _canoe.rower_id == id:
+			_canoe.set_rower(0)
 		_publish()
 
 
 func _respawn_local() -> void:
+	_player.set_rowing(null)
 	_player.global_position = _spawn
 	_player.velocity = Vector3.ZERO
 	_player.camera_rig.rotation.y = -PI / 2.0
@@ -859,6 +1165,8 @@ func _close_connection(message: String) -> void:
 		_points = 0
 		_roast_started = -1
 		_wildlife.reset()
+		_canoe.set_replica(false)
+		_canoe.reset()
 		_anglers.clear()
 		_anglers[1] = _new_angler()
 		_respawn_local()

@@ -1,14 +1,9 @@
 extends Node3D
 
-const WOOD_ROD := preload("res://assets/道具/wood_rod.tscn")
-const CAMPFIRE := preload("res://assets/营地/campfire.tscn")
 const CrabSpit := preload("res://assets/营地/crab_spit.gd")
 const Cast := preload("res://scripts/prototype/fishing_line.gd")
 const Fishing := preload("res://scripts/prototype/fishing_phases.gd")
-const Items := preload("res://scripts/prototype/shore_items.gd")
 const MeleePractice := preload("res://scripts/prototype/melee_practice.gd")
-const RACK_SITE := Vector3(33, 0, 0.4)
-const CAMP_SITE := Vector3(31.3, 0, 3.0)
 const CAST_STEP := 1.0 / 60.0
 const CAST_MAX_TIME := 2.5
 const FLOAT_CLEARANCE := Vector3(0, 0.082, 0)
@@ -27,7 +22,7 @@ var _wave_height := 0.12
 var _wave_speed := 0.85
 
 
-func build(space: PhysicsDirectSpaceState3D, water: MeshInstance3D) -> void:
+func build(space: PhysicsDirectSpaceState3D, water: MeshInstance3D, layout: Node3D) -> void:
 	_water = water
 	_water_bounds = water.mesh.get_aabb()
 	_water_material = water.material_override.duplicate() as ShaderMaterial
@@ -40,39 +35,25 @@ func build(space: PhysicsDirectSpaceState3D, water: MeshInstance3D) -> void:
 	if speed != null:
 		_wave_speed = float(speed)
 
-	var rack := _station(space, &"rack", RACK_SITE, "木杆架", Color("#f9d795"))
-	var camp := _station(space, &"camp", CAMP_SITE, "篝火 · 烤蟹", Color("#ffc084"))
-	var timber := _material(Color("#715038"))
-	var bench := BoxMesh.new()
-	bench.size = Vector3(0.8, 0.42, 0.72)
-	_mesh(rack, bench, timber, Vector3(0, 0.21, 0))
-	for index in range(4):
-		var rod := WOOD_ROD.instantiate() as Node3D
-		rack.add_child(rod)
-		rod.position = Vector3(0.16 * index - 0.24, 0.52, 0.17)
-		rod.rotation_degrees = Vector3(-16, 0, -10)
+	var rack: Node3D = layout.get_node("RodRack")
+	var camp: Node3D = layout.get_node("Camp")
+	targets[&"rack"] = rack
+	targets[&"camp"] = camp
+	for rod: Node3D in rack.get_node("Rods").get_children():
 		_rods.append(rod)
 
-	camp.add_child(CAMPFIRE.instantiate())
 	_spit.name = "CrabSpit"
 	camp.add_child(_spit)
 	_spit.build(space)
 
 	practice.name = "MeleePractice"
 	add_child(practice)
-	practice.build_ground_props(space)
-	var display_index := 0
-	for key in Items.MELEE_SCENES:
-		var station := _station(space, key, MeleePractice.DISPLAY_SITES[display_index],
-				Items.LABELS[Items.KEYS.find(key)], Color("#f4e6be"))
-		var sign: Label3D = station.get_node("Sign")
-		sign.position = Vector3(0.375, 0.716, 0)
-		sign.rotation_degrees.y = 90.0
-		sign.billboard = BaseMaterial3D.BILLBOARD_DISABLED
-		sign.font_size = 36
-		sign.outline_size = 5
-		practice.add_display(station, key)
-		display_index += 1
+	for station: Node3D in layout.get_node("WeaponDisplays").get_children():
+		var key: StringName = station.get_meta(&"weapon_key")
+		targets[key] = station
+		practice.register_display(key, station.get_node("Weapon"))
+	for dummy: Node3D in layout.get_node("PracticeTargets").get_children():
+		practice.register_target(dummy)
 
 	for index in range(4):
 		var cast := Cast.new()
@@ -152,6 +133,10 @@ func sample_wave(site: Vector3, time: float) -> Vector3:
 	return Vector3(height, slope.x, slope.y)
 
 
+func is_underwater(point: Vector3) -> bool:
+	return _contains_water(point) and point.y < sample_wave(point, wave_time).x
+
+
 func update_rack(rod_mask: int) -> void:
 	for index in range(_rods.size()):
 		_rods[index].visible = (rod_mask & (1 << index)) != 0
@@ -162,8 +147,8 @@ func update_weapons(occupied: int) -> void:
 
 
 func interaction_point(key: StringName) -> Vector3:
-	var height := MeleePractice.DISPLAY_HEIGHT if Items.MELEE_SCENES.has(key) else 0.85
-	return targets[key].global_position + Vector3.UP * height
+	var marker: Marker3D = targets[key].get_node("AimPoint")
+	return marker.global_position
 
 
 func update_roast(elapsed_ms: int) -> void:
@@ -183,42 +168,3 @@ func clear_unused_casts(mask: int) -> void:
 	for index in range(_casts.size()):
 		if (mask & (1 << index)) == 0:
 			_casts[index].set_phase(null, {})
-
-
-func _station(space: PhysicsDirectSpaceState3D, key: StringName, site: Vector3,
-		title: String, color: Color) -> Node3D:
-	var station := Node3D.new()
-	add_child(station)
-	var ray := PhysicsRayQueryParameters3D.create(site + Vector3.UP * 25, site - Vector3.UP * 25, 1)
-	var hit := space.intersect_ray(ray)
-	station.global_position = hit.get("position", site)
-	targets[key] = station
-	var sign := Label3D.new()
-	sign.name = "Sign"
-	sign.text = title
-	sign.modulate = color
-	sign.outline_size = 12
-	sign.font_size = 48
-	sign.pixel_size = 0.004
-	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign.position.y = 1.62
-	station.add_child(sign)
-	return station
-
-
-func _mesh(parent: Node3D, shape: Mesh, material: Material, offset: Vector3) -> MeshInstance3D:
-	var instance := MeshInstance3D.new()
-	instance.mesh = shape
-	instance.material_override = material
-	instance.position = offset
-	parent.add_child(instance)
-	return instance
-
-
-func _material(color: Color, glowing := false) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.85
-	material.emission_enabled = glowing
-	material.emission = color
-	return material

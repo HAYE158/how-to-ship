@@ -40,6 +40,14 @@ func pose_right(grip: Vector3, handle_axis: Vector3) -> void:
 			* Basis.from_scale(Vector3(1.0, 0.63, 1.0)), palm)
 
 
+func pose_carry(point: Vector3) -> void:
+	_forearms[1].hide()
+	_hands[1].hide()
+	_pose_arm(0, Vector3(0.68, -0.74, -0.22), point)
+	var palm := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
+	_hands[0].transform = Transform3D(palm * Basis.from_scale(Vector3(1.0, 0.69, 0.62)), point)
+
+
 func pose_left_grip(point: Vector3) -> void:
 	_forearms[1].show()
 	_hands[1].show()

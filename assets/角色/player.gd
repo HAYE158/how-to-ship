@@ -8,16 +8,17 @@ extends CharacterBody3D
 
 signal view_changed(first_person: bool)
 
-const WOOD_ROD := preload("res://assets/道具/wood_rod.tscn")
-const CRAB := preload("res://assets/beach_crab/beach_crab.glb")
 const Fishing := preload("res://scripts/prototype/fishing_phases.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
+const WOOD_ROD := Items.ROD_SCENE
 const FishingArms := preload("res://assets/角色/fishing_arms.gd")
+const RowingPose := preload("res://assets/角色/rowing_pose.gd")
 const FishingViewmodel := preload("res://assets/角色/fishing_viewmodel.gd")
 const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
 const HandKnife := preload("res://assets/道具/hand_knife.gd")
 const MeleeAttack := preload("res://scripts/prototype/melee_attack.gd")
-const MELEE_SHOULDER_OFFSET := 0.55
+const CARRY_PALM_BASIS := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
+const CARRY_SIZE := 0.34
 
 @export_group("移动")
 @export var walk_speed: float = 2.6
@@ -34,7 +35,7 @@ const MELEE_SHOULDER_OFFSET := 0.55
 @export var third_person_distance: float = 3.2
 
 @export_group("角色模型")
-## 第三人称下如果角色是背对前进方向，把这个改成 180。
+## 第三人称移动朝向的额外校正。
 @export_range(-180.0, 180.0, 1.0) var avatar_yaw_offset: float = 0.0
 
 @onready var avatar: DockhandAvatar = $Avatar
@@ -59,6 +60,10 @@ var _melee_draw := 0.0
 var _melee_grip := Vector3.ZERO
 var _melee_basis := Basis.IDENTITY
 var _melee_mount := Basis.IDENTITY
+var _held_grip_frame := Transform3D.IDENTITY
+var _carry_model_pose := Transform3D.IDENTITY
+var _carry_lift := 0.0
+var _carry_step := 0.0
 var _folding_left_hand := 0.0
 var _attack_elapsed := -1.0
 var _attack_aim := Vector3.FORWARD
@@ -66,6 +71,11 @@ var _body_shadow_modes: Dictionary[GeometryInstance3D, int] = {}
 var _fishing_aim := Vector3.ZERO
 var _world_arms := FishingArms.new()
 var _view_arms: FishingViewmodel
+var _rowing_pose := RowingPose.new()
+var _rowing_seat: Marker3D
+var _rowing_right: Marker3D
+var _rowing_left: Marker3D
+var _rowing_yaw := 0.0
 
 
 func _ready() -> void:
@@ -73,6 +83,9 @@ func _ready() -> void:
 	for part: GeometryInstance3D in avatar.find_children("*", "GeometryInstance3D", true, false):
 		_body_shadow_modes[part] = part.cast_shadow
 	_world_arms.active = false
+	_world_arms.right_socket_corrected.connect(_adjust_held_model_mount)
+	_rowing_pose.active = false
+	avatar.skeleton.add_child(_rowing_pose)
 	avatar.skeleton.add_child(_world_arms)
 	camera.current = local_controlled
 	if not local_controlled:
@@ -114,6 +127,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _rowing_seat != null:
+		global_position = _rowing_seat.global_position
+		var forward := -_rowing_seat.global_basis.z
+		var yaw := atan2(-forward.x, -forward.z)
+		if local_controlled:
+			camera_rig.rotation.y += angle_difference(_rowing_yaw, yaw)
+		_rowing_yaw = yaw
+		avatar.rotation.y = yaw
+		velocity = Vector3.ZERO
+		return
 	if not local_controlled:
 		if _has_remote_pose:
 			var blend := 1.0 - exp(-16.0 * delta)
@@ -151,7 +174,19 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _rowing_seat != null:
+		_world_arms.right_grip = _rowing_right.global_position
+		_world_arms.left_grip = _rowing_left.global_position
+		if local_controlled and first_person and _view_arms != null:
+			var right := camera.to_local(_world_arms.right_grip)
+			var left := camera.to_local(_world_arms.left_grip)
+			_view_arms.visible = right.z < -0.06 and left.z < -0.06
+			if _view_arms.visible:
+				_view_arms.pose(right, left)
+		return
 	if not Items.MELEE_SCENES.has(_held_item):
+		if _held_item != &"" and _held_item != &"rod":
+			_pose_carried_item(delta)
 		return
 	if _attack_elapsed >= 0.0:
 		_attack_elapsed += delta
@@ -176,7 +211,7 @@ func _process(delta: float) -> void:
 ## 切换第一人称/第三人称。外部也可以直接改 first_person 再调用这个。
 func apply_view_mode() -> void:
 	spring_arm.spring_length = 0.0 if first_person else third_person_distance
-	camera_rig.position.y = eye_height
+	camera_rig.position.y = eye_height - 0.265 if _rowing_seat != null else eye_height
 	for part in _body_shadow_modes:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY \
 				if first_person else _body_shadow_modes[part]
@@ -198,7 +233,46 @@ func set_pointer_captured(captured: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
 
 
-func show_held_item(item: StringName) -> void:
+func set_rowing(seat: Marker3D, right: Marker3D = null, left: Marker3D = null) -> void:
+	if _rowing_seat == seat:
+		return
+	_rowing_seat = seat
+	_rowing_right = right
+	_rowing_left = left
+	_rowing_pose.active = seat != null
+	if seat != null:
+		_update_locomotion_animation(0.0)
+		_attack_elapsed = -1.0
+		_world_arms.use_left_hand = true
+		_world_arms.use_right_socket = false
+		_world_arms.active = true
+		var forward := -seat.global_basis.z
+		_rowing_yaw = atan2(-forward.x, -forward.z)
+		if local_controlled:
+			camera_rig.rotation.y = _rowing_yaw
+			_ensure_view_arms()
+	else:
+		_replace_held_item(_requested_item)
+	apply_view_mode()
+
+
+func place_on_foot(point: Vector3) -> void:
+	global_position = point
+	velocity = Vector3.ZERO
+	if not local_controlled:
+		set_remote_pose(point, avatar.rotation.y, 0.0)
+
+
+func is_holding(item: StringName) -> bool:
+	return _held_item == item and _requested_item == item
+
+
+func show_held_item(item: StringName, release_now := false) -> void:
+	if release_now:
+		_requested_item = item
+		_attack_elapsed = -1.0
+		_replace_held_item(item)
+		return
 	if _requested_item == item:
 		return
 	_requested_item = item
@@ -215,6 +289,7 @@ func _replace_held_item(item: StringName) -> void:
 	_fishing_aim = Vector3.ZERO
 	_world_arms.active = false
 	_world_arms.use_right_socket = false
+	_world_arms.palm_up = false
 	for model in [_view_item, _hand_item]:
 		if is_instance_valid(model):
 			model.hide()
@@ -232,30 +307,15 @@ func _replace_held_item(item: StringName) -> void:
 		_update_held_visibility()
 		return
 
-	var scene: PackedScene = WOOD_ROD if item == &"rod" else Items.PICKUP_SCENES.get(Items.KEYS.find(item), CRAB)
-	var held_scale := 0.15 if scene == CRAB else 0.65
-	var hand := avatar.skeleton.get_node("RightHandAttachment") as BoneAttachment3D
-	_hand_item = scene.instantiate() as Node3D
 	if item == &"rod":
+		_hand_item = WOOD_ROD.instantiate() as Node3D
 		avatar.add_child(_hand_item)
-	else:
-		hand.add_child(_hand_item)
-		_hand_item.rotation_degrees = Vector3(-55, 0, 10)
-		_hand_item.scale *= held_scale
-	if local_controlled:
-		_view_item = scene.instantiate() as Node3D
-		camera.add_child(_view_item)
-		_view_item.position = Vector3(0.37, -0.58, -0.85)
-		_view_item.rotation_degrees = Vector3(-37, 0, -23)
-		for part: GeometryInstance3D in _view_item.find_children("*", "GeometryInstance3D", true, false):
-			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if item != &"rod":
-			_view_item.scale *= held_scale * (0.17 / 0.15)
-	if item == &"rod":
-		_ensure_view_arms()
+		_create_held_view(WOOD_ROD)
 		_world_arms.use_left_hand = true
 		_set_rod_pose(Fishing.IDLE, 0.0, Vector3.ZERO, 0.0)
-	elif item == &"good_crab" or item == &"ordinary_crab":
+	else:
+		_equip_carried_item(Items.scene_for(Items.KEYS.find(item)))
+	if item == &"good_crab" or item == &"ordinary_crab":
 		var charred := 1.0 if item == &"ordinary_crab" else 0.0
 		CrabAppearance.set_doneness(CrabAppearance.apply_to(_hand_item), 1.0, charred)
 		if _view_item != null:
@@ -263,32 +323,75 @@ func _replace_held_item(item: StringName) -> void:
 	_update_held_visibility()
 
 
+func _create_held_view(scene: PackedScene) -> void:
+	if not local_controlled:
+		return
+	_view_item = scene.instantiate() as Node3D
+	camera.add_child(_view_item)
+	for part: GeometryInstance3D in _view_item.find_children("*", "GeometryInstance3D", true, false):
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ensure_view_arms()
+
+
 func _ensure_view_arms() -> void:
-	if local_controlled and _view_arms == null:
+	if _view_arms == null:
 		_view_arms = FishingViewmodel.new()
 		camera.add_child(_view_arms)
 		_view_arms.build(avatar.outfit_color, avatar.skin_color)
 
 
-func _equip_melee(scene: PackedScene) -> void:
+func _equip_right_hand(scene: PackedScene) -> Marker3D:
 	var socket := avatar.skeleton.get_node("RightHandAttachment/Socket") as Marker3D
 	_hand_item = scene.instantiate() as Node3D
 	socket.add_child(_hand_item)
+	_world_arms.use_right_socket = true
+	_world_arms.right_socket_offset = socket.position
+	_world_arms.use_left_hand = false
+	_world_arms.active = true
+	return socket
+
+
+func _equip_carried_item(scene: PackedScene) -> void:
+	var socket := _equip_right_hand(scene)
+	_world_arms.palm_up = true
+	var bounds := Items.model_bounds(_hand_item, socket)
+	var fit := minf(1.0, CARRY_SIZE / maxf(bounds.get_longest_axis_size(), 0.001))
+	var base := bounds.get_center()
+	base.y = bounds.position.y
+	_carry_model_pose = Transform3D(_hand_item.basis.scaled(Vector3.ONE * fit),
+			(_hand_item.position - base) * fit + Vector3.UP * 0.024)
+	_held_grip_frame = Transform3D(CARRY_PALM_BASIS.inverse(), Vector3.ZERO) * _carry_model_pose
+	_hand_item.transform = _held_grip_frame
+	_carry_lift = 0.0
+	_carry_step = 0.0
+	_create_held_view(scene)
+	_pose_carried_item(0.0)
+
+
+func _pose_carried_item(delta: float) -> void:
+	_carry_lift = move_toward(_carry_lift, 1.0, delta * 4.5)
+	var lift := smoothstep(0.0, 1.0, _carry_lift)
+	var speed := Vector2(velocity.x, velocity.z).length() if local_controlled else _remote_speed
+	var walk := clampf(speed / walk_speed, 0.0, 1.0)
+	_carry_step = fposmod(_carry_step + delta * 9.0 * walk, TAU)
+	var sway := Vector3(0.012 * sin(_carry_step), 0.018 * cos(_carry_step), 0.0) * walk
+	var hold := Vector3(0.37, 0.74, -0.13).lerp(Vector3(0.37, 1.03, -0.48), lift)
+	_world_arms.right_grip = avatar.to_global(hold + sway)
+	_world_arms.right_socket_basis = avatar.global_basis * CARRY_PALM_BASIS
+	if _view_item != null:
+		var palm := Vector3(0.56, -0.89, -0.57).lerp(Vector3(0.38, -0.32, -0.78), lift) + sway
+		_view_item.transform = _carry_model_pose.translated(palm)
+		_view_arms.pose_carry(palm)
+
+
+func _equip_melee(scene: PackedScene) -> void:
+	_equip_right_hand(scene)
 	var long_weapon := Items.is_long_weapon(_held_item)
 	var mount_angles := Vector3(-8, 6, -106) if long_weapon else Vector3(5, -2, -98)
 	_melee_mount = Basis.from_euler(mount_angles * (PI / 180.0))
 	if not long_weapon:
 		_melee_mount *= Basis(Vector3.UP, PI)
-	_world_arms.use_right_socket = true
-	_world_arms.right_socket_offset = socket.position
-	_world_arms.use_left_hand = false
-	_world_arms.active = true
-	if local_controlled:
-		_view_item = scene.instantiate() as Node3D
-		camera.add_child(_view_item)
-		for part: GeometryInstance3D in _view_item.find_children("*", "GeometryInstance3D", true, false):
-			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_ensure_view_arms()
+	_create_held_view(scene)
 	_pose_melee()
 	_update_melee_grip()
 
@@ -320,7 +423,7 @@ func _pose_melee() -> void:
 	if folding:
 		_folding_left_hand = smoothstep(0.13, 0.36, _melee_draw) * (1.0 - smoothstep(0.83, 0.98, _melee_draw))
 
-	_melee_grip = Vector3(0.39, 0.69, -0.055).lerp(Vector3(0.34, 1.17, -0.34), lift)
+	_melee_grip = Vector3(0.39, 0.69, -0.055).lerp(Vector3(0.39, 1.04, -0.48), lift)
 	_melee_grip += hand_swing * 0.7
 	var ready_basis := MeleeAttack.ready_basis(long_weapon)
 	var mount := _melee_mount
@@ -331,6 +434,7 @@ func _pose_melee() -> void:
 		mount = mount.rotated(mount.y, roll)
 	_melee_basis = Basis.from_euler(wrist * (PI / 180.0 * 0.68)) * ready_basis
 	_pose_melee_model(_hand_item, Transform3D(mount, Vector3.ZERO), deploy)
+	_held_grip_frame = _hand_item.transform
 	if _view_item == null:
 		return
 	var lowered := Vector3(0.62, -1.37 if long_weapon else -1.03, -0.55)
@@ -365,13 +469,18 @@ func _melee_ready_view_grip(long_weapon: bool) -> Vector3:
 
 func _update_melee_grip() -> void:
 	_world_arms.right_grip = avatar.to_global(_melee_grip)
-	var mount := _hand_item.basis if _held_item == &"folding_knife" else _melee_mount
+	var mount := _held_grip_frame.basis if _held_item == &"folding_knife" else _melee_mount
 	_world_arms.right_socket_basis = avatar.global_basis * _melee_basis * mount.inverse()
 	_world_arms.use_left_hand = _folding_left_hand > 0.0
 	if _world_arms.use_left_hand:
-		var pinch := _hand_item.transform * (_hand_item as HandKnife).blade_grip_point()
+		var pinch := _held_grip_frame * (_hand_item as HandKnife).blade_grip_point()
 		var target := _world_arms.right_grip + _world_arms.right_socket_basis * pinch
 		_world_arms.left_grip = avatar.to_global(Vector3(-0.39, 0.73, -0.04)).lerp(target, _folding_left_hand)
+
+
+func _adjust_held_model_mount(correction: Basis) -> void:
+	# 补偿骨骼的屈腕，物品和武器保持各自的握持朝向。
+	_hand_item.transform = Transform3D(correction, Vector3.ZERO) * _held_grip_frame
 
 
 func can_melee_attack() -> bool:
@@ -393,12 +502,13 @@ func play_melee_attack(item: StringName, aim: Vector3) -> void:
 
 func _pose_melee_attack(progress: float) -> void:
 	var attack_pose := MeleeAttack.world_pose(_held_item, global_position, _attack_aim, progress)
-	var socket_basis := attack_pose.basis * _melee_mount.inverse()
-	_world_arms.right_grip = attack_pose.origin
-	_world_arms.right_socket_basis = socket_basis
+	var blend := smoothstep(0.0, 0.24, progress) * (1.0 - smoothstep(0.68, 1.0, progress))
+	var hold_basis := (avatar.global_basis * _melee_basis).slerp(attack_pose.basis, blend)
+	_world_arms.right_grip = avatar.to_global(_melee_grip).lerp(attack_pose.origin, blend)
+	_world_arms.right_socket_basis = hold_basis * _melee_mount.inverse()
 	_world_arms.use_left_hand = false
 	# 蝴蝶刀平时握住一侧刀柄，攻击时再把模型原点对齐到命中轨迹。
-	_hand_item.position = Vector3.ZERO
+	_held_grip_frame = Transform3D(_melee_mount, Vector3.ZERO)
 	if _view_item == null:
 		return
 	var long_weapon := Items.is_long_weapon(_held_item)
@@ -409,20 +519,18 @@ func _pose_melee_attack(progress: float) -> void:
 		var contact_window := MeleeAttack.hit_window(_held_item)
 		var shoulder := smoothstep(0.08, peak, progress) * (1.0 - smoothstep(peak, contact_window.x, progress))
 		pose.origin += Vector3(-0.12, -0.04, -0.29) * shoulder
-	var blend := smoothstep(0.0, 0.24, progress) * (1.0 - smoothstep(0.68, 1.0, progress))
 	pose = ready.interpolate_with(pose, blend)
 	_view_item.transform = pose
 	_view_arms.pose_right(pose.origin, pose.basis.y)
 
 
 func _update_held_visibility() -> void:
-	var using_melee := Items.MELEE_SCENES.has(_held_item)
-	spring_arm.position.x = MELEE_SHOULDER_OFFSET if not first_person and using_melee else 0.0
 	if _view_item != null:
-		_view_item.visible = first_person
+		_view_item.visible = first_person and _rowing_seat == null
 	if _view_arms != null:
-		_view_arms.visible = first_person and (_held_item == &"rod" or using_melee)
+		_view_arms.visible = first_person and (_held_item != &"" or _rowing_seat != null)
 	if _hand_item != null:
+		_hand_item.visible = _rowing_seat == null
 		for part: GeometryInstance3D in _hand_item.find_children("*", "GeometryInstance3D", true, false):
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY \
 					if local_controlled and first_person else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -539,7 +647,8 @@ func _update_avatar_facing(direction: Vector3, delta: float) -> void:
 	elif first_person:
 		target_yaw = camera_rig.rotation.y
 	elif direction.length_squared() > 0.0001:
-		target_yaw = atan2(direction.x, direction.z) + deg_to_rad(avatar_yaw_offset)
+		# 笑脸和脚尖都朝 -Z，各种持物状态共用同一移动朝向。
+		target_yaw = atan2(-direction.x, -direction.z) + deg_to_rad(avatar_yaw_offset)
 	else:
 		return
 	avatar.rotation.y = lerp_angle(avatar.rotation.y, target_yaw, clampf(delta * 25.0, 0.0, 1.0))

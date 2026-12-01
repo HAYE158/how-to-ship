@@ -1,0 +1,155 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="WetWood"]
+albedo_color = Color(0.37, 0.22, 0.13, 1)
+roughness = 0.91
+
+[sub_resource type="StandardMaterial3D" id="DryWood"]
+albedo_color = Color(0.55, 0.36, 0.22, 1)
+roughness = 0.87
+
+[sub_resource type="BoxMesh" id="Board"]
+material = SubResource("DryWood")
+size = Vector3(0.305, 0.12, 1.65)
+
+[sub_resource type="BoxMesh" id="Beam"]
+material = SubResource("WetWood")
+size = Vector3(6.24, 0.18, 0.14)
+
+[sub_resource type="CylinderMesh" id="Pile"]
+material = SubResource("WetWood")
+top_radius = 0.105
+bottom_radius = 0.11
+height = 1.48
+radial_segments = 8
+
+[sub_resource type="BoxShape3D" id="Deck"]
+size = Vector3(6.24, 0.12, 1.65)
+
+[node name="CanoeJetty" type="StaticBody3D"]
+
+[node name="Deck" type="CollisionShape3D" parent="."]
+shape = SubResource("Deck")
+
+[node name="Plank1" type="MeshInstance3D" parent="."]
+position = Vector3(-2.964, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank2" type="MeshInstance3D" parent="."]
+position = Vector3(-2.652, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank3" type="MeshInstance3D" parent="."]
+position = Vector3(-2.34, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank4" type="MeshInstance3D" parent="."]
+position = Vector3(-2.028, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank5" type="MeshInstance3D" parent="."]
+position = Vector3(-1.716, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank6" type="MeshInstance3D" parent="."]
+position = Vector3(-1.404, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank7" type="MeshInstance3D" parent="."]
+position = Vector3(-1.092, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank8" type="MeshInstance3D" parent="."]
+position = Vector3(-0.78, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank9" type="MeshInstance3D" parent="."]
+position = Vector3(-0.468, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank10" type="MeshInstance3D" parent="."]
+position = Vector3(-0.156, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank11" type="MeshInstance3D" parent="."]
+position = Vector3(0.156, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank12" type="MeshInstance3D" parent="."]
+position = Vector3(0.468, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank13" type="MeshInstance3D" parent="."]
+position = Vector3(0.78, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank14" type="MeshInstance3D" parent="."]
+position = Vector3(1.092, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank15" type="MeshInstance3D" parent="."]
+position = Vector3(1.404, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank16" type="MeshInstance3D" parent="."]
+position = Vector3(1.716, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank17" type="MeshInstance3D" parent="."]
+position = Vector3(2.028, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank18" type="MeshInstance3D" parent="."]
+position = Vector3(2.34, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank19" type="MeshInstance3D" parent="."]
+position = Vector3(2.652, 0, 0)
+mesh = SubResource("Board")
+
+[node name="Plank20" type="MeshInstance3D" parent="."]
+position = Vector3(2.964, 0, 0)
+mesh = SubResource("Board")
+
+[node name="BeamLeft" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.14, -0.55)
+mesh = SubResource("Beam")
+
+[node name="PileLeft1" type="MeshInstance3D" parent="."]
+position = Vector3(-2.48, -0.44, -0.61)
+mesh = SubResource("Pile")
+
+[node name="PileLeft2" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.44, -0.61)
+mesh = SubResource("Pile")
+
+[node name="PileLeft3" type="MeshInstance3D" parent="."]
+position = Vector3(2.48, -0.44, -0.61)
+mesh = SubResource("Pile")
+
+[node name="BeamRight" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.14, 0.55)
+mesh = SubResource("Beam")
+
+[node name="PileRight1" type="MeshInstance3D" parent="."]
+position = Vector3(-2.48, -0.44, 0.61)
+mesh = SubResource("Pile")
+
+[node name="PileRight2" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.44, 0.61)
+mesh = SubResource("Pile")
+
+[node name="PileRight3" type="MeshInstance3D" parent="."]
+position = Vector3(2.48, -0.44, 0.61)
+mesh = SubResource("Pile")
+
+[node name="Landing" type="Marker3D" parent="."]
+position = Vector3(2.48, 0.085, 0)
+
+[node name="Sign" type="Label3D" parent="."]
+position = Vector3(-2.23, 1.22, -0.65)
+billboard = 1
+pixel_size = 0.0038
+modulate = Color(1, 0.85, 0.58, 1)
+outline_size = 8
+text = "木舟码头 →"

@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="OarWood"]
+albedo_color = Color(0.74, 0.49, 0.28, 1)
+roughness = 0.82
+
+[sub_resource type="CylinderMesh" id="Shaft"]
+material = SubResource("OarWood")
+top_radius = 0.026
+bottom_radius = 0.035
+height = 1.54
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="Blade"]
+material = SubResource("OarWood")
+size = Vector3(0.22, 0.48, 0.052)
+
+[node name="Oar" type="Node3D"]
+
+[node name="Shaft" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.01, 0)
+mesh = SubResource("Shaft")
+
+[node name="Blade" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.88, 0)
+mesh = SubResource("Blade")
+
+[node name="Grip" type="Marker3D" parent="."]
+position = Vector3(0, 0.65, 0)

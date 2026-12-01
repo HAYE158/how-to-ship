@@ -7,6 +7,7 @@ enum Id {
 }
 
 const SLOT_COUNT := 8
+const ROD_SCENE := preload("res://assets/道具/wood_rod.tscn")
 const KEYS: Array[StringName] = [
 	&"", &"rod", &"crab", &"good_crab", &"ordinary_crab",
 	&"butterfly_knife", &"field_knife", &"folding_knife", &"wooden_stick", &"baseball_bat",
@@ -42,3 +43,30 @@ const PICKUP_SCENES: Dictionary[int, PackedScene] = {
 
 static func is_long_weapon(key: StringName) -> bool:
 	return key == &"wooden_stick" or key == &"baseball_bat"
+
+
+static func can_drop(item: int) -> bool:
+	return item > Id.EMPTY and item < KEYS.size() and item != Id.CAMP_KEY
+
+
+static func scene_for(item: int) -> PackedScene:
+	if item == Id.ROD:
+		return ROD_SCENE
+	if item == Id.GOOD_CRAB or item == Id.ORDINARY_CRAB:
+		return PICKUP_SCENES[Id.CRAB]
+	var melee: PackedScene = MELEE_SCENES.get(KEYS[item])
+	return melee if melee != null else PICKUP_SCENES.get(item)
+
+
+static func model_bounds(model: Node3D, frame: Node3D) -> AABB:
+	var to_frame := frame.global_transform.affine_inverse()
+	var meshes := model.find_children("*", "MeshInstance3D", true, false)
+	if model is MeshInstance3D:
+		meshes.push_front(model)
+	var bounds := AABB()
+	var first := true
+	for mesh: MeshInstance3D in meshes:
+		var box: AABB = to_frame * mesh.global_transform * mesh.get_aabb()
+		bounds = box if first else bounds.merge(box)
+		first = false
+	return bounds

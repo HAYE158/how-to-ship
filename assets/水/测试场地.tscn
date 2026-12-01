@@ -3,10 +3,20 @@
 [ext_resource type="PackedScene" path="res://assets/水/coastal_water.tscn" id="1_vm2eo"]
 [ext_resource type="Shader" uid="uid://baik6eut0bjpr" path="res://assets/水/coastal_water.gdshader" id="2_ui2og"]
 [ext_resource type="PackedScene" path="res://assets/船/帆船/single_mast_sailboat.tscn" id="3_h7qk4"]
+[ext_resource type="PackedScene" path="res://assets/船/木舟/canoe.tscn" id="canoe"]
+[ext_resource type="PackedScene" path="res://assets/船/木舟/canoe_jetty.tscn" id="jetty"]
 [ext_resource type="PackedScene" path="res://assets/冲浪板/surfboard.tscn" id="4_o6pst"]
 [ext_resource type="PackedScene" path="res://assets/角色/player.tscn" id="5_player"]
 [ext_resource type="Script" uid="uid://dkr84vblhwr0s" path="res://assets/水/level_setup.gd" id="6_setup"]
 [ext_resource type="Script" uid="uid://c3lvrxg61pu8m" path="res://scripts/prototype/shore_prototype.gd" id="7_prototype"]
+[ext_resource type="PackedScene" path="res://assets/道具/wood_rod.tscn" id="shore_1_cnal0"]
+[ext_resource type="PackedScene" path="res://assets/营地/campfire.tscn" id="shore_2_oc0s1"]
+[ext_resource type="PackedScene" path="res://assets/道具/butterfly_knife.tscn" id="shore_4_t6lju"]
+[ext_resource type="PackedScene" path="res://assets/道具/field_knife.tscn" id="shore_6_1fn6p"]
+[ext_resource type="PackedScene" path="res://assets/道具/folding_knife.tscn" id="shore_7_yh3of"]
+[ext_resource type="PackedScene" path="res://assets/道具/wooden_stick.tscn" id="shore_8_myp0d"]
+[ext_resource type="PackedScene" path="res://assets/道具/baseball_bat.tscn" id="shore_9_nt8xp"]
+[ext_resource type="Script" path="res://scripts/prototype/wildlife_spawn.gd" id="shore_10_0lnv5"]
 
 [sub_resource type="Image" id="Image_ao70x"]
 data = {
@@ -344,6 +354,98 @@ ambient_light_source = 2
 ambient_light_color = Color(0.8784314, 0.9607843, 1, 1)
 ambient_light_energy = 0.63
 
+[sub_resource type="StandardMaterial3D" id="shore_StandardMaterial3D_kpvbf"]
+albedo_color = Color(0.44313726, 0.3137255, 0.21960784, 1)
+roughness = 0.85
+emission = Color(0.44313726, 0.3137255, 0.21960784, 1)
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_7evs8"]
+size = Vector3(0.8, 0.42, 0.72)
+
+[sub_resource type="StandardMaterial3D" id="shore_StandardMaterial3D_gukvl"]
+albedo_color = Color(0.654902, 0.47058824, 0.3137255, 1)
+roughness = 0.86
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_emul7"]
+size = Vector3(0.68, 0.14, 1.07)
+
+[sub_resource type="BoxShape3D" id="shore_BoxShape3D_kjf1x"]
+size = Vector3(0.68, 0.14, 1.07)
+
+[sub_resource type="StandardMaterial3D" id="shore_StandardMaterial3D_yss2g"]
+albedo_color = Color(0.41568628, 0.29803923, 0.21176471, 1)
+roughness = 0.86
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_xntyf"]
+size = Vector3(0.46, 0.75, 0.11)
+
+[sub_resource type="StandardMaterial3D" id="shore_StandardMaterial3D_kltq7"]
+albedo_color = Color(0.39215687, 0.4745098, 0.41568628, 1)
+roughness = 0.86
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_nwiuy"]
+size = Vector3(0.58, 0.03, 0.94)
+
+[sub_resource type="StandardMaterial3D" id="shore_StandardMaterial3D_eicuo"]
+albedo_color = Color(0.14509805, 0.29411766, 0.2627451, 1)
+roughness = 0.86
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_f8gyf"]
+size = Vector3(0.04, 0.17, 0.68)
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_3ruan"]
+size = Vector3(0.1, 1.27, 0.1)
+
+[sub_resource type="BoxShape3D" id="shore_BoxShape3D_qmbsj"]
+size = Vector3(0.1, 1.27, 0.1)
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_ryypm"]
+size = Vector3(0.105, 0.32, 1.27)
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_6uyat"]
+size = Vector3(0.1, 1.62, 0.1)
+
+[sub_resource type="BoxShape3D" id="shore_BoxShape3D_b5wef"]
+size = Vector3(0.1, 1.62, 0.1)
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_ud5au"]
+size = Vector3(0.12, 0.11, 0.84)
+
+[sub_resource type="StandardMaterial3D" id="shore_StandardMaterial3D_1qa4d"]
+albedo_color = Color(0.73333335, 0.627451, 0.39215687, 1)
+roughness = 0.86
+
+[sub_resource type="CapsuleMesh" id="shore_CapsuleMesh_dyllq"]
+radius = 0.22
+height = 0.75
+
+[sub_resource type="SphereMesh" id="shore_SphereMesh_3qiwo"]
+radius = 0.18
+height = 0.31
+
+[sub_resource type="CylinderMesh" id="shore_CylinderMesh_nfgjy"]
+top_radius = 0.226
+bottom_radius = 0.226
+height = 0.042
+
+[sub_resource type="CylinderMesh" id="shore_CylinderMesh_gjra7"]
+top_radius = 0.112
+bottom_radius = 0.112
+height = 0.018
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_1ylct"]
+size = Vector3(0.63, 0.12, 0.63)
+
+[sub_resource type="BoxMesh" id="shore_BoxMesh_v2nxi"]
+size = Vector3(0.13, 1.1, 0.13)
+
+[sub_resource type="BoxShape3D" id="shore_BoxShape3D_nv3u8"]
+size = Vector3(0.13, 1.1, 0.13)
+
+[sub_resource type="CapsuleShape3D" id="shore_CapsuleShape3D_wyo37"]
+radius = 0.245
+height = 1.02
+
 [node name="CoastalWaterPreview" type="Node3D" unique_id=171723962]
 
 [node name="CoastalWater" parent="." unique_id=999663636 instance=ExtResource("1_vm2eo")]
@@ -598,10 +700,10 @@ material_override = SubResource("StandardMaterial3D_ul5y3")
 mesh = SubResource("ArrayMesh_17wub")
 
 [node name="SingleMastSailboat" parent="." unique_id=1153007358 instance=ExtResource("3_h7qk4")]
-transform = Transform3D(0.8960525, 0, -0.44394812, 0, 1, 0, 0.44394812, 0, 0.8960525, 46.221066, 0, 8.3)
+transform = Transform3D(0.8960525, 0, -0.44394812, 0, 1, 0, 0.44394812, 0, 0.8960525, 50.5, 0, -4.5)
 
 [node name="Surfboard" parent="." unique_id=520541890 instance=ExtResource("4_o6pst")]
-transform = Transform3D(0.62161, 0, 0.7833269, 0, 1, 0, -0.7833269, 0, 0.62161, 46.87094, 0.12, 4.35)
+transform = Transform3D(0.62161, 0, 0.7833269, 0, 1, 0, -0.7833269, 0, 0.62161, 45.5, 0.12, 0.25)
 
 [node name="Environment" type="WorldEnvironment" parent="." unique_id=848075290]
 environment = SubResource("Environment_pg2ul")
@@ -626,3 +728,608 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.6, 2.3, 0.4)
 
 [node name="Prototype" type="Node3D" parent="." unique_id=983167387]
 script = ExtResource("7_prototype")
+
+[node name="ShoreLayout" type="Node3D" parent="." unique_id=141853883]
+
+[node name="RodRack" type="Node3D" parent="ShoreLayout" unique_id=854991912]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33, 1.6667461, 0.4)
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/RodRack" unique_id=1765569784]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+pixel_size = 0.004
+billboard = 1
+modulate = Color(0.9764706, 0.84313726, 0.58431375, 1)
+text = "木杆架"
+font_size = 48
+
+[node name="Bench" type="MeshInstance3D" parent="ShoreLayout/RodRack" unique_id=1554836277]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.21, 0)
+material_override = SubResource("shore_StandardMaterial3D_kpvbf")
+mesh = SubResource("shore_BoxMesh_7evs8")
+
+[node name="Rods" type="Node3D" parent="ShoreLayout/RodRack" unique_id=1966367996]
+
+[node name="Rod1" type="Node3D" parent="ShoreLayout/RodRack/Rods" unique_id=702951239 instance=ExtResource("shore_1_cnal0")]
+transform = Transform3D(0.9848077, 0.17364818, 0, -0.16692135, 0.94665796, 0.27563736, 0.047863927, -0.2714498, 0.9612617, -0.24000168, 0.52, 0.16999999)
+
+[node name="Rod2" type="Node3D" parent="ShoreLayout/RodRack/Rods" unique_id=2125296929 instance=ExtResource("shore_1_cnal0")]
+transform = Transform3D(0.9848077, 0.17364818, 0, -0.16692135, 0.94665796, 0.27563736, 0.047863927, -0.2714498, 0.9612617, -0.08000183, 0.52, 0.16999999)
+
+[node name="Rod3" type="Node3D" parent="ShoreLayout/RodRack/Rods" unique_id=681981774 instance=ExtResource("shore_1_cnal0")]
+transform = Transform3D(0.9848077, 0.17364818, 0, -0.16692135, 0.94665796, 0.27563736, 0.047863927, -0.2714498, 0.9612617, 0.08000183, 0.52, 0.16999999)
+
+[node name="Rod4" type="Node3D" parent="ShoreLayout/RodRack/Rods" unique_id=1232640493 instance=ExtResource("shore_1_cnal0")]
+transform = Transform3D(0.9848077, 0.17364818, 0, -0.16692135, 0.94665796, 0.27563736, 0.047863927, -0.2714498, 0.9612617, 0.24000168, 0.52, 0.16999999)
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/RodRack" unique_id=364798390]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+
+[node name="Camp" type="Node3D" parent="ShoreLayout" unique_id=538049655]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.3, 2.0758724, 3)
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/Camp" unique_id=1551849247]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+pixel_size = 0.004
+billboard = 1
+modulate = Color(1, 0.7529412, 0.5176471, 1)
+text = "篝火 · 烤蟹"
+font_size = 48
+
+[node name="Campfire" type="Node3D" parent="ShoreLayout/Camp" unique_id=1535542115 instance=ExtResource("shore_2_oc0s1")]
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/Camp" unique_id=831651605]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+
+[node name="WeaponDisplays" type="Node3D" parent="ShoreLayout" unique_id=283890854]
+
+[node name="ButterflyKnifeStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=711414394]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999996, -2.6)
+metadata/weapon_key = &"butterfly_knife"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=586903765]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "蝴蝶刀"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=1903380488]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand/Counter" unique_id=1112961546]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand/Counter/Body" unique_id=1571150008]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=2131435668]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=2099792291]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=1005939931]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=447978070]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=1077266786 instance=ExtResource("shore_4_t6lju")]
+transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.04)
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=1274727968]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="FieldKnifeStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=1378478471]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999977, -1.3)
+metadata/weapon_key = &"field_knife"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=622531767]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "军刀"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=1134778579]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand/Counter" unique_id=1649912848]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand/Counter/Body" unique_id=792886679]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=1795110247]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=305913704]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=444302426]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=1032690444]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=771667180 instance=ExtResource("shore_6_1fn6p")]
+transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.04)
+fixed_blade = true
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=825359893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="FoldingKnifeStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=1779935217]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999977, 0)
+metadata/weapon_key = &"folding_knife"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=1138549665]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "折刀"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=819482109]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand/Counter" unique_id=764763204]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand/Counter/Body" unique_id=893602786]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=1388010885]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=701020754]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=1080540906]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=1802067251]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=1495734821 instance=ExtResource("shore_7_yh3of")]
+transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.04)
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=343106800]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="WoodenStickStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=779437449]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999977, 1.3)
+metadata/weapon_key = &"wooden_stick"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=127820510]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "木棍"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=1205708468]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand/Counter" unique_id=1343327479]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand/Counter/Body" unique_id=1295536250]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=1818310445]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=1421252793]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=1727815968]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=1079311057]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=2138161260 instance=ExtResource("shore_8_myp0d")]
+transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.19)
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/WoodenStickStand" unique_id=1768229210]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="BaseballBatStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=852289622]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999977, 2.6)
+metadata/weapon_key = &"baseball_bat"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=1807594040]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "球棍"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=1295259944]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand/Counter" unique_id=495967638]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand/Counter/Body" unique_id=1891797473]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=1412774557]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=1705050714]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=1718912062]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=210721401]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=460096086 instance=ExtResource("shore_9_nt8xp")]
+transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.19)
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=1923945517]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="Signs" type="Node3D" parent="ShoreLayout" unique_id=276809303]
+
+[node name="ShoreEntrance" type="Node3D" parent="ShoreLayout/Signs" unique_id=870244123]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29, 2.3862133, -0.75)
+
+[node name="Post" type="MeshInstance3D" parent="ShoreLayout/Signs/ShoreEntrance" unique_id=1489107928]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.635, -0.51)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_3ruan")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/Signs/ShoreEntrance/Post" unique_id=844147532]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/Signs/ShoreEntrance/Post/Body" unique_id=400236654]
+shape = SubResource("shore_BoxShape3D_qmbsj")
+
+[node name="RightPost" type="MeshInstance3D" parent="ShoreLayout/Signs/ShoreEntrance" unique_id=1514784267]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.635, 0.51)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_3ruan")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/Signs/ShoreEntrance/RightPost" unique_id=1194080205]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/Signs/ShoreEntrance/RightPost/Body" unique_id=1049985383]
+shape = SubResource("shore_BoxShape3D_qmbsj")
+
+[node name="Board" type="MeshInstance3D" parent="ShoreLayout/Signs/ShoreEntrance" unique_id=1674901097]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.27, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_ryypm")
+
+[node name="Label" type="Label3D" parent="ShoreLayout/Signs/ShoreEntrance" unique_id=1841709008]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.057, 1.27, 0)
+pixel_size = 0.0036
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "近战练习区 ↑"
+font_size = 44
+
+[node name="PracticeEntrance" type="Node3D" parent="ShoreLayout/Signs" unique_id=1108351734]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22.1, 2.8999977, -3.45)
+
+[node name="Post" type="MeshInstance3D" parent="ShoreLayout/Signs/PracticeEntrance" unique_id=1501356231]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.81, -0.51)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_6uyat")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/Signs/PracticeEntrance/Post" unique_id=418854402]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/Signs/PracticeEntrance/Post/Body" unique_id=758965311]
+shape = SubResource("shore_BoxShape3D_b5wef")
+
+[node name="RightPost" type="MeshInstance3D" parent="ShoreLayout/Signs/PracticeEntrance" unique_id=1379468601]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.81, 0.51)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_6uyat")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/Signs/PracticeEntrance/RightPost" unique_id=31425275]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/Signs/PracticeEntrance/RightPost/Body" unique_id=985160077]
+shape = SubResource("shore_BoxShape3D_b5wef")
+
+[node name="Board" type="MeshInstance3D" parent="ShoreLayout/Signs/PracticeEntrance" unique_id=870476829]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_ryypm")
+
+[node name="Label" type="Label3D" parent="ShoreLayout/Signs/PracticeEntrance" unique_id=1105885516]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.057, 1.62, 0)
+pixel_size = 0.0036
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "近战练习区"
+font_size = 44
+
+[node name="HuntingTrail" type="Node3D" parent="ShoreLayout/Signs" unique_id=1619787936]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.2, 2.8999996, 4.6)
+
+[node name="Label" type="Label3D" parent="ShoreLayout/Signs/HuntingTrail" unique_id=1983515890]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.43, 0)
+pixel_size = 0.003
+billboard = 1
+modulate = Color(1, 0.9019608, 0.6784314, 1)
+text = "内陆试猎区 · Boss 蜜獾"
+font_size = 48
+outline_size = 9
+
+[node name="TidalTrail" type="Node3D" parent="ShoreLayout/Signs" unique_id=1380359122]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.1, 1.465189, -6.8)
+
+[node name="Label" type="Label3D" parent="ShoreLayout/Signs/TidalTrail" unique_id=125378967]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.43, 0)
+pixel_size = 0.003
+billboard = 1
+modulate = Color(1, 0.9019608, 0.6784314, 1)
+text = "潮滩试猎区 · 贝壳可直接拾取"
+font_size = 48
+outline_size = 9
+
+[node name="PracticeTargets" type="Node3D" parent="ShoreLayout" unique_id=285537865]
+
+[node name="StrawDummy1" type="Node3D" parent="ShoreLayout/PracticeTargets" unique_id=1249080971]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.8, 2.8999996, -1.55)
+
+[node name="Torso" type="Node3D" parent="ShoreLayout/PracticeTargets/StrawDummy1" unique_id=1756923543]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.66, 0)
+
+[node name="Crossbar" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Torso" unique_id=614656459]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_ud5au")
+
+[node name="StrawBody" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Torso" unique_id=1919099664]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46, 0)
+material_override = SubResource("shore_StandardMaterial3D_1qa4d")
+mesh = SubResource("shore_CapsuleMesh_dyllq")
+
+[node name="StrawHead" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Torso" unique_id=1716411969]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+material_override = SubResource("shore_StandardMaterial3D_1qa4d")
+mesh = SubResource("shore_SphereMesh_3qiwo")
+
+[node name="Binding" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Torso" unique_id=1908038818]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_nfgjy")
+
+[node name="UpperBinding" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Torso" unique_id=1292409322]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.61, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_nfgjy")
+
+[node name="Target" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Torso" unique_id=813460007]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.219, 0.46, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_gjra7")
+
+[node name="Foot" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1" unique_id=1671343401]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_1ylct")
+
+[node name="Post" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy1" unique_id=101366169]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_v2nxi")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Post" unique_id=1920624095]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Post/Body" unique_id=1277319494]
+shape = SubResource("shore_BoxShape3D_nv3u8")
+
+[node name="Hurtbox" type="Area3D" parent="ShoreLayout/PracticeTargets/StrawDummy1" unique_id=1162609119]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/PracticeTargets/StrawDummy1/Hurtbox" unique_id=1470217460]
+shape = SubResource("shore_CapsuleShape3D_wyo37")
+
+[node name="HitLabel" type="Label3D" parent="ShoreLayout/PracticeTargets/StrawDummy1" unique_id=1626621628]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.91, 0)
+visible = false
+pixel_size = 0.0035
+billboard = 1
+modulate = Color(1, 0.8901961, 0.5803922, 1)
+text = "命中"
+font_size = 42
+outline_size = 8
+
+[node name="StrawDummy2" type="Node3D" parent="ShoreLayout/PracticeTargets" unique_id=391682662]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.8, 2.8999977, 1.55)
+
+[node name="Torso" type="Node3D" parent="ShoreLayout/PracticeTargets/StrawDummy2" unique_id=228358471]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.66, 0)
+
+[node name="Crossbar" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Torso" unique_id=103481612]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_ud5au")
+
+[node name="StrawBody" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Torso" unique_id=933392509]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46, 0)
+material_override = SubResource("shore_StandardMaterial3D_1qa4d")
+mesh = SubResource("shore_CapsuleMesh_dyllq")
+
+[node name="StrawHead" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Torso" unique_id=676734268]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+material_override = SubResource("shore_StandardMaterial3D_1qa4d")
+mesh = SubResource("shore_SphereMesh_3qiwo")
+
+[node name="Binding" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Torso" unique_id=1857637954]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_nfgjy")
+
+[node name="UpperBinding" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Torso" unique_id=1828671628]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.61, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_nfgjy")
+
+[node name="Target" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Torso" unique_id=355070034]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.219, 0.46, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_gjra7")
+
+[node name="Foot" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2" unique_id=2024760773]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_1ylct")
+
+[node name="Post" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy2" unique_id=1152979825]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_v2nxi")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Post" unique_id=311056379]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Post/Body" unique_id=1835668348]
+shape = SubResource("shore_BoxShape3D_nv3u8")
+
+[node name="Hurtbox" type="Area3D" parent="ShoreLayout/PracticeTargets/StrawDummy2" unique_id=1539523238]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/PracticeTargets/StrawDummy2/Hurtbox" unique_id=1664677800]
+shape = SubResource("shore_CapsuleShape3D_wyo37")
+
+[node name="HitLabel" type="Label3D" parent="ShoreLayout/PracticeTargets/StrawDummy2" unique_id=1908420139]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.91, 0)
+visible = false
+pixel_size = 0.0035
+billboard = 1
+modulate = Color(1, 0.8901961, 0.5803922, 1)
+text = "命中"
+font_size = 42
+outline_size = 8
+
+[node name="WildlifeSpawns" type="Node3D" parent="ShoreLayout" unique_id=1146017618]
+
+[node name="Rabbit" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=979429939]
+transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 15.7, 2.9000015, 1.6)
+script = ExtResource("shore_10_0lnv5")
+
+[node name="Squirrel" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1927263537]
+transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 14.4, 2.8999977, -3.1)
+script = ExtResource("shore_10_0lnv5")
+species = 1
+
+[node name="Fox" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1964111204]
+transform = Transform3D(0.0007962743, 0, 0.9999997, 0, 1, 0, -0.9999997, 0, 0.0007962743, 13.8, 2.9000015, 4.6)
+script = ExtResource("shore_10_0lnv5")
+species = 2
+
+[node name="Raccoon" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=706118759]
+transform = Transform3D(0.0007962743, 0, 0.9999997, 0, 1, 0, -0.9999997, 0, 0.0007962743, 12.1, 2.9000015, -4.7)
+script = ExtResource("shore_10_0lnv5")
+species = 3
+
+[node name="Badger" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1197486889]
+transform = Transform3D(0.0007962743, 0, 0.9999997, 0, 1, 0, -0.9999997, 0, 0.0007962743, 9.8, 2.9000015, 5.3)
+script = ExtResource("shore_10_0lnv5")
+species = 4
+
+[node name="BossBadger" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1555384366]
+transform = Transform3D(0.0007962743, 0, 0.9999997, 0, 1, 0, -0.9999997, 0, 0.0007962743, 9.8, 2.9000015, -0.5)
+script = ExtResource("shore_10_0lnv5")
+species = 4
+is_boss = true
+model_scale = 1.35
+
+[node name="Crab" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=2059918283]
+transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 27.8, 1.5058403, -9.1)
+script = ExtResource("shore_10_0lnv5")
+species = 5
+model_scale = 0.25
+
+[node name="Lobster" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1524033351]
+transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 26, 1.4329033, -11)
+script = ExtResource("shore_10_0lnv5")
+species = 6
+
+[node name="SeaUrchin" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=706567000]
+transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 28.3, 0.89897156, -11.2)
+script = ExtResource("shore_10_0lnv5")
+species = 7
+model_scale = 1.26
+
+[node name="Jellyfish" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=409592035]
+transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 27, 0.8379326, -12.5)
+script = ExtResource("shore_10_0lnv5")
+species = 8
+
+[node name="ScallopShell" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1948069580]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 29.9, 1.169857, -8.5)
+script = ExtResource("shore_10_0lnv5")
+species = 9
+
+[node name="Conch" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=2100974867]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.3, 0.5270748, -11)
+script = ExtResource("shore_10_0lnv5")
+species = 10
+
+[node name="CanoeMooring" type="Marker3D" parent="ShoreLayout" unique_id=1905263969]
+position = Vector3(45.35, 0.15, 7.5)
+
+[node name="Canoe" parent="ShoreLayout/CanoeMooring" instance=ExtResource("canoe")]
+
+[node name="CanoeJetty" parent="ShoreLayout" instance=ExtResource("jetty")]
+position = Vector3(40.85, 0.53, 7.5)

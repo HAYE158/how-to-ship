@@ -1,15 +1,13 @@
 extends Node3D
 
 const Items := preload("res://scripts/prototype/shore_items.gd")
+const SpawnPoint := preload("res://scripts/prototype/wildlife_spawn.gd")
+const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
 const Item := Items.Id
-const FOX := preload("res://assets/动物/fox.tscn")
-const RACCOON := preload("res://assets/动物/raccoon.tscn")
-const BADGER := preload("res://assets/动物/honey_badger.tscn")
 const TEST_HP := 10
 const HIT_LAYER := 1 << 4
 const PICKUP_LAYER := 1 << 5
 const PICKUP_DISTANCE := 2.8
-const RESPAWN_MS := 8000
 
 class Site:
 	var root: Node3D
@@ -26,6 +24,8 @@ class Site:
 	var pickup_volume: CollisionShape3D
 	var loot := PackedInt32Array()
 	var token := 0
+	var rod := -1
+	var respawn_delay_ms: int
 	var respawn_at := -1
 	var rendered_token := -1
 	var rendered_loot := PackedInt32Array()
@@ -33,6 +33,7 @@ class Site:
 	var key_model: Node3D
 
 var _sites: Array[Site] = []
+var _drops: Dictionary[int, Site] = {}
 var _next_token := 1
 var _boss_key_issued := false
 var _focused: Site
@@ -41,25 +42,20 @@ var _outline := _highlight_material(Color("#c1f6c8"), 0.025)
 var _key_glow := _highlight_material(Color("#ffd25c"), 0.018)
 
 
-func build(space: PhysicsDirectSpaceState3D) -> void:
-	_animal(space, "野兔", Vector2(15.7, 1.6), Item.RABBIT)
-	_animal(space, "松鼠", Vector2(14.4, -3.1), Item.SQUIRREL)
-	_animal(space, "狐狸", Vector2(13.8, 4.6), Item.FOX_MEAT, FOX)
-	_animal(space, "浣熊", Vector2(12.1, -4.7), Item.RACCOON_MEAT, RACCOON)
-	_animal(space, "普通蜜獾", Vector2(9.8, 5.3), Item.BADGER_MEAT, BADGER)
-	_animal(space, "Boss 蜜獾", Vector2(9.8, -0.5), Item.BADGER_MEAT, BADGER, 1.35, true)
-	_animal(space, "野生螃蟹", Vector2(27.8, -9.1), Item.CRAB, null, 0.25)
-	_animal(space, "龙虾", Vector2(26.0, -11.0), Item.LOBSTER)
-	_animal(space, "海胆", Vector2(28.3, -11.2), Item.SEA_URCHIN, null, 1.26)
-	_animal(space, "海蜇", Vector2(27.0, -12.5), Item.JELLYFISH)
-	_new_site(space, "贝壳", Vector2(29.9, -8.5), Item.SCALLOP_SHELL)
-	_new_site(space, "海螺", Vector2(30.3, -11.0), Item.CONCH)
-	_sign(space, Vector2(17.2, 4.6), "内陆试猎区 · Boss 蜜獾")
-	_sign(space, Vector2(30.1, -6.8), "潮滩试猎区 · 贝壳可直接拾取")
+func build(markers: Node3D) -> void:
+	for child in markers.get_children():
+		if not child is SpawnPoint:
+			continue
+		var marker := child as SpawnPoint
+		var site := _new_site(marker)
+		if marker.is_animal():
+			_build_animal(site, marker.model_scene())
 	reset()
 
 
 func reset() -> void:
+	for token in _drops.keys():
+		_remove_drop(token)
 	_boss_key_issued = false
 	for site in _sites:
 		site.respawn_at = -1
@@ -117,6 +113,52 @@ func apply_snapshot(state: Array) -> void:
 			_render_loot(site)
 
 
+func drop_item(item: int, rod: int, pose: Transform3D) -> int:
+	var token := _next_token
+	_next_token += 1
+	_make_drop(token, item, rod, pose)
+	return token
+
+
+func drop_snapshot() -> Dictionary:
+	var state := {}
+	for token in _drops:
+		var site := _drops[token]
+		state[token] = [site.item, site.rod, site.root.global_transform]
+	return state
+
+
+func apply_drops(state: Dictionary) -> void:
+	for token in _drops.keys():
+		if not state.has(token):
+			_remove_drop(token)
+	for token in state:
+		var record: Array = state[token]
+		if not _drops.has(token):
+			_make_drop(token, record[0], record[1], record[2])
+
+
+func dropped_rod(token: int) -> int:
+	var site: Site = _drops.get(token)
+	return site.rod if site != null else -1
+
+
+func dropped_rod_mask() -> int:
+	var mask := 0
+	for site in _drops.values():
+		if site.rod >= 0:
+			mask |= 1 << site.rod
+	return mask
+
+
+func dropped_weapon_mask() -> int:
+	var mask := 0
+	for site in _drops.values():
+		if Items.MELEE_SCENES.has(Items.KEYS[site.item]):
+			mask |= 1 << site.item
+	return mask
+
+
 func focus(camera: Camera3D, feet: Vector3, actor: RID) -> int:
 	var space := get_world_3d().direct_space_state
 	var distance := camera.global_position.distance_to(feet) + PICKUP_DISTANCE
@@ -128,7 +170,10 @@ func focus(camera: Camera3D, feet: Vector3, actor: RID) -> int:
 	if not hit.is_empty() and hit["collider"] is Area3D:
 		var area: Area3D = hit["collider"]
 		if area.collision_layer == PICKUP_LAYER and feet.distance_to(area.global_position) <= PICKUP_DISTANCE:
-			site = _sites[area.get_meta(&"loot_site")]
+			if area.has_meta(&"drop_token"):
+				site = _drops.get(area.get_meta(&"drop_token"))
+			elif area.has_meta(&"loot_site"):
+				site = _sites[area.get_meta(&"loot_site")]
 	_set_focus(site)
 	return site.token if site != null else 0
 
@@ -148,13 +193,16 @@ func loot_in_reach(token: int, feet: Vector3, actor: RID) -> PackedInt32Array:
 
 
 func claim(token: int, now: int) -> void:
+	if _drops.has(token):
+		_remove_drop(token)
+		return
 	var site := _find_loot(token)
 	if site == null:
 		return
 	site.token = 0
 	site.loot = PackedInt32Array()
 	if site.hurtbox != null:
-		site.respawn_at = now + RESPAWN_MS
+		site.respawn_at = now + site.respawn_delay_ms
 
 
 func pickup_prompt(token: int) -> String:
@@ -173,34 +221,65 @@ static func describe(items: PackedInt32Array) -> String:
 	return "、".join(names)
 
 
-func _animal(space: PhysicsDirectSpaceState3D, title: String, location: Vector2, item: int,
-		scene: PackedScene = null, size := 1.0, boss := false) -> void:
-	var site := _new_site(space, title, location, item)
-	site.small = scene == null
-	site.boss = boss
-	site.scale = size
+func _build_animal(site: Site, scene: PackedScene) -> void:
 	site.model = Node3D.new()
 	site.root.add_child(site.model)
-	var yaw := 1.57 if scene != null else 0.60
-	var bounds := _add_model(site.model, scene if scene != null else Items.PICKUP_SCENES[item], size, Vector3(0, yaw, 0))
+	var bounds := SpawnPoint.add_grounded_model(site.model, scene, site.scale)
 	var padding := Vector3(0.12, 0.12, 0.12) if site.small else Vector3(0.07, 0.11, 0.07)
 	site.hurtbox = _area(site.root, bounds, padding, HIT_LAYER)
 	site.hurtbox.set_meta(&"wildlife_site", _sites.size() - 1)
-	site.health_label = _label(site.root, "", bounds.end.y + 0.21, Color("#ffcf86") if boss else Color("#eef5d8"))
+	site.health_label = _label(site.root, "", bounds.end.y + 0.21,
+			Color("#ffcf86") if site.boss else Color("#eef5d8"))
 
 
-func _new_site(space: PhysicsDirectSpaceState3D, title: String, location: Vector2, item: int) -> Site:
+func _new_site(marker: SpawnPoint) -> Site:
 	var site := Site.new()
-	site.name = title
-	site.item = item
-	site.root = _ground_node(space, location)
-	site.root.name = Items.KEYS[item]
-	var box := AABB(Vector3(-0.16, 0, -0.16), Vector3(0.32, 0.22, 0.32))
-	site.pickup = _area(site.root, box, Vector3.ZERO, 0)
-	site.pickup_volume = site.pickup.get_child(0)
+	site.name = marker.display_name()
+	site.item = marker.loot_item()
+	site.small = marker.leaves_corpse()
+	site.boss = marker.is_boss_badger()
+	site.scale = marker.model_scale
+	site.respawn_delay_ms = roundi(marker.respawn_seconds * 1000.0)
+	site.root = Node3D.new()
+	site.root.name = marker.name
+	add_child(site.root)
+	site.root.global_transform = marker.global_transform
+	_add_pickup_area(site)
 	site.pickup.set_meta(&"loot_site", _sites.size())
 	_sites.append(site)
 	return site
+
+
+func _add_pickup_area(site: Site) -> void:
+	var box := AABB(Vector3(-0.16, 0, -0.16), Vector3(0.32, 0.22, 0.32))
+	site.pickup = _area(site.root, box, Vector3.ZERO, 0)
+	site.pickup_volume = site.pickup.get_child(0)
+
+
+func _make_drop(token: int, item: int, rod: int, pose: Transform3D) -> void:
+	var site := Site.new()
+	site.item = item
+	site.rod = rod
+	site.token = token
+	site.loot = PackedInt32Array([item])
+	site.root = Node3D.new()
+	site.root.name = "DroppedItem%d" % token
+	add_child(site.root)
+	site.root.global_transform = pose
+	_add_pickup_area(site)
+	site.pickup.set_meta(&"drop_token", token)
+	_drops[token] = site
+	_render_loot(site)
+
+
+func _remove_drop(token: int) -> void:
+	var site := _drops[token]
+	if _focused == site:
+		_focused = null
+	_drops.erase(token)
+	site.pickup.collision_layer = 0
+	site.root.hide()
+	site.root.queue_free()
 
 
 func _spawn_loot(site: Site, loot: PackedInt32Array) -> void:
@@ -210,6 +289,8 @@ func _spawn_loot(site: Site, loot: PackedInt32Array) -> void:
 
 
 func _find_loot(token: int) -> Site:
+	if _drops.has(token):
+		return _drops[token]
 	if token > 0:
 		for site in _sites:
 			if site.token == token:
@@ -234,13 +315,21 @@ func _render_loot(site: Site) -> void:
 		return
 	site.loot_visual = Node3D.new()
 	site.root.add_child(site.loot_visual)
-	var tilt := Vector3(0.0, 0.60, 1.21) if site.small else Vector3.ZERO
-	var bounds := _add_model(site.loot_visual, Items.PICKUP_SCENES[site.item], site.scale if site.small else 1.0, tilt)
+	var tilt := Vector3(0.0, 0.0, 1.21) if site.small else Vector3.ZERO
+	var size := site.scale if site.small or site.hurtbox == null else 1.0
+	if site.item == Item.ROD or Items.MELEE_SCENES.has(Items.KEYS[site.item]):
+		tilt = Vector3(PI / 2.0, 0, 0)
+	if site.item in [Item.CRAB, Item.GOOD_CRAB, Item.ORDINARY_CRAB]:
+		size = 0.25
+	var bounds := SpawnPoint.add_grounded_model(site.loot_visual, Items.scene_for(site.item), size, tilt)
+	if site.item == Item.GOOD_CRAB or site.item == Item.ORDINARY_CRAB:
+		var charred := 1.0 if site.item == Item.ORDINARY_CRAB else 0.0
+		CrabAppearance.set_doneness(CrabAppearance.apply_to(site.loot_visual), 1.0, charred)
 	if site.loot.has(Item.CAMP_KEY):
 		site.key_model = Node3D.new()
 		site.key_model.name = "FloatingKey"
 		site.loot_visual.add_child(site.key_model)
-		_add_model(site.key_model, Items.PICKUP_SCENES[Item.CAMP_KEY], 1.24, Vector3(PI / 2.0, 0, 0))
+		SpawnPoint.add_grounded_model(site.key_model, Items.PICKUP_SCENES[Item.CAMP_KEY], 1.24, Vector3(PI / 2.0, 0, 0))
 		site.key_model.position.y = 0.71
 		_floating_keys.append(site.key_model)
 		_label(site.loot_visual, "营地钥匙", 1.20, Color("#ffdd6f"))
@@ -275,23 +364,6 @@ func _process(delta: float) -> void:
 		key.position.y = 0.71 + 0.078 * sin(key.rotation.y * 1.5)
 
 
-func _add_model(parent: Node3D, scene: PackedScene, size: float, angles: Vector3) -> AABB:
-	var model := scene.instantiate() as Node3D
-	parent.add_child(model)
-	model.rotation = angles
-	model.scale *= size
-	var to_parent := parent.global_transform.affine_inverse()
-	var bounds := AABB()
-	var first := true
-	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-		var box: AABB = to_parent * mesh.global_transform * mesh.get_aabb()
-		bounds = box if first else bounds.merge(box)
-		first = false
-	model.position.y -= bounds.position.y
-	bounds.position.y = 0.0
-	return bounds
-
-
 func _area(parent: Node3D, bounds: AABB, padding: Vector3, layer: int) -> Area3D:
 	var area := Area3D.new()
 	area.collision_layer = layer
@@ -305,20 +377,6 @@ func _area(parent: Node3D, bounds: AABB, padding: Vector3, layer: int) -> Area3D
 	area.add_child(shape)
 	parent.add_child(area)
 	return area
-
-
-func _ground_node(space: PhysicsDirectSpaceState3D, location: Vector2) -> Node3D:
-	var root := Node3D.new()
-	add_child(root)
-	var point := Vector3(location.x, 0, location.y)
-	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 20, point - Vector3.UP * 20, 1)
-	root.global_position = space.intersect_ray(ray).get("position", point)
-	return root
-
-
-func _sign(space: PhysicsDirectSpaceState3D, location: Vector2, message: String) -> void:
-	var root := _ground_node(space, location)
-	_label(root, message, 1.43, Color("#ffe6ad")).font_size = 48
 
 
 func _label(parent: Node3D, value: String, height: float, color: Color) -> Label3D:

@@ -76,7 +76,7 @@ func _ready() -> void:
 	bottom.add_child(_feedback)
 	_feedback.hide()
 
-	var guide := _label("WASD 移动  ·  E 交互  ·  1–8 取出/收回  ·  左键使用  ·  V 切视角", 14, MINT)
+	var guide := _label("WASD 移动  ·  E 交互  ·  1–8 取出/收回  ·  Q 放下  ·  左键使用  ·  V 切视角", 14, MINT)
 	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	guide.add_theme_color_override("font_outline_color", Color("#15252bed"))
 	guide.add_theme_constant_override("outline_size", 5)
