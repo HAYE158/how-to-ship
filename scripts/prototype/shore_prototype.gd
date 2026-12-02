@@ -23,11 +23,13 @@ const POSE_INTERVAL := 0.075
 const BOARD_LOCK_MS := 300
 const WATER_STAMINA := 10.0
 const RESPAWN_DELAY := 2.0
+const GAME_ID_MAX_LENGTH := 16
 
 @export var layout_path: NodePath = ^"../ShoreLayout"
 
 
 class Angler:
+	var game_id := ""
 	var items := PackedInt32Array()
 	var active := -1
 	var overflow := Item.EMPTY
@@ -44,6 +46,8 @@ class Angler:
 	var position := Vector3.ZERO
 	var yaw := 0.0
 	var speed := 0.0
+	var rides_canoe := false
+	var deck_position := Vector3.ZERO
 	var boat_ready_at := 0
 	var water_stamina := WATER_STAMINA
 	var respawn_remaining := -1.0
@@ -100,6 +104,11 @@ var _canoe: Canoe
 var _landing: Marker3D
 var _cabin_spawn: Marker3D
 var _remote_rowing_until := 0
+var _room_address := ""
+var _room_count := 0
+var _game_id := ""
+var _game_id_path := "user://game_id.cfg"
+var _game_id_pattern := RegEx.create_from_string("\\A[\\p{L}\\p{N}_-]+\\z")
 
 
 func _ready() -> void:
@@ -108,6 +117,7 @@ func _ready() -> void:
 	_hud.join_requested.connect(_join)
 	_hud.leave_requested.connect(_leave)
 	_hud.close_requested.connect(_show_menu.bind(false))
+	_hud.game_id_submitted.connect(_enter_game)
 	multiplayer.connected_to_server.connect(_ask_to_join)
 	multiplayer.connection_failed.connect(_connection_failed)
 	multiplayer.server_disconnected.connect(_server_disconnected)
@@ -116,6 +126,7 @@ func _ready() -> void:
 	_player.camera_rig.rotation.y = -PI / 2.0
 	_player.pitch_pivot.rotation.x = -0.26
 	_player.controls_enabled = false
+	_player.set_pointer_captured(false)
 
 	# 地形脚本先补碰撞、再校准玩家的落脚点。
 	await get_tree().physics_frame
@@ -133,9 +144,35 @@ func _ready() -> void:
 	_wildlife.name = "Wildlife"
 	add_child(_wildlife)
 	_wildlife.build(layout.get_node("WildlifeSpawns"))
-	_anglers[1] = _new_angler()
+	var profile := ConfigFile.new()
+	if profile.load(_game_id_path) == OK:
+		var saved_id: String = str(profile.get_value("player", "game_id", ""))
+		if _is_valid_game_id(saved_id):
+			_game_id = saved_id
+	_hud.show_game_entry(_game_id)
+
+
+func _is_valid_game_id(value: String) -> bool:
+	return value.length() <= GAME_ID_MAX_LENGTH and _game_id_pattern.search(value) != null
+
+
+func _enter_game(value: String) -> void:
+	if _ready_to_play:
+		return
+	var game_id := value.strip_edges()
+	if not _is_valid_game_id(game_id):
+		_hud.show_game_id_error("请输入 1–%d 个中文、字母、数字、下划线或短横线。" % GAME_ID_MAX_LENGTH)
+		return
+	var profile := ConfigFile.new()
+	profile.set_value("player", "game_id", game_id)
+	if profile.save(_game_id_path) != OK:
+		push_warning("无法保存游戏 ID。")
+	_game_id = game_id
+	_anglers[1] = _new_angler(_game_id)
 	_ready_to_play = true
+	_hud.enter_game()
 	_player.controls_enabled = true
+	_player.set_pointer_captured(true)
 	_publish()
 
 
@@ -210,7 +247,7 @@ func _physics_process(delta: float) -> void:
 	if _mode == Mode.CONNECTING and now >= _connection_deadline:
 		_close_connection("加入超时。请核对 IP，确认房主已经建房及防火墙允许 UDP %d。" % PORT)
 	if _mode == Mode.OFFLINE or _mode == Mode.HOST:
-		_store_pose(_anglers[1], _player.global_position, _player.avatar.rotation.y, _player.velocity)
+		_store_pose(_anglers[1], _player.global_position, _player.avatar.rotation.y, _player.velocity, _local_on_deck())
 		_tick_boat(now)
 		var water_changed := _tick_water(delta, now)
 		_tick_fishing(now)
@@ -223,12 +260,15 @@ func _physics_process(delta: float) -> void:
 	if _time_to_pose <= 0.0:
 		_time_to_pose = POSE_INTERVAL
 		if _mode == Mode.CLIENT:
-			_submit_pose.rpc_id(1, _player.global_position, _player.avatar.rotation.y, _player.velocity, _rowing_input())
+			var on_deck := _local_on_deck()
+			var position := _canoe.to_local(_player.global_position) if on_deck else _player.global_position
+			_submit_pose.rpc_id(1, position, _player.avatar.rotation.y, _player.velocity, _rowing_input(), on_deck)
 		elif _mode == Mode.HOST and _anglers.size() > 1:
 			var poses := {}
 			for id in _anglers:
 				var angler := _anglers[id]
-				poses[id] = [angler.position, angler.yaw, angler.speed]
+				var position := angler.deck_position if angler.rides_canoe else angler.position
+				poses[id] = [position, angler.yaw, angler.speed, angler.rides_canoe]
 			_receive_poses.rpc(poses, _canoe.snapshot())
 	_update_prompt(now)
 	var roast_time := now - _roast_view_started if _roast_stage != Cooking.EMPTY else -1
@@ -317,6 +357,14 @@ func _tick_boat(now: int) -> void:
 		rower.position = _canoe.seat.global_position
 		rower.yaw = _canoe.global_basis.get_euler().y
 		rower.speed = 0.0
+	for peer_id in _anglers:
+		var angler := _anglers[peer_id]
+		if peer_id != id and angler.rides_canoe:
+			angler.position = _canoe.to_global(angler.deck_position)
+
+
+func _local_on_deck() -> bool:
+	return not _player.drowned and _player.is_on_floor() and _canoe.is_over_deck(_player.global_position)
 
 
 func _tick_water(delta: float, now: int) -> bool:
@@ -419,18 +467,22 @@ func _boat_space_clear(id: int, point: Vector3, radius: float) -> bool:
 
 func _relocate_player(id: int, angler: Angler, point: Vector3, now: int,
 		transfer := Transfer.REPOSITION) -> void:
-	angler.position = point
-	angler.speed = 0
+	# 船上落脚点以甲板坐标传输，移动中的木舟在两端可以有不同的插值位置。
+	var on_deck := transfer == Transfer.BOARD or transfer == Transfer.REPOSITION
+	_store_pose(angler, point, angler.yaw, Vector3.ZERO, on_deck)
 	angler.boat_ready_at = now + BOARD_LOCK_MS
-	_receive_transfer(id, point, transfer)
+	var destination := angler.deck_position if on_deck else point
+	_receive_transfer(id, destination, transfer, on_deck)
 	if _mode == Mode.HOST and _anglers.size() > 1:
-		_receive_transfer.rpc(id, point, transfer)
+		_receive_transfer.rpc(id, destination, transfer, on_deck)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_transfer(id: int, point: Vector3, transfer: Transfer) -> void:
+func _receive_transfer(id: int, point: Vector3, transfer: Transfer, on_deck: bool) -> void:
 	var actor := _player if id == multiplayer.get_unique_id() else _remote_actor(id)
-	actor.place_on_foot(point)
+	actor.place_on_foot(_canoe.to_global(point) if on_deck else point)
+	if actor != _player and on_deck:
+		actor.set_remote_pose(point, actor.avatar.rotation.y, 0.0, _canoe)
 	if actor == _player:
 		if transfer == Transfer.BOARD or transfer == Transfer.ASHORE:
 			actor.first_person = transfer == Transfer.ASHORE
@@ -985,7 +1037,7 @@ func _publish() -> void:
 	var now := Time.get_ticks_msec()
 	for id in _anglers:
 		var angler := _anglers[id]
-		players[id] = {"items": angler.items, "active": angler.active, "held": angler.selected(),
+		players[id] = {"game_id": angler.game_id, "items": angler.items, "active": angler.active, "held": angler.selected(),
 				"overflow": angler.overflow, "last_drop": angler.last_drop,
 				"fishing": angler.fishing, "rod": angler.rod,
 				"phase_ms": now - angler.phase_started if angler.fishing != Fishing.IDLE else 0,
@@ -1015,12 +1067,12 @@ func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int
 		_canoe.set_replica(true)
 		_respawn_local()
 		_last_notice = -1
-		_hud.update_room("局域网 · 已连接", "已加入房主的测试场地。营地点数全队共享。", false)
 		_show_menu(false)
 	if _mode == Mode.CLIENT:
 		_canoe.apply_snapshot(boat, joined)
 	var previous := _snapshot
 	_snapshot = players
+	_update_room_members(players.size())
 	_weapons_in_use = weapons
 	_roast_stage = Cooking.stage(roast_time)
 	_roast_view_started = Time.get_ticks_msec() - roast_time if roast_time >= 0 else -1
@@ -1031,11 +1083,13 @@ func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int
 	_wildlife.apply_drops(drops)
 	var occupied_rods := 0
 	for id in _remote_players.keys():
-		if not players.has(id):
+		if id == self_id or not players.has(id):
 			_remote_players[id].queue_free()
 			_remote_players.erase(id)
 	for id: int in players:
 		var actor := _player if id == self_id else _remote_actor(id)
+		if id != self_id:
+			actor.show_game_id(players[id]["game_id"])
 		var item: int = players[id]["held"]
 		var last_drop: int = players[id]["last_drop"]
 		var just_dropped: bool = last_drop != 0 and previous.has(id) and previous[id]["last_drop"] != last_drop
@@ -1084,14 +1138,17 @@ func _remote_actor(id: int) -> Player:
 	return _remote_players[id]
 
 
-func _store_pose(angler: Angler, pos: Vector3, yaw: float, velocity: Vector3) -> void:
+func _store_pose(angler: Angler, pos: Vector3, yaw: float, velocity: Vector3, on_deck := false) -> void:
 	angler.position = pos
 	angler.yaw = wrapf(yaw, -PI, PI)
 	angler.speed = minf(Vector2(velocity.x, velocity.z).length(), 12.0)
+	angler.rides_canoe = on_deck
+	if on_deck:
+		angler.deck_position = _canoe.to_local(pos)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 1)
-func _submit_pose(pos: Vector3, yaw: float, velocity: Vector3, rowing: Vector2) -> void:
+func _submit_pose(pos: Vector3, yaw: float, velocity: Vector3, rowing: Vector2, on_deck: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if _mode != Mode.HOST or not _anglers.has(id):
 		return
@@ -1108,8 +1165,11 @@ func _submit_pose(pos: Vector3, yaw: float, velocity: Vector3, rowing: Vector2) 
 	var angler := _anglers[id]
 	if now < angler.boat_ready_at:
 		return
-	_store_pose(angler, pos, yaw, velocity)
-	_remote_actor(id).set_remote_pose(angler.position, angler.yaw, angler.speed)
+	var world_position := _canoe.to_global(pos) if on_deck else pos
+	if on_deck and not _canoe.is_over_deck(world_position):
+		return
+	_store_pose(angler, world_position, yaw, velocity, on_deck)
+	_remote_actor(id).set_remote_pose(pos, angler.yaw, angler.speed, _canoe if on_deck else null)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
@@ -1119,11 +1179,12 @@ func _receive_poses(poses: Dictionary, boat: Array) -> void:
 	for id in _remote_players:
 		if poses.has(id):
 			var pose: Array = poses[id]
-			_remote_players[id].set_remote_pose(pose[0], pose[1], pose[2])
+			_remote_players[id].set_remote_pose(pose[0], pose[1], pose[2], _canoe if pose[3] else null)
 
 
-func _new_angler() -> Angler:
+func _new_angler(game_id: String) -> Angler:
 	var angler := Angler.new()
+	angler.game_id = game_id
 	angler.items.resize(Items.SLOT_COUNT)
 	angler.position = _spawn
 	angler.yaw = -PI / 2.0
@@ -1137,7 +1198,7 @@ func _show_menu(open: bool) -> void:
 
 
 func _host() -> void:
-	if _mode != Mode.OFFLINE:
+	if not _ready_to_play or _mode != Mode.OFFLINE:
 		return
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_server(PORT, MAX_PLAYERS - 1, 2)
@@ -1150,12 +1211,12 @@ func _host() -> void:
 	for address in IP.get_local_addresses():
 		if address.is_valid_ip_address() and not address.contains(":") and not address.begins_with("127."):
 			addresses.append(address)
-	_hud.update_room("局域网 · 房主", "房主 IP：%s\nUDP %d · 最多 4 人" % [
-			" / ".join(addresses) if not addresses.is_empty() else "127.0.0.1（本机）", PORT], false)
+	_room_address = " / ".join(addresses) if not addresses.is_empty() else "127.0.0.1（本机）"
+	_update_room_members(_anglers.size())
 
 
 func _join(address: String) -> void:
-	if _mode != Mode.OFFLINE:
+	if not _ready_to_play or _mode != Mode.OFFLINE:
 		return
 	var ip := address.strip_edges()
 	if not ip.is_valid_ip_address():
@@ -1167,31 +1228,50 @@ func _join(address: String) -> void:
 		_hud.update_room("单人", "无法连接：%s" % error_string(error), true)
 		return
 	_mode = Mode.CONNECTING
+	_room_address = ip
 	_connection_deadline = Time.get_ticks_msec() + 8000
 	multiplayer.multiplayer_peer = peer
 	_hud.update_room("局域网 · 连接中", "正在加入 %s（UDP %d）…" % [ip, PORT], false)
 
 
+func _update_room_members(count: int) -> void:
+	if (_mode != Mode.HOST and _mode != Mode.CLIENT) or _room_count == count:
+		return
+	_room_count = count
+	var role := "房主" if _mode == Mode.HOST else "已连接"
+	_hud.update_room("局域网 · %s · %d/%d" % [role, count, MAX_PLAYERS],
+			"房主 IP：%s\nUDP %d · 营地点数全队共享" % [_room_address, PORT], false)
+
+
 func _ask_to_join() -> void:
 	if _mode == Mode.CONNECTING:
-		_register_angler.rpc_id(1)
+		_register_angler.rpc_id(1, _game_id)
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _register_angler() -> void:
+func _register_angler(game_id: String) -> void:
 	if _mode != Mode.HOST:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if not _anglers.has(id):
-		_anglers[id] = _new_angler()
+		if not _is_valid_game_id(game_id):
+			return
+		_anglers[id] = _new_angler(game_id)
 	_publish()
 
 
 func _remove_angler(id: int) -> void:
-	if _mode == Mode.HOST and _anglers.erase(id):
-		if _canoe.rower_id == id:
-			_canoe.set_rower(0)
-		_publish()
+	if _mode != Mode.HOST or not _anglers.has(id):
+		return
+	var departing := _anglers[id]
+	_anglers.erase(id)
+	if _canoe.rower_id == id:
+		_canoe.set_rower(0)
+	if departing.items.has(Item.CAMP_KEY):
+		# 首杀资格属于房间。持钥匙的访客离开时，小屋仍可取回这把钥匙。
+		_wildlife.drop_item(Item.CAMP_KEY, -1, _cabin_spawn.global_transform)
+		_anglers[1].tell("访客已离开，营地钥匙已放回小屋。")
+	_publish()
 
 
 func _respawn_local() -> void:
@@ -1219,6 +1299,7 @@ func _close_connection(message: String) -> void:
 		return
 	var reset_world := _mode != Mode.CONNECTING
 	_mode = Mode.OFFLINE
+	_room_count = 0
 	var peer := multiplayer.multiplayer_peer
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	peer.close()
@@ -1229,7 +1310,7 @@ func _close_connection(message: String) -> void:
 		_canoe.set_replica(false)
 		_canoe.reset()
 		_anglers.clear()
-		_anglers[1] = _new_angler()
+		_anglers[1] = _new_angler(_game_id)
 		_respawn_local()
 	_last_notice = -1
 	_publish()

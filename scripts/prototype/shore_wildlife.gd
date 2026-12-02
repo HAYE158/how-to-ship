@@ -307,6 +307,7 @@ func _remove_drop(token: int) -> void:
 	if _focused == site:
 		_focused = null
 	_drops.erase(token)
+	_floating_keys.erase(site.key_model)
 	site.pickup.collision_layer = 0
 	site.root.hide()
 	site.root.queue_free()
@@ -351,7 +352,9 @@ func _render_loot(site: Site) -> void:
 		tilt = Vector3(PI / 2.0, 0, 0)
 	if site.item in [Item.CRAB, Item.GOOD_CRAB, Item.ORDINARY_CRAB]:
 		size = 0.25
-	var bounds := SpawnPoint.add_grounded_model(site.loot_visual, Items.scene_for(site.item), size, tilt)
+	var bounds := AABB()
+	if site.item != Item.CAMP_KEY:
+		bounds = SpawnPoint.add_grounded_model(site.loot_visual, Items.scene_for(site.item), size, tilt)
 	if site.small and site.brace_body != null:
 		_set_body_bounds(site, bounds)
 	if site.item == Item.GOOD_CRAB or site.item == Item.ORDINARY_CRAB:
@@ -365,7 +368,8 @@ func _render_loot(site: Site) -> void:
 		site.key_model.position.y = 0.71
 		_floating_keys.append(site.key_model)
 		_label(site.loot_visual, "营地钥匙", 1.20, Color("#ffdd6f"))
-		bounds = bounds.merge(AABB(Vector3(-0.22, 0.10, -0.22), Vector3(0.44, 1.02, 0.44)))
+		var key_bounds := AABB(Vector3(-0.22, 0.10, -0.22), Vector3(0.44, 1.02, 0.44))
+		bounds = key_bounds if site.item == Item.CAMP_KEY else bounds.merge(key_bounds)
 		_clear_outline(site)
 	var box := site.pickup_volume.shape as BoxShape3D
 	box.size = bounds.size + Vector3(0.18, 0.19, 0.18)

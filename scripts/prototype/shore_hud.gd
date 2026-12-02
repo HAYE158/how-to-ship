@@ -4,6 +4,7 @@ signal host_requested
 signal join_requested(address: String)
 signal leave_requested
 signal close_requested
+signal game_id_submitted(game_id: String)
 
 const Cooking := preload("res://scripts/prototype/crab_cooking.gd")
 const Hotbar := preload("res://scripts/prototype/shore_hotbar.gd")
@@ -30,6 +31,10 @@ var _join: Button
 var _leave: Button
 var _feedback: PanelContainer
 var _hotbar := Hotbar.new()
+var _gameplay_ui: Control
+var _entry_ui: ColorRect
+var _game_id_input: LineEdit
+var _game_id_error: Label
 
 
 func _ready() -> void:
@@ -37,6 +42,7 @@ func _ready() -> void:
 	add_child(ui)
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gameplay_ui = ui
 
 	var top := _dock(ui, Control.PRESET_TOP_WIDE, Vector4(22, 18, -22, 18))
 	var header := HBoxContainer.new()
@@ -93,6 +99,47 @@ func _ready() -> void:
 	ui.add_child(_room)
 	_room.position = Vector2(24, 74)
 	_build_menu(ui)
+	_build_game_entry()
+	_gameplay_ui.hide()
+
+
+func show_game_entry(saved_id: String) -> void:
+	_entry_ui.show()
+	_game_id_input.text = saved_id
+	_game_id_input.grab_focus()
+	_game_id_input.select_all()
+
+
+func show_game_id_error(message: String) -> void:
+	_game_id_error.text = message
+	_game_id_input.grab_focus()
+
+
+func enter_game() -> void:
+	_game_id_input.release_focus()
+	_entry_ui.hide()
+	_gameplay_ui.show()
+
+
+func _build_game_entry() -> void:
+	_entry_ui = ColorRect.new()
+	_entry_ui.color = Color("#0b171bd9")
+	add_child(_entry_ui)
+	_entry_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var body := _dock(_entry_ui, Control.PRESET_CENTER, Vector4(-182, -92, 182, 92))
+	body.add_child(_label("游戏 ID", 26))
+	body.add_child(_label("联机时，其他玩家会在你头顶看到这个 ID。", 14, MINT))
+	_game_id_input = LineEdit.new()
+	_game_id_input.placeholder_text = "输入游戏 ID"
+	body.add_child(_game_id_input)
+	_game_id_error = _label("", 14, GOLD)
+	_game_id_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_game_id_error.custom_minimum_size.y = 23
+	body.add_child(_game_id_error)
+	var start := _button(body, "进入游戏")
+	_game_id_input.text_submitted.connect(func(value: String) -> void: game_id_submitted.emit(value))
+	start.pressed.connect(func() -> void: game_id_submitted.emit(_game_id_input.text))
+	_entry_ui.hide()
 
 
 func show_inventory(items: PackedInt32Array, active: int, points: int, objective: String) -> void:

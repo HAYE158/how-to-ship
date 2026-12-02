@@ -73,8 +73,11 @@ var _brace_ready_at := 0.0
 var _brace_entity_ready: Dictionary[RID, float] = {}
 var _used_brace_entities: Array[RID] = []
 var _remote_pose := Transform3D()
+var _remote_platform: Node3D
+var _remote_position := Vector3.ZERO
 var _remote_speed := 0.0
 var _has_remote_pose := false
+var _game_id_label: Label3D
 var _view_item: Node3D
 var _hand_item: Node3D
 var _held_item := &""
@@ -167,7 +170,8 @@ func _physics_process(delta: float) -> void:
 	if not local_controlled:
 		if _has_remote_pose:
 			var blend := 1.0 - exp(-16.0 * delta)
-			global_position = global_position.lerp(_remote_pose.origin, blend)
+			_remote_position = _remote_position.lerp(_remote_pose.origin, blend)
+			global_position = _remote_platform.to_global(_remote_position) if is_instance_valid(_remote_platform) else _remote_position
 			avatar.rotation.y = lerp_angle(avatar.rotation.y, _remote_pose.basis.get_euler().y, blend)
 			_update_locomotion_animation(_remote_speed)
 		return
@@ -310,11 +314,15 @@ func apply_view_mode() -> void:
 	view_changed.emit(first_person)
 
 
-func set_remote_pose(pos: Vector3, yaw: float, speed: float) -> void:
+func set_remote_pose(pos: Vector3, yaw: float, speed: float, platform: Node3D = null) -> void:
+	if _remote_platform != platform:
+		_remote_position = platform.to_local(global_position) if platform != null else global_position
+		_remote_platform = platform
 	_remote_pose = Transform3D(Basis(Vector3.UP, yaw), pos)
 	_remote_speed = speed
 	if not _has_remote_pose:
-		global_position = pos
+		_remote_position = pos
+		global_position = platform.to_global(pos) if platform != null else pos
 		avatar.rotation.y = yaw
 		_has_remote_pose = true
 
@@ -322,6 +330,24 @@ func set_remote_pose(pos: Vector3, yaw: float, speed: float) -> void:
 func set_pointer_captured(captured: bool) -> void:
 	pointer_captured = captured
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if captured else Input.MOUSE_MODE_VISIBLE
+
+
+func show_game_id(game_id: String) -> void:
+	if local_controlled:
+		return
+	if _game_id_label == null:
+		_game_id_label = Label3D.new()
+		_game_id_label.name = "GameID"
+		_game_id_label.position.y = 0.42
+		_game_id_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_game_id_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		_game_id_label.font_size = 36
+		_game_id_label.pixel_size = 0.004
+		_game_id_label.outline_size = 8
+		_game_id_label.modulate = Color("#eef9ed")
+		avatar.skeleton.get_node("HeadwearAttachment").add_child(_game_id_label)
+	if _game_id_label.text != game_id:
+		_game_id_label.text = game_id
 
 
 func set_rowing(seat: Marker3D, right: Marker3D = null, left: Marker3D = null) -> void:
@@ -354,6 +380,7 @@ func place_on_foot(point: Vector3) -> void:
 	_water_jump_remaining = 0.0
 	_used_brace_entities.clear()
 	if not local_controlled:
+		_remote_position = point
 		set_remote_pose(point, avatar.rotation.y, 0.0)
 
 
