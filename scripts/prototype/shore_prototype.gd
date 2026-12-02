@@ -1,7 +1,9 @@
 extends Node3D
 
+signal player_drowned(peer_id: int, position: Vector3)
+
 enum Mode { OFFLINE, HOST, CONNECTING, CLIENT }
-enum BoatTransfer { REPOSITION, BOARD, ASHORE }
+enum Transfer { REPOSITION, BOARD, ASHORE, RESPAWN }
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Item := Items.Id
 const PLAYER_SCENE := preload("res://assets/角色/player.tscn")
@@ -19,6 +21,8 @@ const PACK_POINTS := 10
 const INTERACT_RANGE := 2.8
 const POSE_INTERVAL := 0.075
 const BOARD_LOCK_MS := 300
+const WATER_STAMINA := 10.0
+const RESPAWN_DELAY := 2.0
 
 @export var layout_path: NodePath = ^"../ShoreLayout"
 
@@ -41,7 +45,8 @@ class Angler:
 	var yaw := 0.0
 	var speed := 0.0
 	var boat_ready_at := 0
-	var was_aboard := false
+	var water_stamina := WATER_STAMINA
+	var respawn_remaining := -1.0
 	var melee_started := -1
 	var melee_aim := Vector3.FORWARD
 	var melee_sample := 0.0
@@ -63,6 +68,9 @@ class Angler:
 
 	func hands_busy(now: int) -> bool:
 		return fishing != Fishing.IDLE or (melee_started >= 0 and now < melee_ready_at)
+
+	func is_drowned() -> bool:
+		return respawn_remaining >= 0.0
 
 	func tell(message: String) -> void:
 		notice = message
@@ -90,6 +98,7 @@ var _last_notice := -1
 var _notice_until := 0
 var _canoe: Canoe
 var _landing: Marker3D
+var _cabin_spawn: Marker3D
 var _remote_rowing_until := 0
 
 
@@ -116,8 +125,10 @@ func _ready() -> void:
 	add_child(_props)
 	var space := _player.get_world_3d().direct_space_state
 	_props.build(space, $"../CoastalWater", layout)
+	_player.water_depth_at = _props.water_depth_at
 	_canoe = layout.get_node("CanoeMooring/Canoe")
 	_landing = layout.get_node("CanoeJetty/Landing")
+	_cabin_spawn = layout.get_node("RespawnCabin/Spawn")
 	_canoe.configure(func(point: Vector3) -> float: return _props.sample_wave(point, _props.wave_time).x)
 	_wildlife.name = "Wildlife"
 	add_child(_wildlife)
@@ -189,7 +200,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _can_play() -> bool:
 	return _ready_to_play and _player.controls_enabled and _player.pointer_captured \
-			and _mode != Mode.CONNECTING
+			and not _player.drowned and _mode != Mode.CONNECTING
 
 
 func _physics_process(delta: float) -> void:
@@ -201,10 +212,11 @@ func _physics_process(delta: float) -> void:
 	if _mode == Mode.OFFLINE or _mode == Mode.HOST:
 		_store_pose(_anglers[1], _player.global_position, _player.avatar.rotation.y, _player.velocity)
 		_tick_boat(now)
+		var water_changed := _tick_water(delta, now)
 		_tick_fishing(now)
 		var damaged := _tick_melee(now)
 		var respawned := _wildlife.tick(now)
-		if damaged or respawned or Cooking.stage(_roast_elapsed(now)) != _roast_stage:
+		if water_changed or damaged or respawned or Cooking.stage(_roast_elapsed(now)) != _roast_stage:
 			_publish()
 
 	_time_to_pose -= delta
@@ -243,6 +255,8 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 	if not _anglers.has(id):
 		return
 	var angler := _anglers[id]
+	if angler.is_drowned():
+		return
 	var now := Time.get_ticks_msec()
 	if action.begins_with("boat_"):
 		_use_boat(id, action, angler, now)
@@ -289,7 +303,7 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 func _rowing_input() -> Vector2:
 	if not _can_play() or _canoe.rower_id != multiplayer.get_unique_id():
 		return Vector2.ZERO
-	return Vector2(Input.get_axis(&"move_left", &"move_right"), Input.get_action_strength(&"move_forward"))
+	return Vector2(Input.get_axis(&"move_left", &"move_right"), Input.get_axis(&"move_back", &"move_forward"))
 
 
 func _tick_boat(now: int) -> void:
@@ -303,22 +317,48 @@ func _tick_boat(now: int) -> void:
 		rower.position = _canoe.seat.global_position
 		rower.yaw = _canoe.global_basis.get_euler().y
 		rower.speed = 0.0
-	for peer_id in _anglers:
-		if peer_id == id:
+
+
+func _tick_water(delta: float, now: int) -> bool:
+	var changed := false
+	for id in _anglers:
+		var angler := _anglers[id]
+		if angler.is_drowned():
+			if _anglers.size() == 1:
+				angler.respawn_remaining -= delta
+				if angler.respawn_remaining <= 0.0001:
+					angler.respawn_remaining = -1.0
+					angler.water_stamina = WATER_STAMINA
+					angler.tell("已在小屋复活。")
+					_relocate_player(id, angler, _cabin_spawn.global_position, now, Transfer.RESPAWN)
+					changed = true
 			continue
-		var passenger := _anglers[peer_id]
-		if _canoe.is_over_deck(passenger.position):
-			passenger.was_aboard = true
-		elif (passenger.was_aboard and passenger.position.y < -0.35
-				and _props.is_underwater(passenger.position)):
-			passenger.fishing = Fishing.IDLE
-			passenger.melee_started = -1
-			passenger.tell("掉进水中，已回到木舟码头。")
-			passenger.was_aboard = false
-			_move_boater(peer_id, passenger, _landing.global_position, now, BoatTransfer.ASHORE)
-			_publish()
-		elif passenger.position.y > 0.42 and passenger.position.distance_to(_canoe.global_position) > 4.0:
-			passenger.was_aboard = false
+		if id == _canoe.rower_id:
+			angler.water_stamina = WATER_STAMINA
+			continue
+
+		var depth := _props.water_depth_at(angler.position)
+		if depth > Player.SWIM_ENTRY_DEPTH:
+			angler.water_stamina = maxf(0.0, angler.water_stamina - delta)
+			if angler.water_stamina <= 0.0001:
+				angler.water_stamina = 0.0
+				angler.respawn_remaining = RESPAWN_DELAY
+				angler.fishing = Fishing.IDLE
+				angler.melee_started = -1
+				player_drowned.emit(id, angler.position)
+				changed = true
+		elif depth <= 0.0 and angler.water_stamina < WATER_STAMINA and _has_dry_footing(id, angler.position):
+			angler.water_stamina = WATER_STAMINA
+	return changed
+
+
+func _has_dry_footing(id: int, point: Vector3) -> bool:
+	if id == 1 and (not _player.is_on_floor() or _player.velocity.y > 0.0):
+		return false
+	var ray := PhysicsRayQueryParameters3D.create(
+			point + Vector3.UP * 0.06, point - Vector3.UP * 0.12, 1 | Canoe.HULL_LAYER)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	return not hit.is_empty() and hit["normal"].y > 0.6 and not _props.is_underwater(hit["position"])
 
 
 func _use_boat(id: int, action: StringName, angler: Angler, now: int) -> void:
@@ -332,14 +372,14 @@ func _use_boat(id: int, action: StringName, angler: Angler, now: int) -> void:
 	var by_dock := _boat_at_dock()
 	match action:
 		&"boat_board":
-			if sailor or on_deck or not by_dock or angler.position.distance_to(_landing.global_position) > 1.6:
+			if sailor or on_deck or not by_dock or not _near_landing(angler.position):
 				return
 			var entry := _canoe.boarding.global_position
 			if not _boat_space_clear(id, entry, 0.7):
 				angler.tell("登船位置有人，请稍等。")
 				return
-			angler.was_aboard = true
-			_move_boater(id, angler, entry, now, BoatTransfer.BOARD)
+			angler.water_stamina = WATER_STAMINA
+			_relocate_player(id, angler, entry, now, Transfer.BOARD)
 		&"boat_row":
 			if not on_deck or sailor or angler.position.distance_to(_canoe.seat.global_position) > 1.65:
 				return
@@ -347,14 +387,14 @@ func _use_boat(id: int, action: StringName, angler: Angler, now: int) -> void:
 				angler.tell("划桨位已占用。")
 				return
 			_canoe.set_rower(id)
-			_move_boater(id, angler, _canoe.seat.global_position, now)
+			_relocate_player(id, angler, _canoe.seat.global_position, now)
 		&"boat_stand":
 			if not sailor:
 				return
 			for exit: Marker3D in _canoe.seat_exits.get_children():
 				if _boat_space_clear(id, exit.global_position, 0.7):
 					_canoe.set_rower(0)
-					_move_boater(id, angler, exit.global_position, now)
+					_relocate_player(id, angler, exit.global_position, now)
 					return
 			angler.tell("两侧都有人，请等出座位置空出来。")
 		&"boat_leave":
@@ -364,8 +404,7 @@ func _use_boat(id: int, action: StringName, angler: Angler, now: int) -> void:
 			if not _boat_space_clear(id, _landing.global_position, 0.7):
 				angler.tell("码头落脚点有人，请稍等。")
 				return
-			angler.was_aboard = false
-			_move_boater(id, angler, _landing.global_position, now, BoatTransfer.ASHORE)
+			_relocate_player(id, angler, _landing.global_position, now, Transfer.ASHORE)
 
 
 func _boat_space_clear(id: int, point: Vector3, radius: float) -> bool:
@@ -378,23 +417,28 @@ func _boat_space_clear(id: int, point: Vector3, radius: float) -> bool:
 	return true
 
 
-func _move_boater(id: int, angler: Angler, point: Vector3, now: int,
-		transfer := BoatTransfer.REPOSITION) -> void:
+func _relocate_player(id: int, angler: Angler, point: Vector3, now: int,
+		transfer := Transfer.REPOSITION) -> void:
 	angler.position = point
 	angler.speed = 0
 	angler.boat_ready_at = now + BOARD_LOCK_MS
-	_receive_boat_transfer(id, point, transfer)
+	_receive_transfer(id, point, transfer)
 	if _mode == Mode.HOST and _anglers.size() > 1:
-		_receive_boat_transfer.rpc(id, point, transfer)
+		_receive_transfer.rpc(id, point, transfer)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _receive_boat_transfer(id: int, point: Vector3, transfer: BoatTransfer) -> void:
+func _receive_transfer(id: int, point: Vector3, transfer: Transfer) -> void:
 	var actor := _player if id == multiplayer.get_unique_id() else _remote_actor(id)
 	actor.place_on_foot(point)
-	if actor == _player and transfer != BoatTransfer.REPOSITION:
-		actor.first_person = transfer == BoatTransfer.ASHORE
-		actor.apply_view_mode()
+	if actor == _player:
+		if transfer == Transfer.BOARD or transfer == Transfer.ASHORE:
+			actor.first_person = transfer == Transfer.ASHORE
+			actor.apply_view_mode()
+		elif transfer == Transfer.RESPAWN:
+			var forward := -_cabin_spawn.global_basis.z
+			actor.camera_rig.rotation.y = atan2(-forward.x, -forward.z)
+			actor.pitch_pivot.rotation.x = -0.15
 
 
 func _boat_focus() -> StringName:
@@ -404,14 +448,24 @@ func _boat_focus() -> StringName:
 	var by_dock := _boat_at_dock()
 	if on_deck:
 		var seat := _canoe.seat.global_position
-		if feet.distance_to(seat) <= 1.65 and _looks_at(seat + Vector3.UP * 0.45):
+		var dock_alignment := 0.0
+		if by_dock and feet.distance_to(dock) <= Canoe.BOARD_RANGE:
+			dock_alignment = _look_alignment(dock + Vector3.UP * 0.4)
+		if (feet.distance_to(seat) <= 1.65
+				and _look_alignment(seat + Vector3.UP * 0.45) > maxf(0.94, dock_alignment)):
 			return &"boat_row"
-		if by_dock and feet.distance_to(dock) <= Canoe.BOARD_RANGE and _looks_at(dock + Vector3.UP * 0.4):
+		if dock_alignment > 0.94:
 			return &"boat_leave"
-	elif (by_dock and feet.distance_to(dock) <= 1.6
-			and _looks_at(_canoe.to_global(Vector3(0.0, 0.45, 0.20)), 0.88)):
+	elif (by_dock and _near_landing(feet)
+			and _look_alignment(_canoe.to_global(Vector3(0.0, 0.45, 0.20))) > 0.88):
 		return &"boat_board"
 	return &""
+
+
+func _near_landing(feet: Vector3) -> bool:
+	# 在水里用上半身判定码头交互距离，免得脚沉下去就够不到。
+	var reach := feet + Vector3.UP * 0.9 if _props.water_depth_at(feet) > Player.SWIM_ENTRY_DEPTH else feet
+	return reach.distance_to(_landing.global_position) <= 1.6
 
 
 func _boat_at_dock() -> bool:
@@ -421,9 +475,9 @@ func _boat_at_dock() -> bool:
 	)
 
 
-func _looks_at(point: Vector3, alignment := 0.94) -> bool:
+func _look_alignment(point: Vector3) -> float:
 	var camera := _player.camera
-	return -camera.global_basis.z.dot(camera.global_position.direction_to(point)) > alignment
+	return -camera.global_basis.z.dot(camera.global_position.direction_to(point))
 
 
 func _drop_held(id: int, angler: Angler) -> bool:
@@ -831,9 +885,13 @@ func _update_prompt(now: int) -> void:
 	var own := _own_state()
 	var prompt := ""
 	var notice: String = own.get("notice", "") if now < _notice_until else ""
+	if _player.drowned:
+		_wildlife.clear_focus()
+		_hud.show_prompt("溺水了 · 2 秒后在小屋复活" if _snapshot.size() == 1 else "溺水了", "")
+		return
 	if _canoe.rower_id == multiplayer.get_unique_id():
 		_wildlife.clear_focus()
-		_hud.show_prompt("W 划桨  ·  A / D 转向  ·  E 起身", notice)
+		_hud.show_prompt("W 前进  ·  S 后退  ·  A / D 转向  ·  E 起身", notice)
 		return
 	if int(own.get("fishing", Fishing.IDLE)) != Fishing.IDLE:
 		_wildlife.clear_focus()
@@ -868,6 +926,8 @@ func _update_prompt(now: int) -> void:
 					elif _player.can_melee_attack():
 						var key := Items.KEYS[int(own.get("held", Item.EMPTY))]
 						prompt = "[左键] 挥击" if Items.is_long_weapon(key) else "[左键] 刺击"
+	if prompt.is_empty() and _player.swimming:
+		prompt = "[空格] 在水面起跳"
 	_hud.show_prompt(prompt, notice)
 
 
@@ -931,7 +991,7 @@ func _publish() -> void:
 				"phase_ms": now - angler.phase_started if angler.fishing != Fishing.IDLE else 0,
 				"aim": angler.cast_aim, "trajectory": angler.trajectory if angler.fishing != Fishing.IDLE else {},
 				"notice": angler.notice,
-				"notice_index": angler.notice_index, "packed": angler.packed}
+				"notice_index": angler.notice_index, "packed": angler.packed, "drowned": angler.is_drowned()}
 	var rods := _rod_mask()
 	var weapons := _weapon_mask()
 	var roast_time := _roast_elapsed(now)
@@ -980,6 +1040,7 @@ func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int
 		var last_drop: int = players[id]["last_drop"]
 		var just_dropped: bool = last_drop != 0 and previous.has(id) and previous[id]["last_drop"] != last_drop
 		actor.show_held_item(Items.KEYS[item], just_dropped)
+		actor.set_drowned(players[id]["drowned"])
 		var rowing := id == _canoe.rower_id
 		if rowing:
 			actor.set_rowing(_canoe.seat, _canoe.right_grip, _canoe.left_grip)
@@ -988,7 +1049,7 @@ func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int
 		var rod: int = players[id]["rod"]
 		if rod >= 0:
 			occupied_rods |= 1 << rod
-			_props.update_cast(rod, actor if item == Item.ROD and not rowing else null, players[id])
+			_props.update_cast(rod, actor if item == Item.ROD and not rowing and not actor.drowned else null, players[id])
 	_props.clear_unused_casts(occupied_rods)
 
 	var own := _own_state()
@@ -1039,7 +1100,7 @@ func _submit_pose(pos: Vector3, yaw: float, velocity: Vector3, rowing: Vector2) 
 	var now := Time.get_ticks_msec()
 	if _canoe.rower_id == id:
 		if rowing.is_finite():
-			_canoe.drive = rowing.clamp(Vector2(-1, 0), Vector2.ONE)
+			_canoe.drive = rowing.clamp(-Vector2.ONE, Vector2.ONE)
 			_remote_rowing_until = now + 350
 		return
 	if absf(pos.x) > 256.0 or absf(pos.z) > 256.0 or absf(pos.y) > 128.0:
@@ -1135,8 +1196,8 @@ func _remove_angler(id: int) -> void:
 
 func _respawn_local() -> void:
 	_player.set_rowing(null)
-	_player.global_position = _spawn
-	_player.velocity = Vector3.ZERO
+	_player.set_drowned(false)
+	_player.place_on_foot(_spawn)
 	_player.camera_rig.rotation.y = -PI / 2.0
 	_player.pitch_pivot.rotation.x = -0.26
 

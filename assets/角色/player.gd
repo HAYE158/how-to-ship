@@ -17,8 +17,21 @@ const FishingViewmodel := preload("res://assets/角色/fishing_viewmodel.gd")
 const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
 const HandKnife := preload("res://assets/道具/hand_knife.gd")
 const MeleeAttack := preload("res://scripts/prototype/melee_attack.gd")
+const Wildlife := preload("res://scripts/prototype/shore_wildlife.gd")
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const CARRY_PALM_BASIS := Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN)
 const CARRY_SIZE := 0.34
+const SWIM_ENTRY_DEPTH := 0.08
+const SWIM_FLOAT_DEPTH := 1.12
+const SWIM_SPEED := 2.1
+const WATER_JUMP_SPEED := 5.3
+const WATER_JUMP_COOLDOWN := 0.3
+const BRACE_LAYERS := Wildlife.BODY_LAYER | Canoe.HULL_LAYER
+const BRACE_ENTITY_COOLDOWN := 0.5
+const BRACE_GLOBAL_COOLDOWN := 0.25
+const BRACE_JUMP_SPEED := 5.4
+const BRACE_WATER_SPEED := 7.2
+const BRACE_CONTACT_MARGIN := 0.065
 
 @export_group("移动")
 @export var walk_speed: float = 2.6
@@ -43,12 +56,22 @@ const CARRY_SIZE := 0.34
 @onready var pitch_pivot: Node3D = $CameraRig/PitchPivot
 @onready var spring_arm: SpringArm3D = $CameraRig/PitchPivot/SpringArm3D
 @onready var camera: Camera3D = $CameraRig/PitchPivot/SpringArm3D/Camera3D
+@onready var _body_shape: CollisionShape3D = $Collision
 
 var _gravity: float = 9.8
 var _playing_action: StringName = &""
 var local_controlled := true
 var controls_enabled := true
 var pointer_captured := false
+var water_depth_at: Callable
+var swimming := false
+var drowned := false
+var _water_jump_remaining := 0.0
+var _brace_probe: CapsuleShape3D
+var _brace_clock := 0.0
+var _brace_ready_at := 0.0
+var _brace_entity_ready: Dictionary[RID, float] = {}
+var _used_brace_entities: Array[RID] = []
 var _remote_pose := Transform3D()
 var _remote_speed := 0.0
 var _has_remote_pose := false
@@ -92,6 +115,10 @@ func _ready() -> void:
 		collision_layer = 0
 		first_person = false
 		return
+	var capsule := _body_shape.shape as CapsuleShape3D
+	_brace_probe = CapsuleShape3D.new()
+	_brace_probe.height = capsule.height + 2.0 * BRACE_CONTACT_MARGIN
+	_brace_probe.radius = capsule.radius + BRACE_CONTACT_MARGIN
 	set_pointer_captured(true)
 	apply_view_mode()
 
@@ -145,12 +172,13 @@ func _physics_process(delta: float) -> void:
 			_update_locomotion_animation(_remote_speed)
 		return
 
-	if not is_on_floor():
-		velocity.y -= _gravity * delta
-
+	if drowned:
+		velocity = Vector3.DOWN * 0.8
+		move_and_slide()
+		return
 	var accepts_input := controls_enabled and pointer_captured
-	if accepts_input and Input.is_action_just_pressed(&"jump") and is_on_floor():
-		velocity.y = jump_velocity
+	var jump_pressed := accepts_input and Input.is_action_just_pressed(&"jump")
+	_update_vertical_movement(delta, jump_pressed)
 
 	var input_dir := Vector2.ZERO
 	if accepts_input:
@@ -162,6 +190,8 @@ func _physics_process(delta: float) -> void:
 		direction = direction.normalized()
 
 	var speed := sprint_speed if Input.is_action_pressed(&"sprint") else walk_speed
+	if swimming:
+		speed = SWIM_SPEED
 	var blend := clampf(acceleration * delta, 0.0, 1.0)
 	velocity.x = lerpf(velocity.x, direction.x * speed, blend)
 	velocity.z = lerpf(velocity.z, direction.z * speed, blend)
@@ -173,7 +203,68 @@ func _physics_process(delta: float) -> void:
 	_update_avatar_facing(direction, delta)
 
 
+func _update_vertical_movement(delta: float, jump_pressed: bool) -> void:
+	var depth: float = water_depth_at.call(global_position) if water_depth_at.is_valid() else -INF
+	swimming = depth > SWIM_ENTRY_DEPTH
+	_water_jump_remaining = move_toward(_water_jump_remaining, 0.0, delta)
+	_brace_clock += delta
+	if is_on_floor() or (swimming and depth >= SWIM_FLOAT_DEPTH - 0.05 and velocity.y <= 0.0):
+		_used_brace_entities.clear()
+	if swimming:
+		var buoyancy := _gravity * minf(depth / SWIM_FLOAT_DEPTH, 1.8)
+		velocity.y += (buoyancy - _gravity - velocity.y * 1.8) * delta
+	elif not is_on_floor():
+		velocity.y -= _gravity * delta
+
+	if not jump_pressed:
+		return
+	if not swimming and is_on_floor():
+		velocity.y = jump_velocity
+	elif _try_brace_jump(depth):
+		return
+	elif swimming and _water_jump_remaining <= 0.0001:
+		velocity.y = WATER_JUMP_SPEED
+		_water_jump_remaining = WATER_JUMP_COOLDOWN
+
+
+func _try_brace_jump(depth: float) -> bool:
+	if _brace_probe == null or _brace_clock < _brace_ready_at - 0.0001:
+		return false
+	var excluded: Array[RID] = [get_rid()]
+	# 同一次腾空中，每个实体只提供一次借力。落回水中或踩实地面后可再次借力。
+	excluded.append_array(_used_brace_entities)
+	for body in _brace_entity_ready.keys():
+		if _brace_clock < _brace_entity_ready[body] - 0.0001:
+			excluded.append(body)
+		else:
+			_brace_entity_ready.erase(body)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = _brace_probe
+	query.transform = _body_shape.global_transform
+	query.collision_mask = BRACE_LAYERS
+	var space := get_world_3d().direct_space_state
+	for attempt in range(8):
+		query.exclude = excluded
+		var contact := space.get_rest_info(query)
+		if contact.is_empty():
+			return false
+		var body: RID = contact["rid"]
+		if contact["normal"].y < -0.82:
+			# 顶到船底不能借力，也不能用它遮住旁边的其他实体。
+			excluded.append(body)
+			continue
+		_used_brace_entities.append(body)
+		_brace_entity_ready[body] = _brace_clock + BRACE_ENTITY_COOLDOWN
+		_brace_ready_at = _brace_clock + BRACE_GLOBAL_COOLDOWN
+		var depth_fraction := clampf(depth / SWIM_FLOAT_DEPTH, 0.0, 1.0)
+		velocity.y = lerpf(BRACE_JUMP_SPEED, BRACE_WATER_SPEED, depth_fraction)
+		return true
+	return false
+
+
 func _process(delta: float) -> void:
+	if drowned:
+		return
 	if _rowing_seat != null:
 		_world_arms.right_grip = _rowing_right.global_position
 		_world_arms.left_grip = _rowing_left.global_position
@@ -259,8 +350,24 @@ func set_rowing(seat: Marker3D, right: Marker3D = null, left: Marker3D = null) -
 func place_on_foot(point: Vector3) -> void:
 	global_position = point
 	velocity = Vector3.ZERO
+	swimming = false
+	_water_jump_remaining = 0.0
+	_used_brace_entities.clear()
 	if not local_controlled:
 		set_remote_pose(point, avatar.rotation.y, 0.0)
+
+
+func set_drowned(value: bool) -> void:
+	if drowned == value:
+		return
+	drowned = value
+	if value:
+		swimming = false
+		if _attack_elapsed >= 0.0:
+			_attack_elapsed = -1.0
+			_pose_melee()
+		_fishing_aim = Vector3.ZERO
+		_update_locomotion_animation(0.0)
 
 
 func is_holding(item: StringName) -> bool:

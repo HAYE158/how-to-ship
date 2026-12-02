@@ -128,7 +128,7 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		target -= outward * maxf(target.dot(outward), 0.0) * smoothstep(shore_range - 2.0, shore_range, distance)
 		target -= outward * maxf(distance - shore_range, 0.0)
 	state.apply_central_force(mass * ((target - flat_velocity) * 2.45 - lateral * 3.0))
-	var yaw_speed := -drive.x * (0.67 + 0.32 * drive.y)
+	var yaw_speed := -drive.x * (0.67 + 0.32 * absf(drive.y))
 	var spin := state.angular_velocity
 	state.apply_torque(up.cross(Vector3.UP) * mass * 12.5 - spin.slide(Vector3.UP) * mass * 2.5
 			+ Vector3.UP * (yaw_speed - spin.y) * mass * 3.5)
@@ -142,16 +142,20 @@ func _update_oars(delta: float) -> void:
 		_right_stroke = 0.0
 		return
 	var steering := drive.x * 0.65
-	_left_stroke = move_toward(_left_stroke, clampf(drive.y + steering, 0.0, 1.0), delta * 4.0)
-	_right_stroke = move_toward(_right_stroke, clampf(drive.y - steering, 0.0, 1.0), delta * 4.0)
-	_phase = fposmod(_phase + delta * 5.5 * maxf(_left_stroke, _right_stroke), TAU)
+	var stroke_direction := -1.0 if drive.y < 0.0 else 1.0
+	var left_target := stroke_direction * clampf((drive.y + steering) * stroke_direction, 0.0, 1.0)
+	var right_target := stroke_direction * clampf((drive.y - steering) * stroke_direction, 0.0, 1.0)
+	_left_stroke = move_toward(_left_stroke, left_target, delta * 4.0)
+	_right_stroke = move_toward(_right_stroke, right_target, delta * 4.0)
+	_phase = fposmod(_phase + delta * 5.5 * maxf(absf(_left_stroke), absf(_right_stroke)), TAU)
 	_pose_oar(left_oar, _left_lock.position, -1.0, _left_stroke)
 	_pose_oar(right_oar, _right_lock.position, 1.0, _right_stroke)
 
 
 func _pose_oar(oar: Node3D, pivot: Vector3, side: float, stroke: float) -> void:
-	# 桨轴绕船舷支点旋转。手柄抬起时，桨叶压入水中并向船尾拨水。
-	var shaft_up := Vector3(-side * 0.64,
-			maxf(0.05, 0.30 + 0.36 * cos(_phase) * stroke), -0.37 * sin(_phase) * stroke).normalized()
+	# 前后划都在同一阶段让桨叶入水，负行程反转拨水方向。
+	var lift := maxf(0.05, 0.30 + 0.36 * cos(_phase) * absf(stroke))
+	var sweep := -0.37 * sin(_phase) * stroke
+	var shaft_up := Vector3(-side * 0.64, lift, sweep).normalized()
 	var shaft_right := shaft_up.cross(Vector3.BACK).normalized()
 	oar.transform = Transform3D(Basis(shaft_right, shaft_up, shaft_right.cross(shaft_up)), pivot)

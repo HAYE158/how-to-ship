@@ -134,7 +134,13 @@ func sample_wave(site: Vector3, time: float) -> Vector3:
 
 
 func is_underwater(point: Vector3) -> bool:
-	return _contains_water(point) and point.y < sample_wave(point, wave_time).x
+	return water_depth_at(point) > 0.0
+
+
+func water_depth_at(point: Vector3) -> float:
+	if not _contains_water(point):
+		return -INF
+	return sample_wave(point, wave_time).x - point.y
 
 
 func update_rack(rod_mask: int) -> void:

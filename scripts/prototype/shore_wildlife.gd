@@ -7,6 +7,7 @@ const Item := Items.Id
 const TEST_HP := 10
 const HIT_LAYER := 1 << 4
 const PICKUP_LAYER := 1 << 5
+const BODY_LAYER := 1 << 8
 const PICKUP_DISTANCE := 2.8
 
 class Site:
@@ -19,6 +20,9 @@ class Site:
 	var health := 0
 	var model: Node3D
 	var hurtbox: Area3D
+	var brace_body: StaticBody3D
+	var brace_shape: CollisionShape3D
+	var living_bounds: AABB
 	var health_label: Label3D
 	var pickup: Area3D
 	var pickup_volume: CollisionShape3D
@@ -105,6 +109,10 @@ func apply_snapshot(state: Array) -> void:
 		site.token = record[1]
 		site.loot = record[2]
 		if site.hurtbox != null:
+			if site.health > 0 and site.hurtbox.collision_layer == 0:
+				_set_body_bounds(site, site.living_bounds)
+			elif site.health <= 0 and (not site.small or site.token == 0):
+				site.brace_body.collision_layer = 0
 			site.hurtbox.collision_layer = HIT_LAYER if site.health > 0 else 0
 			site.model.visible = site.health > 0
 			site.health_label.visible = site.health > 0
@@ -225,11 +233,33 @@ func _build_animal(site: Site, scene: PackedScene) -> void:
 	site.model = Node3D.new()
 	site.root.add_child(site.model)
 	var bounds := SpawnPoint.add_grounded_model(site.model, scene, site.scale)
+	site.living_bounds = bounds
+	site.brace_body = StaticBody3D.new()
+	site.brace_body.name = "WildlifeBody"
+	site.brace_body.collision_mask = 0
+	site.brace_shape = CollisionShape3D.new()
+	site.brace_shape.shape = BoxShape3D.new()
+	site.brace_body.add_child(site.brace_shape)
+	site.root.add_child(site.brace_body)
+	_set_body_bounds(site, bounds)
 	var padding := Vector3(0.12, 0.12, 0.12) if site.small else Vector3(0.07, 0.11, 0.07)
 	site.hurtbox = _area(site.root, bounds, padding, HIT_LAYER)
 	site.hurtbox.set_meta(&"wildlife_site", _sites.size() - 1)
 	site.health_label = _label(site.root, "", bounds.end.y + 0.21,
 			Color("#ffcf86") if site.boss else Color("#eef5d8"))
+
+
+func _set_body_bounds(site: Site, bounds: AABB) -> void:
+	var box := site.brace_shape.shape as BoxShape3D
+	var size := (bounds.size * Vector3(0.82, 0.9, 0.82)).max(Vector3.ONE * 0.04)
+	if not site.small:
+		# 大型动物用躯干作支撑，尾巴不占一整块碰撞体。
+		var torso_length := minf(size.x, size.z) * 1.6
+		size.x = minf(size.x, torso_length)
+		size.z = minf(size.z, torso_length)
+	box.size = size
+	site.brace_shape.position = bounds.get_center()
+	site.brace_body.collision_layer = BODY_LAYER
 
 
 func _new_site(marker: SpawnPoint) -> Site:
@@ -322,6 +352,8 @@ func _render_loot(site: Site) -> void:
 	if site.item in [Item.CRAB, Item.GOOD_CRAB, Item.ORDINARY_CRAB]:
 		size = 0.25
 	var bounds := SpawnPoint.add_grounded_model(site.loot_visual, Items.scene_for(site.item), size, tilt)
+	if site.small and site.brace_body != null:
+		_set_body_bounds(site, bounds)
 	if site.item == Item.GOOD_CRAB or site.item == Item.ORDINARY_CRAB:
 		var charred := 1.0 if site.item == Item.ORDINARY_CRAB else 0.0
 		CrabAppearance.set_doneness(CrabAppearance.apply_to(site.loot_visual), 1.0, charred)

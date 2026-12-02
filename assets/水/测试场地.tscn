@@ -11,6 +11,7 @@
 [ext_resource type="Script" uid="uid://c3lvrxg61pu8m" path="res://scripts/prototype/shore_prototype.gd" id="7_prototype"]
 [ext_resource type="PackedScene" path="res://assets/道具/wood_rod.tscn" id="shore_1_cnal0"]
 [ext_resource type="PackedScene" path="res://assets/营地/campfire.tscn" id="shore_2_oc0s1"]
+[ext_resource type="PackedScene" path="res://assets/营地/respawn_cabin.tscn" id="respawn_cabin"]
 [ext_resource type="PackedScene" path="res://assets/道具/butterfly_knife.tscn" id="shore_4_t6lju"]
 [ext_resource type="PackedScene" path="res://assets/道具/field_knife.tscn" id="shore_6_1fn6p"]
 [ext_resource type="PackedScene" path="res://assets/道具/folding_knife.tscn" id="shore_7_yh3of"]
@@ -1333,3 +1334,7 @@ position = Vector3(45.35, 0.15, 7.5)
 
 [node name="CanoeJetty" parent="ShoreLayout" instance=ExtResource("jetty")]
 position = Vector3(40.85, 0.53, 7.5)
+
+[node name="RespawnCabin" parent="ShoreLayout" instance=ExtResource("respawn_cabin")]
+position = Vector3(27.7, 2.84, 5.8)
+rotation = Vector3(0, -1.5707963, 0)
