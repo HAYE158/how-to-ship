@@ -4,21 +4,25 @@ var _forearms: Array[MeshInstance3D] = []
 var _hands: Array[MeshInstance3D] = []
 
 
-func build(sleeve_color: Color, skin_color: Color) -> void:
-	var sleeve := CylinderMesh.new()
-	sleeve.top_radius = 0.051
-	sleeve.bottom_radius = 0.076
-	sleeve.height = 1.0
-	sleeve.radial_segments = 8
-	sleeve.material = _surface(sleeve_color)
+func build(skin_color: Color) -> void:
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = skin_color
+	skin.roughness = 0.83
+	skin.metallic_specular = 0.26
+	var arm := CylinderMesh.new()
+	arm.top_radius = 0.051
+	arm.bottom_radius = 0.076
+	arm.height = 1.0
+	arm.radial_segments = 8
+	arm.material = skin
 	var hand := SphereMesh.new()
 	hand.radius = 0.058
 	hand.height = 0.168
 	hand.radial_segments = 10
 	hand.rings = 5
-	hand.material = _surface(skin_color)
+	hand.material = skin
 	for index in range(2):
-		var forearm := _limb(sleeve)
+		var forearm := _limb(arm)
 		var palm := _limb(hand)
 		_forearms.append(forearm)
 		_hands.append(palm)
@@ -71,10 +75,3 @@ func _limb(shape: Mesh) -> MeshInstance3D:
 	limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(limb)
 	return limb
-
-
-func _surface(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.9
-	return material

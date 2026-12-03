@@ -448,7 +448,10 @@ func _replace_held_item(item: StringName) -> void:
 		_world_arms.use_left_hand = true
 		_set_rod_pose(Fishing.IDLE, 0.0, Vector3.ZERO, 0.0)
 	else:
-		_equip_carried_item(Items.scene_for(Items.KEYS.find(item)))
+		var item_id := Items.KEYS.find(item)
+		_equip_carried_item(Items.scene_for(item_id))
+		Items.tint_fish(_hand_item, item_id)
+		Items.tint_fish(_view_item, item_id)
 	if item == &"good_crab" or item == &"ordinary_crab":
 		var charred := 1.0 if item == &"ordinary_crab" else 0.0
 		CrabAppearance.set_doneness(CrabAppearance.apply_to(_hand_item), 1.0, charred)
@@ -471,7 +474,7 @@ func _ensure_view_arms() -> void:
 	if _view_arms == null:
 		_view_arms = FishingViewmodel.new()
 		camera.add_child(_view_arms)
-		_view_arms.build(avatar.outfit_color, avatar.skin_color)
+		_view_arms.build(avatar.skin_color)
 
 
 func _equip_right_hand(scene: PackedScene) -> Marker3D:

@@ -18,6 +18,11 @@ uniform bool use_seabed_mask = false;
 uniform sampler2D seabed_mask : hint_default_white, repeat_disable, filter_linear;
 // World XZ of the texture's top-left corner, then its world width and depth.
 uniform vec4 seabed_bounds = vec4(-20.0, -20.0, 40.0, 40.0);
+
+group_uniforms water_zones;
+uniform bool use_water_zone_mask = false;
+uniform sampler2D water_zone_mask : hint_default_black, repeat_disable, filter_linear;
+uniform vec4 water_zone_bounds = vec4(0.0, 0.0, 1.0, 1.0);
 group_uniforms;
 
 const vec2 SWELL_A = vec2(1.14, 0.81);
@@ -107,6 +112,17 @@ void fragment() {
 			* sin(bed_uv.y - sin(bed_uv.x + TIME * 0.64));
 		caustics = smoothstep(0.64, 0.99, abs(light_phase)) * light_through * 0.16
 			* smoothstep(0.05, 0.24, vertical_depth);
+	}
+
+	if (use_water_zone_mask) {
+		vec2 zone_uv = (water_position.xz - water_zone_bounds.xy) / water_zone_bounds.zw;
+		float shallow_zone = 0.0;
+		if (all(greaterThanEqual(zone_uv, vec2(0.0))) && all(lessThanEqual(zone_uv, vec2(1.0)))) {
+			shallow_zone = smoothstep(0.04, 0.96, texture(water_zone_mask, zone_uv).r);
+		}
+		tint = mix(deep_color.rgb, shallow_color.rgb, shallow_zone);
+		opacity = 1.0;
+		caustics = 0.0;
 	}
 
 	vec2 xz = water_position.xz;

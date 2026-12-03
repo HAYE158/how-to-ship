@@ -7,7 +7,7 @@
 | 编写 | xianyan · 2026-12-01 |
 | 文档版本 | v0.6 |
 | 当前阶段 | M0 海岸原型，T-16 至 T-19 已实现并完成本地验证 |
-| 关联文档 | [当日任务](daily_task_2026-12-01.prd) · [本日 AI-Log](ai-log-xianyan-2026-12-01.md) · [上一版 Dev](dev-xianyan-2026-11-30.md) · [PRD](../PRD.md) · [Design](../design.md) |
+| 关联文档 | [当日任务](daily_task_2026-12-01.md) · [本日 AI-Log](ai-log-xianyan-2026-12-01.md) · [上一版 Dev](dev-xianyan-2026-11-30.md) · [PRD](../PRD.md) · [Design](../design.md) |
 
 ## 1. 当前实现
 

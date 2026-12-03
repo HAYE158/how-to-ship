@@ -2,7 +2,7 @@ extends Node3D
 
 const Fishing := preload("res://scripts/prototype/fishing_phases.gd")
 const FLOATER := preload("res://assets/道具/fishing_bobber.tscn")
-const CRAB := preload("res://assets/beach_crab/beach_crab.glb")
+const Items := preload("res://scripts/prototype/shore_items.gd")
 const RIPPLE := preload("res://assets/水/fishing_ripple.gdshader")
 const SEGMENTS := 28
 const STEP := 1.0 / 90.0
@@ -15,6 +15,7 @@ var _line_material := StandardMaterial3D.new()
 var _points := PackedVector3Array()
 var _previous := PackedVector3Array()
 var _started := 0
+var _duration := 0.0
 var _reset_line := true
 var _setup_flight := false
 var _release_offset := Vector3.ZERO
@@ -26,7 +27,7 @@ var _splash_started := -1000
 var _remainder := 0.0
 var _ripple: MeshInstance3D
 var _ripple_material := ShaderMaterial.new()
-var _hooked_crab: Node3D
+var _hooked_model: Node3D
 
 
 func _ready() -> void:
@@ -67,8 +68,11 @@ func set_phase(player: Player, state: Dictionary) -> void:
 	_aim = state.get("aim", Vector3.FORWARD)
 	_trajectory = state.get("trajectory", {})
 	_started = Time.get_ticks_msec() - int(state.get("phase_ms", 0))
-	if _hooked_crab != null:
-		_hooked_crab.hide()
+	_duration = int(state.get("phase_duration_ms", Fishing.duration(phase))) * 0.001
+	if _hooked_model != null:
+		_hooked_model.hide()
+		_hooked_model.queue_free()
+		_hooked_model = null
 	match phase:
 		Fishing.FLIGHT:
 			_setup_flight = true
@@ -80,11 +84,14 @@ func set_phase(player: Player, state: Dictionary) -> void:
 		Fishing.REELING, Fishing.MISSED:
 			_reel_start = bobber.position if bobber.visible else to_local(_trajectory["landing"])
 			if phase == Fishing.REELING:
-				if _hooked_crab == null:
-					_hooked_crab = CRAB.instantiate() as Node3D
-					add_child(_hooked_crab)
-					_hooked_crab.scale = Vector3.ONE * 0.16
-				_hooked_crab.show()
+				var item: int = state.get("hooked_item", Items.Id.EMPTY)
+				var model_scene := Items.scene_for(item)
+				if model_scene != null:
+					_hooked_model = model_scene.instantiate() as Node3D
+					add_child(_hooked_model)
+					var size := Items.model_bounds(_hooked_model, self).get_longest_axis_size()
+					_hooked_model.scale *= 0.27 / maxf(size, 0.01)
+					Items.tint_fish(_hooked_model, item)
 		Fishing.IDLE, Fishing.WINDUP:
 			_line.clear_surfaces()
 			bobber.hide()
@@ -96,7 +103,7 @@ func set_phase(player: Player, state: Dictionary) -> void:
 func update_effect(delta: float, water: Node3D) -> void:
 	var now := Time.get_ticks_msec()
 	var elapsed := maxf((now - _started) * 0.001, 0.0)
-	var duration := Fishing.duration(phase) * 0.001
+	var duration := _duration
 	if phase == Fishing.FLIGHT:
 		duration = _trajectory["seconds"]
 	var progress := clampf(elapsed / duration, 0.0, 1.0) if duration > 0.0 else 0.0
@@ -147,10 +154,10 @@ func update_effect(delta: float, water: Node3D) -> void:
 			orientation.z += sin(progress * TAU * 2.0) * (1.0 - progress)
 	bobber.rotation = orientation
 	bobber.show()
-	if phase == Fishing.REELING:
-		_hooked_crab.position = bobber.position + Vector3(
+	if _hooked_model != null:
+		_hooked_model.position = bobber.position + Vector3(
 				0.06 * sin(elapsed * 18.0), -0.19, 0.036 * cos(elapsed * 17.0))
-		_hooked_crab.rotation = Vector3(-0.47, elapsed * 3.1, sin(elapsed * 12.0) * 0.31)
+		_hooked_model.rotation = Vector3(-0.47, elapsed * 3.1, sin(elapsed * 12.0) * 0.31)
 	var eyelet := bobber.position + bobber.basis.y * 0.08
 	if phase == Fishing.FLIGHT:
 		_shape_flight_line(tip, eyelet, progress)

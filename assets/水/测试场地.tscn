@@ -18,6 +18,13 @@
 [ext_resource type="PackedScene" path="res://assets/道具/wooden_stick.tscn" id="shore_8_myp0d"]
 [ext_resource type="PackedScene" path="res://assets/道具/baseball_bat.tscn" id="shore_9_nt8xp"]
 [ext_resource type="Script" path="res://scripts/prototype/wildlife_spawn.gd" id="shore_10_0lnv5"]
+[ext_resource type="Script" path="res://assets/水/water_zone.gd" id="water_zone"]
+[ext_resource type="Script" path="res://assets/水/water_zone_area.gd" id="water_zone_area"]
+[ext_resource type="Script" path="res://scripts/prototype/wildlife_habitat.gd" id="wildlife_habitat"]
+
+[sub_resource type="Resource" id="WaterZone_shallow"]
+script = ExtResource("water_zone")
+depth_type = 0
 
 [sub_resource type="Image" id="Image_ao70x"]
 data = {
@@ -732,6 +739,22 @@ script = ExtResource("7_prototype")
 
 [node name="ShoreLayout" type="Node3D" parent="." unique_id=141853883]
 
+[node name="WaterZones" type="Node3D" parent="ShoreLayout"]
+
+[node name="ShallowWater" type="Area3D" parent="ShoreLayout/WaterZones"]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("water_zone_area")
+definition = SubResource("WaterZone_shallow")
+
+[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WaterZones/ShallowWater"]
+rotation = Vector3(-1.5707964, 0, 0)
+depth = 3.0
+polygon = PackedVector2Array(-23.2182, 50.0738, -17.7359, 49.5508, -16.6893, 49.3947, -11.5466, 48.347, -10.8612, 48.182, -6.1183, 46.8617, -5.6795, 46.7286, -1.2976, 45.2894, -0.9366, 45.1631, 3.1552, 43.6435, 3.601, 43.4656, 7.4501, 41.8219, 8.0486, 41.5426, 11.6601, 39.7097, 12.3459, 39.327, 15.7053, 37.2756, 16.3206, 36.868, 19.4416, 34.6303, 19.8219, 34.3436, 22.7876, 31.9956, 22.8509, 31.9451, 25.7288, 29.6285, 28.7016, 27.3457, 32.0809, 24.8714, 32.1677, 24.8071, 35.9431, 21.9797, 36.4376, 21.5843, 40.3064, 18.2849, 41.1936, 17.4283, 44.7593, 13.533, 45.895, 12.0294, 48.658, 7.5485, 49.7136, 5.2087, 51.2013, 0.3155, 51.6317, -2.79, 51.5334, -7.7897, 50.923, -11.0384, 49.1803, -15.787, 47.7589, -18.3863, 44.5793, -22.5768, 42.9627, -24.2576, 38.7519, -27.7186, 37.377, -28.668, 32.6154, -31.3988, 31.6541, -31.8833, 26.7631, -34.0266, 26.2303, -34.2421, 21.4758, -36.0075, 21.2648, -36.0832, 16.7277, -37.6532, 16.6105, -37.6929, 12.2262, -39.1495, 11.934, -39.2417, 7.5762, -40.5426, 6.9384, -40.7104, 2.5066, -41.7207, 1.5164, -41.8947, -3.0096, -42.4568, -4.221, -42.5331, -8.7788, -42.5428, -10.0075, -42.4696, -14.4951, -41.9237, -15.5425, -41.7393, -19.8795, -40.7355, -20.6211, -40.5336, -24.7928, -39.2233, -25.2251, -39.0766, -29.2861, -37.5943, -29.5429, -37.4966, -33.575, -35.898, -33.8829, -35.77, -37.9278, -34.008, -38.4951, -33.7394, -42.4967, -31.6887, -43.4176, -31.153, -47.2036, -28.6716, -48.4256, -27.7282, -51.7449, -24.7295, -53.0631, -23.28, -55.6682, -19.78, -56.77, -17.903, -58.5108, -14.0234, -59.1574, -12.0609, -60.0469, -7.9833, -60.2624, -6.3862, -60.4821, -2.2798, -60.4883, -1.344, -60.3258, 2.7016, -60.3127, 2.9497, -60.0577, 6.8659, -59.872, 10.7875, -59.7231, 14.9871, -59.7025, 15.3644, -59.3721, 19.8677, -59.2358, 20.9346, -58.3821, 25.6037, -57.9112, 27.309, -56.1882, 31.9144, -55.1315, 33.9743, -52.3152, 38.1801, -50.6078, 40.1273, -46.6772, 43.5821, -44.5661, 45.006, -39.7129, 47.4453, -37.5866, 48.2268, -32.1543, 49.5487, -30.2992, 49.8193, -24.6772, 50.106)
+debug_color = Color(0.28, 0.9, 0.8, 0.38)
+
 [node name="RodRack" type="Node3D" parent="ShoreLayout" unique_id=854991912]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 33, 1.6667461, 0.4)
 
@@ -1264,6 +1287,35 @@ outline_size = 8
 
 [node name="WildlifeSpawns" type="Node3D" parent="ShoreLayout" unique_id=1146017618]
 
+[node name="Grass" type="Area3D" parent="ShoreLayout/WildlifeSpawns"]
+position = Vector3(11, 2.9, 0)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("wildlife_habitat")
+
+[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WildlifeSpawns/Grass"]
+rotation = Vector3(-1.5707964, 0, 0)
+depth = 2.0
+polygon = PackedVector2Array(-14, 13, 0, 15, 10, 8, 12.5, 3, 11.5, -8, 0, -13, -14, -11)
+debug_color = Color(0.46, 0.87, 0.31, 0.34)
+
+[node name="Beach" type="Area3D" parent="ShoreLayout/WildlifeSpawns"]
+position = Vector3(31, 1.2, -4)
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("wildlife_habitat")
+capacity = 3
+
+[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WildlifeSpawns/Beach"]
+rotation = Vector3(-1.5707964, 0, 0)
+depth = 2.0
+polygon = PackedVector2Array(-6, 9, 0, 11, 7, 5, 9, -5, 6, -9, -1, -6, -5, -2)
+debug_color = Color(0.94, 0.72, 0.33, 0.34)
+
 [node name="Rabbit" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=979429939]
 transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 15.7, 2.9000015, 1.6)
 script = ExtResource("shore_10_0lnv5")
@@ -1294,17 +1346,6 @@ script = ExtResource("shore_10_0lnv5")
 species = 4
 is_boss = true
 model_scale = 1.35
-
-[node name="Crab" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=2059918283]
-transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 27.8, 1.5058403, -9.1)
-script = ExtResource("shore_10_0lnv5")
-species = 5
-model_scale = 0.25
-
-[node name="Lobster" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1524033351]
-transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 26, 1.4329033, -11)
-script = ExtResource("shore_10_0lnv5")
-species = 6
 
 [node name="SeaUrchin" type="Marker3D" parent="ShoreLayout/WildlifeSpawns" unique_id=706567000]
 transform = Transform3D(0.8253356, 0, 0.5646425, 0, 1, 0, -0.5646425, 0, 0.8253356, 28.3, 0.89897156, -11.2)

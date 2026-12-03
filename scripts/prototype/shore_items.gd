@@ -4,19 +4,34 @@ enum Id {
 	EMPTY, ROD, CRAB, GOOD_CRAB, ORDINARY_CRAB, BUTTERFLY_KNIFE, FIELD_KNIFE, FOLDING_KNIFE,
 	WOODEN_STICK, BASEBALL_BAT, RABBIT, SQUIRREL, LOBSTER, SEA_URCHIN, JELLYFISH,
 	FOX_MEAT, RACCOON_MEAT, BADGER_MEAT, CAMP_KEY, SCALLOP_SHELL, CONCH,
+	BAIT_BEGINNER, BAIT_INTERMEDIATE, BAIT_EXPERT, BAIT_MASTER,
+	FISH_SILVER, FISH_BLUE, FISH_RED, FISH_GOLD,
+	FISH_DEEP_GRAY, FISH_DEEP_CYAN, FISH_DEEP_VIOLET, FISH_DEEP_GOLD,
 }
 
 const SLOT_COUNT := 8
 const ROD_SCENE := preload("res://assets/道具/wood_rod.tscn")
+const BAIT_PACKET := preload("res://assets/道具/bait_packet.tscn")
+const FLYING_FISH := preload("res://assets/动物/flying_fish.tscn")
+const FISH_TINTS := [
+	Color("#e7f2fb"), Color("#8db9ff"), Color("#ff9c95"), Color("#ffe18a"),
+	Color("#aeb5ce"), Color("#8df3dc"), Color("#d5a8ff"), Color("#ffc973"),
+]
 const KEYS: Array[StringName] = [
 	&"", &"rod", &"crab", &"good_crab", &"ordinary_crab",
 	&"butterfly_knife", &"field_knife", &"folding_knife", &"wooden_stick", &"baseball_bat",
 	&"rabbit", &"squirrel", &"lobster", &"sea_urchin", &"jellyfish", &"fox_meat", &"raccoon_meat",
 	&"badger_meat", &"camp_key", &"scallop_shell", &"conch",
+	&"bait_beginner", &"bait_intermediate", &"bait_expert", &"bait_master",
+	&"fish_silver", &"fish_blue", &"fish_red", &"fish_gold",
+	&"fish_deep_gray", &"fish_deep_cyan", &"fish_deep_violet", &"fish_deep_gold",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
 	"野兔", "松鼠", "龙虾", "海胆", "海蜇", "狐肉", "浣熊肉", "蜜獾肉", "营地钥匙", "贝壳", "海螺",
+	"新手鱼饵", "中级鱼饵", "专家鱼饵", "大师鱼饵",
+	"银纹飞鱼", "蓝鳍飞鱼", "赤尾飞鱼", "金鳍飞鱼",
+	"深水灰鳍鱼", "深水青纹鱼", "深水紫鳍鱼", "深水金背鱼",
 ]
 const MELEE_SCENES: Dictionary[StringName, PackedScene] = {
 	&"butterfly_knife": preload("res://assets/道具/butterfly_knife.tscn"),
@@ -49,9 +64,44 @@ static func can_drop(item: int) -> bool:
 	return item > Id.EMPTY and item < KEYS.size() and item != Id.CAMP_KEY
 
 
+static func is_shop_bait(item: int) -> bool:
+	return item >= Id.BAIT_BEGINNER and item <= Id.BAIT_MASTER
+
+
+static func is_natural_bait(item: int) -> bool:
+	return fish_tier(item) > 0 or item in [Id.CRAB, Id.LOBSTER, Id.RABBIT, Id.SQUIRREL, Id.SEA_URCHIN, Id.JELLYFISH]
+
+
+static func is_bait(item: int) -> bool:
+	return is_shop_bait(item) or is_natural_bait(item)
+
+
+static func fish_tier(item: int) -> int:
+	if item < Id.FISH_SILVER or item > Id.FISH_DEEP_GOLD:
+		return 0
+	return (item - Id.FISH_SILVER) % 4 + 1
+
+
+static func fish_tint(item: int) -> Color:
+	return FISH_TINTS[item - Id.FISH_SILVER] if fish_tier(item) > 0 else Color.WHITE
+
+
+static func tint_fish(model: Node3D, item: int) -> void:
+	if model == null or fish_tier(item) == 0:
+		return
+	var body := model.get_node("Form/BlueAndSilverBody") as MeshInstance3D
+	var material := body.get_active_material(0).duplicate() as StandardMaterial3D
+	material.albedo_color *= fish_tint(item)
+	body.material_override = material
+
+
 static func scene_for(item: int) -> PackedScene:
 	if item == Id.ROD:
 		return ROD_SCENE
+	if is_shop_bait(item):
+		return BAIT_PACKET
+	if fish_tier(item) > 0:
+		return FLYING_FISH
 	if item == Id.GOOD_CRAB or item == Id.ORDINARY_CRAB:
 		return PICKUP_SCENES[Id.CRAB]
 	var melee: PackedScene = MELEE_SCENES.get(KEYS[item])

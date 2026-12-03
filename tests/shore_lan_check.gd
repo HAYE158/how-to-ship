@@ -6,6 +6,7 @@ extends SceneTree
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Fishing := preload("res://scripts/prototype/fishing_phases.gd")
 const Cooking := preload("res://scripts/prototype/crab_cooking.gd")
+const Bait := preload("res://scripts/prototype/shore_bait.gd")
 const Item := Items.Id
 const HOST_GAME_ID := "船长_A"
 const GUEST_GAME_ID := "岛民-2"
@@ -67,6 +68,8 @@ func _run() -> void:
 	_check(not _coast._hud._entry_ui.visible and _coast._ready_to_play and _player.pointer_captured,
 			"valid game ID enters the game")
 	if _host:
+		# The cooking regression needs one crab from each of the first two casts.
+		_coast._fishing_rng.seed = 42
 		_coast._hud.host_requested.emit()
 		_check(_coast._mode == _coast.Mode.HOST, "host creates UDP room on port 7000")
 	else:
@@ -79,9 +82,13 @@ func _run() -> void:
 	_check(_coast._hud._room.text.contains("2/4") and _coast._remote_players.has(_peer_id),
 			"both instances display 2/4 and the other actor")
 	_check_game_ids()
+	_check_habitats()
 	await _fish_and_pack(_guest_id, 10)
 	await _fish_and_pack(1, 20)
+	await _check_natural_bait()
+	await _check_deep_fish()
 	await _kill_and_loot()
+	await _check_fox()
 	await _race_for_drop()
 	await _share_canoe()
 	await _rejoin()
@@ -107,7 +114,17 @@ func _fish_and_pack(id: int, points: int) -> void:
 	await _meet(StringName("bite_%d" % id))
 	if action_here:
 		_coast._send_action(&"fish")
-	await _until("reeling grants one crab", func(): return _items(id).count(Item.CRAB) == 1)
+	await _until("reeling spawns a live crab tagged to its angler", func(): return _catch_id(id) > 0)
+	var catch_id := _catch_id(id)
+	_check(_items(id).count(Item.CRAB) == 0 and _coast._wildlife._catches[catch_id].item == Item.CRAB,
+			"the crab is in the world before pickup")
+	await _meet(StringName("live_crab_%d" % id))
+	if action_here:
+		_coast._send_action(&"loot", catch_id)
+	await _until("picking up the live crab awards exactly one", func():
+		return (_items(id).count(Item.CRAB) == 1 and not _coast._wildlife._catches.has(catch_id)))
+	await _meet(StringName("crab_in_pack_%d" % id))
+	await _check_bait_transfer(id)
 	if action_here:
 		await _near_prop(&"camp")
 		_coast._send_action(&"camp")
@@ -129,6 +146,159 @@ func _fish_and_pack(id: int, points: int) -> void:
 	await _pause(0.18)
 	_check(_points() == points and not _items(id).has(Item.GOOD_CRAB), "repeat pack cannot add points")
 	await _meet(StringName("packed_%d" % id))
+
+
+func _check_bait_transfer(id: int) -> void:
+	var action_here := _self_id == id
+	var crab_slot := _items(id).find(Item.CRAB)
+	if action_here:
+		_coast._send_action(&"select", crab_slot)
+		await _until("player holds the crab before pressing F", func(): return _state(id)["held"] == Item.CRAB)
+		var event := InputEventKey.new()
+		event.physical_keycode = KEY_F
+		event.pressed = true
+		root.push_input(event, true)
+		event.pressed = false
+		root.push_input(event, true)
+	await _until("fish bait move replicates", func():
+		return _state(id)["bait"][0] == Item.CRAB and not _items(id).has(Item.CRAB))
+	if action_here:
+		_check(_coast._hud._bait_slot._slots[0].item == Item.CRAB, "active bait appears beside the hotbar")
+	await _meet(StringName("bait_visible_%d" % id))
+	if action_here:
+		_coast._show_player_panel(true)
+		_coast._hud.player_panel.bait_moved.emit(Vector2i(Bait.Row.BAIT, 0), Vector2i(Bait.Row.QUICKBAR, crab_slot),
+				Vector2i(Item.CRAB, Item.EMPTY))
+		_coast._show_player_panel(false)
+	await _until("returning bait restores exactly one crab", func():
+		return (_items(id).count(Item.CRAB) == 1 and _state(id)["bait"][0] == Item.EMPTY
+				and _state(id)["active_bait"] == -1))
+	if action_here:
+		_coast._send_action(&"select", _items(id).find(Item.ROD))
+	await _until("player holds the rod again", func(): return _state(id)["held"] == Item.ROD)
+	await _meet(StringName("bait_returned_%d" % id))
+
+
+func _check_natural_bait() -> void:
+	if _host:
+		var angler = _coast._anglers[_guest_id]
+		_coast._give_item(angler, Item.RABBIT)
+		_coast._publish()
+	await _until("guest receives a rabbit for bait", func(): return _items(_guest_id).has(Item.RABBIT))
+	if not _host:
+		_coast._send_action(&"select", _items(_guest_id).find(Item.RABBIT))
+		await _until("guest holds the rabbit", func(): return _state(_guest_id)["held"] == Item.RABBIT)
+		_coast._send_action(&"stow_bait", Item.RABBIT)
+	await _until("both see rabbit equipped as bait", func(): return _state(_guest_id)["bait"][0] == Item.RABBIT)
+	if not _host:
+		_coast._send_action(&"select", _items(_guest_id).find(Item.ROD))
+		await _until("guest holds rod with bait", func(): return _state(_guest_id)["held"] == Item.ROD)
+		await _place(Vector3(34.5, 1.18, 0.4))
+		_player.camera_rig.rotation.y = -PI / 2.0
+		_player.pitch_pivot.rotation.x = 0.0
+		await _pause(0.22)
+		_coast._send_action(&"fish")
+	await _until("natural bait is consumed by the time the bite replicates", func():
+		return (_state(_guest_id)["fishing"] == Fishing.BITE and _state(_guest_id)["bait"][0] == Item.EMPTY
+				and _state(_guest_id)["active_bait"] == -1))
+	await _meet(&"natural_bite_visible")
+	if _host:
+		await _place(Vector3(34.5, 1.18, 0.5))
+	if not _host:
+		_coast._send_action(&"fish")
+	await _until("both see one guaranteed live fish from the guest cast", func():
+		return _catch_id(_guest_id) > 0 and Items.fish_tier(_coast._wildlife._catches[_catch_id(_guest_id)].item) > 0)
+	var token := _catch_id(_guest_id)
+	await _meet(&"live_fish_race")
+	_coast._send_action(&"loot", token)
+	await _until("a contested live fish is awarded exactly once", func():
+		var fish := 0
+		for id in [1, _guest_id]:
+			for item in _items(id):
+				fish += int(Items.fish_tier(item) > 0)
+		return fish == 1 and not _coast._wildlife._catches.has(token))
+	await _meet(&"guaranteed_fish_caught")
+
+
+func _catch_id(owner: int) -> int:
+	for token in _coast._wildlife._catches:
+		if _coast._wildlife._catches[token].owner_id == owner:
+			return token
+	return 0
+
+
+func _check_habitats() -> void:
+	var grass := 0
+	var beach := 0
+	for site in _coast._wildlife._sites:
+		_check(site.item not in [Item.CRAB, Item.LOBSTER], "wildlife roster excludes fished shellfish")
+		if site.habitat != null:
+			_check(site.habitat.contains(site.root.global_position), "spawn is inside its habitat on both peers")
+			if site.habitat.name == &"Grass":
+				grass += 1
+			else:
+				beach += 1
+	_check(grass == 5 and beach == 3, "both peers use configured habitat capacity")
+
+
+func _check_deep_fish() -> void:
+	if _host:
+		var angler = _coast._anglers[1]
+		angler.bait.add(Item.RABBIT)
+		_coast._publish()
+		await _board()
+		await _deck(Vector3(0.2, 0.30, -0.9))
+		_player.camera_rig.rotation.y = -PI / 2.0
+		_player.pitch_pivot.rotation.x = 0.0
+		_coast._send_action(&"fish")
+	await _until("offshore bite selects deep pool", func(): return _state(1)["fishing"] == Fishing.BITE)
+	await _meet(&"deep_bite")
+	if _host:
+		_coast._send_action(&"fish")
+	await _until("hostile fish spawns and is visible on both peers", func():
+		return _catch_id(1) > 0 and _coast._wildlife._catches[_catch_id(1)].hostile)
+	var token := _catch_id(1)
+	_check(_coast._wildlife._find_loot(token) == null, "hostile fish cannot be picked up alive")
+	await _until("deep fish boat impact replicates", func(): return _coast._canoe.get_children().any(
+				func(child): return child is Label3D and child.text.contains("撞击木舟")))
+	await _meet(&"boat_impact_visible")
+	if _host:
+		_coast._wildlife.damage_catch(token, 10)
+		_coast._publish()
+	await _until("hostile fish removal replicates", func(): return not _coast._wildlife._catches.has(token))
+	await _meet(&"deep_fish_removed")
+	if _host:
+		_coast._send_action(&"boat_leave")
+
+
+func _check_fox() -> void:
+	var fox = _coast._wildlife._sites[2]
+	var test_point := Vector3(11, 2.9, 2)
+	if _host:
+		_coast.test_wildlife_damage = 1
+		fox.root.global_position = test_point
+		fox.generation += 1
+		_coast._publish()
+	await _until("both peers see fox at the chase test landmark", func():
+		return fox.root.global_position.distance_to(test_point) < 0.3)
+	if not _host:
+		await _place(fox.root.global_position + Vector3(0.72, 0, 0))
+		_aim(fox.hurtbox.global_position)
+		await _pause(0.45)
+		_coast._send_action(&"melee")
+	await _until("both peers see fox chase the attacker after a nonlethal strike", func():
+		return fox.aggressor == _guest_id and fox.health == 9)
+	var chase_start: Vector3 = fox.root.global_position
+	if not _host:
+		await _place(_player.global_position + Vector3.RIGHT * 1.8)
+	await _until("both peers see the fox move during pursuit", func():
+		return fox.root.global_position.distance_to(chase_start) > 0.25)
+	await _meet(&"fox_chased")
+	if not _host:
+		await _place(Vector3(30.0, 2.7, 0.2))
+	await _until("fox disengages when the guest leaves grass", func(): return fox.aggressor == 0)
+	if _host:
+		_coast.test_wildlife_damage = 10
 
 
 func _kill_and_loot() -> void:

@@ -1,0 +1,27 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Material_Kraft"]
+albedo_color = Color(0.47, 0.3, 0.15, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="Mesh_Packet"]
+material = SubResource("Material_Kraft")
+size = Vector3(0.14, 0.18, 0.055)
+
+[sub_resource type="StandardMaterial3D" id="Material_Seal"]
+albedo_color = Color(0.37, 0.64, 0.56, 1)
+roughness = 0.86
+
+[sub_resource type="BoxMesh" id="Mesh_Seal"]
+material = SubResource("Material_Seal")
+size = Vector3(0.143, 0.036, 0.058)
+
+[node name="BaitPacket" type="Node3D"]
+
+[node name="Packet" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.09, 0)
+mesh = SubResource("Mesh_Packet")
+
+[node name="Seal" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.137, 0)
+mesh = SubResource("Mesh_Seal")

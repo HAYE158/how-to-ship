@@ -4,7 +4,7 @@
 |---|---|
 | 编写 | xianyan · 2026-12-01 |
 | 协作工具 | Codex |
-| 关联文档 | [本日 Dev v0.6](dev-xianyan-2026-12-01.md) · [每日任务](daily_task_2026-12-01.prd) · [PRD](../PRD.md) · [Design](../design.md) |
+| 关联文档 | [本日 Dev v0.6](dev-xianyan-2026-12-01.md) · [每日任务](daily_task_2026-12-01.md) · [PRD](../PRD.md) · [Design](../design.md) |
 
 ## 协作记录索引
 

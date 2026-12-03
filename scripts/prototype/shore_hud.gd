@@ -8,11 +8,14 @@ signal game_id_submitted(game_id: String)
 
 const Cooking := preload("res://scripts/prototype/crab_cooking.gd")
 const Hotbar := preload("res://scripts/prototype/shore_hotbar.gd")
+const PlayerPanel := preload("res://scripts/prototype/shore_player_panel.gd")
+const Items := preload("res://scripts/prototype/shore_items.gd")
 const INK := Color("#eef9ed")
 const MINT := Color("#9ce8d3")
 const GOLD := Color("#ffd58c")
 
 var menu: PanelContainer
+var player_panel := PlayerPanel.new()
 var _room: Label
 var _room_status: Label
 var _points: Label
@@ -31,6 +34,7 @@ var _join: Button
 var _leave: Button
 var _feedback: PanelContainer
 var _hotbar := Hotbar.new()
+var _bait_slot := Hotbar.new()
 var _gameplay_ui: Control
 var _entry_ui: ColorRect
 var _game_id_input: LineEdit
@@ -67,6 +71,7 @@ func _ready() -> void:
 	bottom.add_theme_constant_override("separation", 7)
 	ui.add_child(bottom)
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.offset_left = -325
 	bottom.offset_top = -185
@@ -82,7 +87,7 @@ func _ready() -> void:
 	bottom.add_child(_feedback)
 	_feedback.hide()
 
-	var guide := _label("WASD 移动  ·  E 交互  ·  1–8 取出/收回  ·  Q 放下  ·  左键使用  ·  V 切视角", 14, MINT)
+	var guide := _label("WASD 移动 · E 交互 · 1–8 取出/收回 · Q 放下 · 左键使用 · F 放饵 · B 玩家 · V 切视角", 14, MINT)
 	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	guide.add_theme_color_override("font_outline_color", Color("#15252bed"))
 	guide.add_theme_constant_override("outline_size", 5)
@@ -92,13 +97,22 @@ func _ready() -> void:
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	feedback_text.add_child(_prompt)
 	feedback_text.add_child(_notice)
-	bottom.add_child(_hotbar)
+	var slots := HBoxContainer.new()
+	slots.alignment = BoxContainer.ALIGNMENT_CENTER
+	slots.add_theme_constant_override("separation", 14)
+	bottom.add_child(slots)
+	slots.add_child(_hotbar)
+	_bait_slot.key_badge = "饵"
+	slots.add_child(_bait_slot)
+	_bait_slot.update_items(PackedInt32Array([Items.Id.EMPTY]), -1)
 	bottom.add_child(guide)
 
 	_room = _label("单人  ·  F1 局域网", 15, MINT)
 	ui.add_child(_room)
 	_room.position = Vector2(24, 74)
 	_build_menu(ui)
+	ui.add_child(player_panel)
+	player_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_game_entry()
 	_gameplay_ui.hide()
 
@@ -142,10 +156,16 @@ func _build_game_entry() -> void:
 	_entry_ui.hide()
 
 
-func show_inventory(items: PackedInt32Array, active: int, points: int, objective: String) -> void:
+func show_inventory(items: PackedInt32Array, active: int, points: int, objective: String,
+		bait: PackedInt32Array, counts: PackedInt32Array, active_bait: int) -> void:
 	_points.text = "营地点数  %d" % points
 	_objective.text = objective
 	_hotbar.update_items(items, active)
+	var has_bait := active_bait >= 0 and active_bait < bait.size()
+	var bait_item := bait[active_bait] if has_bait else Items.Id.EMPTY
+	var bait_count := counts[active_bait] if has_bait else 0
+	_bait_slot.update_items(PackedInt32Array([bait_item]), 0 if has_bait else -1, PackedInt32Array([bait_count]))
+	player_panel.update_inventory(items, active, bait, counts, active_bait)
 
 
 func show_prompt(action: String, notice: String) -> void:
@@ -154,6 +174,7 @@ func show_prompt(action: String, notice: String) -> void:
 	_prompt.visible = not action.is_empty()
 	_notice.visible = not notice.is_empty()
 	_feedback.visible = _prompt.visible or _notice.visible
+	player_panel.show_notice(notice)
 
 
 func show_melee_hit() -> void:
@@ -225,9 +246,14 @@ func _roast_bar(parent: Container, range_ms: int, color: Color) -> ProgressBar:
 
 func set_menu_open(open: bool) -> void:
 	menu.visible = open
-	_reticle.visible = not open
+	_reticle.visible = not open and not player_panel.visible
 	if not open:
 		_address.release_focus()
+
+
+func set_player_panel_open(open: bool, avatar: DockhandAvatar, game_id: String) -> void:
+	player_panel.set_open(open, avatar, game_id)
+	_reticle.visible = not open and not menu.visible
 
 
 func update_room(title: String, detail: String, offline: bool) -> void:

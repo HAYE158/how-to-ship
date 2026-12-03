@@ -2,6 +2,9 @@ extends HBoxContainer
 
 const GLASS := preload("res://assets/UI/hotbar_glass.gdshader")
 const Items := preload("res://scripts/prototype/shore_items.gd")
+const Bait := preload("res://scripts/prototype/shore_bait.gd")
+const FISH_ICON := preload("res://assets/UI/item_icons/flying_fish.png")
+const BAIT_ICON := preload("res://assets/UI/item_icons/bait_packet.png")
 ## 用现有物品模型和烤制材质，通过正交摄像机渲染的透明投影。
 const ICONS := {
 	Items.Id.ROD: preload("res://assets/UI/item_icons/wood_rod.png"),
@@ -30,14 +33,53 @@ const LABEL_COLOR := Color("#e9f9f8")
 const SELECTED_COLOR := Color("#b4ffdd")
 
 class Slot extends Control:
+	signal chosen(index: int)
+	signal moved(from_slot: Vector2i, to_slot: Vector2i, expected: Vector2i)
+
 	var item := -1
 	var selected := false
+	var location := Vector2i(-1, -1)
 	var glass: ShaderMaterial
 	var key: Label
 	var icon: TextureRect
 	var caption: Label
+	var quantity: Label
 	var empty_mark: ColorRect
 
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			chosen.emit(location.y)
+			accept_event()
+
+	func _get_drag_data(_at_position: Vector2) -> Variant:
+		if not Items.is_bait(item):
+			return null
+		var preview := Label.new()
+		preview.text = caption.text
+		preview.add_theme_color_override("font_color", SELECTED_COLOR)
+		preview.add_theme_color_override("font_outline_color", Color("#0c1823"))
+		preview.add_theme_constant_override("outline_size", 6)
+		set_drag_preview(preview)
+		return {"shore_slot": location, "item": item}
+
+	func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+		if not data is Dictionary or not data.has("shore_slot") or data.shore_slot == location:
+			return false
+		if data.shore_slot.x == Bait.Row.BAIT and location.x == Bait.Row.BAIT:
+			return true
+		return data.shore_slot.x != location.x and Items.is_bait(data.item) \
+				and (item == Items.Id.EMPTY or Items.is_bait(item))
+
+	func _drop_data(_at_position: Vector2, data: Variant) -> void:
+		moved.emit(data.shore_slot, location, Vector2i(data.item, item))
+
+
+signal slot_chosen(index: int)
+signal slot_moved(from_slot: Vector2i, to_slot: Vector2i, expected: Vector2i)
+
+var interaction_row := -1
+var slot_size := SLOT_SIZE
+var key_badge := ""
 var _slots: Array[Slot] = []
 
 
@@ -45,21 +87,32 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_theme_constant_override("separation", 6)
-	for index in range(Items.SLOT_COUNT):
-		_slots.append(_build_slot(index))
-	update_items(PackedInt32Array(), -1)
 
 
-func update_items(items: PackedInt32Array, active: int) -> void:
+func update_items(items: PackedInt32Array, active: int, counts := PackedInt32Array()) -> void:
+	while _slots.size() < items.size():
+		_slots.append(_build_slot(_slots.size()))
+	while _slots.size() > items.size():
+		var removed: Slot = _slots.pop_back()
+		remove_child(removed)
+		removed.queue_free()
 	for index in range(_slots.size()):
 		var slot := _slots[index]
-		var item := items[index] if index < items.size() else 0
+		var item := items[index]
 		if slot.item != item:
 			slot.item = item
-			slot.icon.texture = ICONS.get(item)
+			if Items.fish_tier(item) > 0:
+				slot.icon.texture = FISH_ICON
+			elif Items.is_shop_bait(item):
+				slot.icon.texture = BAIT_ICON
+			else:
+				slot.icon.texture = ICONS.get(item)
+			slot.icon.modulate = Items.fish_tint(item)
 			slot.icon.visible = slot.icon.texture != null
 			slot.caption.text = Items.LABELS[item] if item >= 0 and item < Items.LABELS.size() else ""
-			slot.empty_mark.visible = not slot.icon.visible
+			slot.empty_mark.visible = item == Items.Id.EMPTY
+			slot.tooltip_text = slot.caption.text
+		slot.quantity.text = "×%d" % counts[index] if index < counts.size() and counts[index] > 0 else ""
 
 		var selected := index == active
 		if slot.selected != selected:
@@ -72,8 +125,12 @@ func update_items(items: PackedInt32Array, active: int) -> void:
 
 func _build_slot(index: int) -> Slot:
 	var slot := Slot.new()
-	slot.custom_minimum_size = SLOT_SIZE
-	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.custom_minimum_size = slot_size
+	slot.location = Vector2i(interaction_row, index)
+	slot.mouse_filter = Control.MOUSE_FILTER_STOP if interaction_row >= 0 else Control.MOUSE_FILTER_IGNORE
+	slot.chosen.connect(func(chosen: int) -> void: slot_chosen.emit(chosen))
+	slot.moved.connect(func(from_slot: Vector2i, to_slot: Vector2i, expected: Vector2i) -> void:
+		slot_moved.emit(from_slot, to_slot, expected))
 	add_child(slot)
 
 	var surface := ColorRect.new()
@@ -82,7 +139,7 @@ func _build_slot(index: int) -> Slot:
 	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	slot.glass = ShaderMaterial.new()
 	slot.glass.shader = GLASS
-	slot.glass.set_shader_parameter("slot_size", SLOT_SIZE)
+	slot.glass.set_shader_parameter("slot_size", slot_size)
 	surface.material = slot.glass
 	surface.resized.connect(func(): slot.glass.set_shader_parameter("slot_size", surface.size))
 
@@ -116,11 +173,19 @@ func _build_slot(index: int) -> Slot:
 	chip.position = Vector2(9, 8)
 	chip.size = Vector2(19, 18)
 	slot.add_child(chip)
-	slot.key = _text(str(index + 1), 11)
+	slot.key = _text(key_badge if not key_badge.is_empty() else str(index + 1), 11)
 	chip.add_child(slot.key)
 	slot.key.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	slot.quantity = _text("", 11)
+	slot.add_child(slot.quantity)
+	slot.quantity.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	slot.quantity.offset_left = -32
+	slot.quantity.offset_right = -4
+	slot.quantity.offset_top = 7
+	slot.quantity.offset_bottom = 25
 
 	slot.caption = _text("", 12)
+	slot.caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	slot.add_child(slot.caption)
 	slot.caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	slot.caption.offset_top = -22

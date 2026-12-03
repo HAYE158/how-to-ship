@@ -4,6 +4,8 @@ const CrabSpit := preload("res://assets/营地/crab_spit.gd")
 const Cast := preload("res://scripts/prototype/fishing_line.gd")
 const Fishing := preload("res://scripts/prototype/fishing_phases.gd")
 const MeleePractice := preload("res://scripts/prototype/melee_practice.gd")
+const WaterZones := preload("res://scripts/prototype/shore_water_zones.gd")
+const WaterZone := preload("res://assets/水/water_zone.gd")
 const CAST_STEP := 1.0 / 60.0
 const CAST_MAX_TIME := 2.5
 const FLOAT_CLEARANCE := Vector3(0, 0.082, 0)
@@ -15,6 +17,7 @@ var _spit := CrabSpit.new()
 var practice := MeleePractice.new()
 var _casts: Array[Cast] = []
 var _water_material: ShaderMaterial
+var _water_zones := WaterZones.new()
 var _water: MeshInstance3D
 var _water_bounds: AABB
 var _water_level := 0.0
@@ -28,6 +31,7 @@ func build(space: PhysicsDirectSpaceState3D, water: MeshInstance3D, layout: Node
 	_water_material = water.material_override.duplicate() as ShaderMaterial
 	water.material_override = _water_material
 	_water_level = water.global_position.y
+	_water_zones.build(layout.get_node_or_null("WaterZones"), _water_material)
 	var height: Variant = _water_material.get_shader_parameter("wave_height")
 	var speed: Variant = _water_material.get_shader_parameter("wave_speed")
 	if height != null:
@@ -141,6 +145,10 @@ func water_depth_at(point: Vector3) -> float:
 	if not _contains_water(point):
 		return -INF
 	return sample_wave(point, wave_time).x - point.y
+
+
+func is_deep_zone_at(point: Vector3) -> bool:
+	return _water_zones.depth_at(point) == WaterZone.Depth.DEEP
 
 
 func update_rack(rod_mask: int) -> void:
