@@ -107,6 +107,7 @@ var _snapshot: Dictionary = {}
 var _weapons_in_use := 0
 var _spawn := Vector3.ZERO
 var _points := 0
+var _rabbit_quest_count := 0
 var _highest_bait_island := 1
 var _fishing_rng := RandomNumberGenerator.new()
 var _roast_started := -1
@@ -879,6 +880,8 @@ func _pickup_loot(id: int, angler: Angler, token: int) -> void:
 			_give_item(angler, item)
 	if rod >= 0:
 		angler.rod = rod
+	if _wildlife.is_player_killed_rabbit_loot(token):
+		_rabbit_quest_count += 1
 	_wildlife.claim(token, Time.get_ticks_msec())
 	angler.tell("已拾取%s" % Wildlife.describe(group))
 
@@ -1533,6 +1536,7 @@ func _close_connection(message: String) -> void:
 	peer.close()
 	if reset_world:
 		_points = 0
+		_rabbit_quest_count = 0
 		_roast_started = -1
 		_wildlife.reset()
 		_wildlife.set_replica(false)

@@ -34,9 +34,14 @@ func _run() -> void:
 	_wildlife = _coast._wildlife
 	_wildlife.creature_attack.connect(_record_attack)
 	_check(not _coast._hud.player_panel._shop.visible, "new island one has no shop bait")
+	_check(_wildlife.fox_digest_seconds == 15.0 and _wildlife.are_fox_radii_valid(
+			_wildlife.fox_player_alert_radius, _wildlife.fox_prey_perception_radius)
+			and not _wildlife.are_fox_radii_valid(8.0, 10.0),
+			"T-32 fox default digest is 15s and alert radius exceeds prey radius")
 	await _wild_animals()
+	await _fox_predation_and_templates()
 	await _fish_round_trip()
-	print("T28 SINGLEPLAYER: ", "PASS" if _failures == 0 else "FAIL")
+	print("T28/T33 SINGLEPLAYER: ", "PASS" if _failures == 0 else "FAIL")
 	quit(int(_failures > 0))
 
 func _wild_animals() -> void:
@@ -125,6 +130,148 @@ func _wild_animals() -> void:
 	await _pause(0.25)
 	_check(_angler.health < health, "ordinary badger responds inside its territory")
 
+
+func _fox_predation_and_templates() -> void:
+	_wildlife.reset()
+	_coast._publish()
+	var fox = _site(Item.FOX_MEAT)
+	var rabbit = _site(Item.RABBIT)
+	var fox_idx: int = _wildlife._sites.find(fox)
+	var rab_idx: int = _wildlife._sites.find(rabbit)
+	_check(fox.animator != null and fox.animator.mouth_socket != null
+			and fox.animator._left_legs.size() == 2 and fox.animator._right_legs.size() == 2,
+			"T-30 fox has split four legs and MouthSocket")
+	_check(rabbit.animator != null and rabbit.animator._rabbit_parts.has(&"LeftHindFoot")
+			and rabbit.animator._rabbit_parts.has(&"LeftForeleg"),
+			"T-31 rabbit binds hop limb nodes")
+
+	# T-29: Idle wandering when player is far away on the shore
+	_player.place_on_foot(SHORE)
+	var wander_starts := {}
+	for s in _wildlife._sites:
+		if s.habitat != null and s.habitat.name == &"Grass" and s.health > 0:
+			s.aggressor = 0
+			s.wander_pause_until = 0
+			s.wander_retarget_at = 0
+			wander_starts[s] = s.root.global_position
+	# Keep rabbit far from fox briefly so we observe pure wandering first
+	fox.root.global_position = Vector3(13.0, 2.9, -7.2)
+	rabbit.root.global_position = Vector3(4.2, 2.9, 5.2)
+	wander_starts[fox] = fox.root.global_position
+	wander_starts[rabbit] = rabbit.root.global_position
+	var saw_rabbit_hop := false
+	for _step in range(18):
+		await _pause(0.05)
+		if rabbit.animator.species_root.position.y > rabbit.animator._rest_pos[rabbit.animator.species_root].y + 0.02:
+			saw_rabbit_hop = true
+	var moved_count := 0
+	var stayed_valid := true
+	for s in wander_starts:
+		if s.root.global_position.distance_to(wander_starts[s]) > 0.18:
+			moved_count += 1
+		if not s.habitat.contains(s.root.global_position) or _wildlife._near_camp(s.root.global_position):
+			stayed_valid = false
+	_check(moved_count >= 4 and stayed_valid, "T-29 grass animals wander within habitat and outside camp")
+	_check(saw_rabbit_hop, "T-31 rabbit hops along parabolic arc during movement")
+
+	# T-32 (1): Active pounce when no player is nearby -> MouthSocket carry -> digest disappearance
+	_wildlife.fox_digest_seconds = 1.1
+	fox.aggressor = 0
+	fox.carried_item = Item.EMPTY
+	fox.attack_ready_at = 0
+	fox.root.global_position = Vector3(10.2, 2.9, 1.5)
+	rabbit.root.global_position = Vector3(12.2, 2.9, 1.5)
+	rabbit.wander_pause_until = Time.get_ticks_msec() + 3000
+	var saw_pounce := false
+	var deadline := Time.get_ticks_msec() + 3500
+	while Time.get_ticks_msec() < deadline and fox.carried_item == Item.EMPTY:
+		if fox.motion == _wildlife.Motion.POUNCE:
+			saw_pounce = true
+		await physics_frame
+	_check(saw_pounce and fox.carried_item == Item.RABBIT and rabbit.health == 0 and rabbit.token == 0
+			and fox.animator.carried_visual != null and _coast._rabbit_quest_count == 0,
+			"T-32 fox pounces live rabbit into MouthSocket without leaving ground corpse or quest credit")
+	await _until("T-32 carried rabbit digests and disappears after timer",
+			func(): return fox.carried_item == Item.EMPTY and fox.animator.carried_visual == null, 2800)
+
+	# T-32 (2): Nonlethal strike while carrying does NOT drop rabbit; killing fox drops FOX_MEAT + RABBIT
+	_wildlife.fox_digest_seconds = 15.0
+	_wildlife._spawn_site(rabbit, Time.get_ticks_msec())
+	rabbit.root.global_position = Vector3(12.0, 2.9, 1.6)
+	rabbit.wander_pause_until = Time.get_ticks_msec() + 3000
+	fox.root.global_position = Vector3(10.3, 2.9, 1.6)
+	fox.attack_ready_at = 0
+	await _until("fox catches second rabbit for carry-hit test", func(): return fox.carried_item == Item.RABBIT)
+	_player.place_on_foot(Vector3(11.2, 2.9, 2.5))
+	await physics_frame
+	_wildlife.damage(fox_idx, 1, 1)
+	_coast._publish()
+	await _pause(0.3)
+	_check(fox.health == 9 and fox.aggressor == 1 and fox.motion == _wildlife.Motion.CHASE
+			and fox.carried_item == Item.RABBIT and _drops_for(Item.RABBIT).is_empty() and rabbit.token == 0,
+			"T-32 nonlethal strike keeps rabbit in fox mouth while chasing")
+	_wildlife.damage(fox_idx, 10, 1)
+	_coast._publish()
+	_check(fox.health == 0 and fox.token > 0 and fox.loot == PackedInt32Array([Item.FOX_MEAT, Item.RABBIT])
+			and fox.loot_visual.has_node("ExtraLoot1"),
+			"T-32 killing carrying fox spawns dual drop [FOX_MEAT, RABBIT]")
+	var dual_token: int = fox.token
+	var fox_drop_pos: Vector3 = fox.pickup.global_position
+	var stand_floor = _wildlife._floor_at(fox_drop_pos + Vector3(0.6, 0, 0), 1, fox_drop_pos.y)
+	_player.place_on_foot(stand_floor.position + Vector3.UP * 0.03)
+	await physics_frame
+	_coast._send_action(&"loot", dual_token)
+	_coast._send_action(&"loot", dual_token)
+	_check(_angler.items.count(Item.FOX_MEAT) == 1 and _angler.items.count(Item.RABBIT) == 1
+			and _coast._rabbit_quest_count == 0,
+			"T-32 dual drop grants 1 fox meat + 1 rabbit once without hidden quest credit")
+	# Clear picked items so quickbar stays clean for subsequent fishing checks
+	for slot_i in range(_angler.items.size()):
+		if _angler.items[slot_i] in [Item.FOX_MEAT, Item.RABBIT]:
+			_angler.items[slot_i] = Item.EMPTY
+	_angler.active = -1
+
+	# T-32 (3): Player in alert radius triggers STALK; player kills rabbit -> fox snatches; player race wins -> quest +1
+	_wildlife._spawn_site(fox, Time.get_ticks_msec())
+	_wildlife._spawn_site(rabbit, Time.get_ticks_msec())
+	fox.root.global_position = Vector3(10.4, 2.9, 1.8)
+	rabbit.root.global_position = Vector3(12.2, 2.9, 1.8)
+	rabbit.wander_pause_until = Time.get_ticks_msec() + 4000
+	var stalk_stand = _wildlife._floor_at(Vector3(8.2, 2.9, 1.8), 1, 2.9)
+	_player.place_on_foot(stalk_stand.position + Vector3.UP * 0.03)
+	await _pause(0.45)
+	_check(fox.motion == _wildlife.Motion.STALK and rabbit.health == 10 and fox.carried_item == Item.EMPTY,
+			"T-32 nearby player puts fox into STALK instead of pouncing live rabbit")
+	_wildlife.damage(rab_idx, 10, 1)
+	_coast._publish()
+	_check(rabbit.health == 0 and rabbit.token > 0 and rabbit.player_killed,
+			"player killing rabbit leaves ground rabbit corpse")
+	await _until("T-32 stalking fox rushes out and snatches player-killed rabbit corpse",
+			func(): return fox.carried_item == Item.RABBIT and rabbit.token == 0)
+
+	# Competing player E pickup beats fox -> no duplicate + increments player rabbit quest count once
+	_wildlife._spawn_site(fox, Time.get_ticks_msec())
+	_wildlife._spawn_site(rabbit, Time.get_ticks_msec())
+	fox.root.global_position = Vector3(8.5, 2.9, 1.8)
+	var rab_spot = _wildlife._floor_at(Vector3(12.4, 2.9, 1.8), 1, 2.9)
+	rabbit.root.global_position = rab_spot.position
+	_player.place_on_foot(rab_spot.position + Vector3(0.55, 0.03, 0.0))
+	await physics_frame
+	_wildlife.damage(rab_idx, 10, 1)
+	_coast._publish()
+	var player_rab_token: int = rabbit.token
+	_coast._send_action(&"loot", player_rab_token)
+	await _pause(0.55)
+	_check(_angler.items.count(Item.RABBIT) == 1 and fox.carried_item == Item.EMPTY
+			and _coast._rabbit_quest_count == 1,
+			"T-32 player beating fox to rabbit corpse prevents duplication and counts 1 direct rabbit kill")
+	var slot_rab: int = _angler.items.find(Item.RABBIT)
+	if slot_rab >= 0:
+		_angler.items[slot_rab] = Item.EMPTY
+	_angler.active = -1
+	_wildlife.reset()
+	_coast._publish()
+
 func _fish_round_trip() -> void:
 	_player.place_on_foot(_coast._props.interaction_point(&"rack") + Vector3(1.4, -1.0, 0.0))
 	await _pause(0.25)
@@ -141,6 +288,11 @@ func _fish_round_trip() -> void:
 	await _pause(0.15)
 	var facing: Vector3 = -crab_site.root.global_basis.z
 	_check(absf(facing.dot(crab_site.escape_direction)) < 0.1, "crab travels sideways")
+	_check(crab_site.animator != null and crab_site.animator._left_legs.size() == 3
+			and crab_site.animator._right_legs.size() == 3
+			and not crab_site.animator._left_legs[0].rotation.is_equal_approx(
+				crab_site.animator._rest_rot[crab_site.animator._left_legs[0]]),
+			"split crab animates walking legs while strafing")
 	var offset: Vector3 = crab_site.pickup.global_position - _player.camera.global_position
 	_player.camera_rig.rotation.y = atan2(-offset.x, -offset.z)
 	_player.pitch_pivot.rotation.x = atan2(offset.y, Vector2(offset.x, offset.z).length())
@@ -157,6 +309,11 @@ func _fish_round_trip() -> void:
 	await _pause(0.1)
 	facing = -lobster_site.root.global_basis.z
 	_check(facing.dot(lobster_site.escape_direction) > 0.95, "lobster flees facing its direction of motion")
+	_check(lobster_site.animator != null and lobster_site.animator._left_legs.size() == 4
+			and lobster_site.animator._right_legs.size() == 4
+			and not lobster_site.animator._left_legs[0].rotation.is_equal_approx(
+				lobster_site.animator._rest_rot[lobster_site.animator._left_legs[0]]),
+			"split lobster animates walking legs while moving forward")
 	await _until("lobster travels into the water and escapes before its lifetime ends",
 			func(): return not _wildlife._catches.has(lobster), 13000)
 

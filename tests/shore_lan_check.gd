@@ -271,34 +271,168 @@ func _check_deep_fish() -> void:
 		_coast._send_action(&"boat_leave")
 
 
+func _site_of(item: int):
+	for s in _coast._wildlife._sites:
+		if s.item == item and not s.boss:
+			return s
+	return null
+
+
 func _check_fox() -> void:
-	var fox = _coast._wildlife._sites[2]
-	var test_point := Vector3(11, 2.9, 2)
+	var fox = _site_of(Item.FOX_MEAT)
+	var rabbit = _site_of(Item.RABBIT)
+	var motion_enum = _coast._wildlife.Motion
+
+	# T-29: Both players stand on shore; grass animals wander on both peers
+	await _place(Vector3(34.5, 1.18, 0.4))
+	await _meet(&"wander_shore_ready")
+	var fox_wander_origin := Vector3(12.6, 2.9, -6.8)
+	var rab_wander_origin := Vector3(4.5, 2.9, 5.0)
+	if _host:
+		fox.aggressor = 0
+		fox.wander_pause_until = 0
+		fox.wander_retarget_at = 0
+		fox.root.global_position = fox_wander_origin
+		fox.generation += 1
+		rabbit.wander_pause_until = 0
+		rabbit.wander_retarget_at = 0
+		rabbit.root.global_position = rab_wander_origin
+		rabbit.generation += 1
+		_coast._publish()
+	await _until("T-29 grass fox and rabbit wander replicate across LAN", func():
+		return (fox.root.global_position.distance_to(fox_wander_origin) > 0.22
+				and rabbit.root.global_position.distance_to(rab_wander_origin) > 0.22
+				and fox.habitat.contains(fox.root.global_position)))
+	await _meet(&"wander_verified")
+
+	# T-32 (1): Active pounce when players are far -> MouthSocket carry without ground corpse
+	if _host:
+		_coast._wildlife.fox_digest_seconds = 25.0
+		_coast._wildlife._spawn_site(fox, Time.get_ticks_msec())
+		_coast._wildlife._spawn_site(rabbit, Time.get_ticks_msec())
+		fox.root.global_position = Vector3(10.3, 2.9, 1.6)
+		fox.generation += 1
+		rabbit.wander_pause_until = Time.get_ticks_msec() + 5000
+		rabbit.root.global_position = Vector3(12.0, 2.9, 1.6)
+		rabbit.generation += 1
+		_coast._publish()
+	await _until("T-32 fox pounces live rabbit into MouthSocket on both peers", func():
+		return (fox.carried_item == Item.RABBIT and fox.animator != null
+				and fox.animator.carried_visual != null and rabbit.health == 0 and rabbit.token == 0))
+	await _meet(&"fox_pounced_rabbit")
+
+	# T-32 (2): Nonlethal strike while carrying keeps rabbit in mouth and triggers chase
+	var test_point := Vector3(11.0, 2.9, 2.0)
 	if _host:
 		_coast.test_wildlife_damage = 1
 		fox.root.global_position = test_point
 		fox.generation += 1
 		_coast._publish()
-	await _until("both peers see fox at the chase test landmark", func():
-		return fox.root.global_position.distance_to(test_point) < 0.3)
+	await _until("both peers see carrying fox at chase landmark", func():
+		return fox.root.global_position.distance_to(test_point) < 0.35 and fox.carried_item == Item.RABBIT)
 	if not _host:
 		await _place(fox.root.global_position + Vector3(0.72, 0, 0))
 		_aim(fox.hurtbox.global_position)
 		await _pause(0.45)
 		_coast._send_action(&"melee")
-	await _until("both peers see fox chase the attacker after a nonlethal strike", func():
-		return fox.aggressor == _guest_id and fox.health == 9)
+	await _until("T-32 nonlethal strike triggers chase while keeping rabbit in mouth", func():
+		return (fox.aggressor == _guest_id and fox.health == 9
+				and fox.carried_item == Item.RABBIT and fox.animator.carried_visual != null))
 	var chase_start: Vector3 = fox.root.global_position
 	if not _host:
 		await _place(_player.global_position + Vector3.RIGHT * 1.8)
-	await _until("both peers see the fox move during pursuit", func():
-		return fox.root.global_position.distance_to(chase_start) > 0.25)
+	await _until("both peers see carrying fox move during pursuit", func():
+		return fox.root.global_position.distance_to(chase_start) > 0.25 and fox.carried_item == Item.RABBIT)
 	await _meet(&"fox_chased")
 	if not _host:
 		await _place(Vector3(30.0, 2.7, 0.2))
-	await _until("fox disengages when the guest leaves grass", func(): return fox.aggressor == 0)
+	await _until("fox disengages outside grass while keeping carried rabbit", func():
+		return fox.aggressor == 0 and fox.carried_item == Item.RABBIT)
+	await _meet(&"fox_disengaged")
+
+	# T-32 (3): Killing carrying fox spawns dual drop [FOX_MEAT, RABBIT] and resolves competing pickup once
+	var rab_before: int = _items(1).count(Item.RABBIT) + _items(_guest_id).count(Item.RABBIT)
 	if _host:
 		_coast.test_wildlife_damage = 10
+		fox.root.global_position = test_point
+		fox.generation += 1
+		_coast._publish()
+	await _until("carrying fox reset to landmark for lethal test", func():
+		return fox.root.global_position.distance_to(test_point) < 0.35)
+	if not _host:
+		await _place(fox.root.global_position + Vector3(0.68, 0, 0))
+		_aim(fox.hurtbox.global_position)
+		await _pause(0.45)
+		_coast._send_action(&"melee")
+	await _until("T-32 lethal hit on carrying fox replicates dual drop [FOX_MEAT, RABBIT]", func():
+		return (fox.health == 0 and fox.token > 0
+				and fox.loot == PackedInt32Array([Item.FOX_MEAT, Item.RABBIT])))
+	var dual_token: int = fox.token
+	var drop_spot: Vector3 = fox.pickup.global_position
+	await _place(drop_spot + Vector3(0.65, 0, 0))
+	await _meet(&"fox_dual_race")
+	_coast._send_action(&"loot", dual_token)
+	await _until("dual fox drop claimed once across LAN", func(): return fox.token == 0)
+	_coast._send_action(&"loot", dual_token)
+	await _pause(0.22)
+	var fox_meat_total: int = _items(1).count(Item.FOX_MEAT) + _items(_guest_id).count(Item.FOX_MEAT)
+	var rab_after: int = _items(1).count(Item.RABBIT) + _items(_guest_id).count(Item.RABBIT)
+	_check(fox_meat_total == 1 and rab_after - rab_before == 1,
+			"T-32 competing pickup on carrying fox awards 1 fox meat + 1 rabbit without duplication")
+	await _meet(&"fox_dual_checked")
+	if _host:
+		_check(_coast._rabbit_quest_count == 0, "T-32 fox-carried rabbit does not count toward rabbit quest")
+		for pid in [1, _guest_id]:
+			var angler = _coast._anglers[pid]
+			for idx in range(angler.items.size()):
+				if angler.items[idx] in [Item.FOX_MEAT, Item.RABBIT]:
+					angler.items[idx] = Item.EMPTY
+		if _coast._anglers[_guest_id].items.has(Item.FIELD_KNIFE):
+			_coast._anglers[_guest_id].active = _coast._anglers[_guest_id].items.find(Item.FIELD_KNIFE)
+		_coast._publish()
+	await _until("dual drop test items cleared from quickbars", func():
+		return _items(1).count(Item.FOX_MEAT) + _items(_guest_id).count(Item.FOX_MEAT) == 0)
+	await _meet(&"fox_dual_cleaned")
+
+	# T-32 (4): Nearby player puts fox into STALK; killing rabbit lets fox snatch corpse
+	if _host:
+		_coast._wildlife._spawn_site(fox, Time.get_ticks_msec())
+		_coast._wildlife._spawn_site(rabbit, Time.get_ticks_msec())
+		fox.root.global_position = Vector3(10.3, 2.9, 1.8)
+		fox.generation += 1
+		rabbit.wander_pause_until = Time.get_ticks_msec() + 6000
+		rabbit.root.global_position = Vector3(12.2, 2.9, 1.8)
+		rabbit.generation += 1
+		_coast._publish()
+	if _host:
+		await _place(Vector3(34.5, 1.18, 0.4))
+	else:
+		await _place(Vector3(8.2, 2.9, 1.8))
+	await _until("T-32 nearby player replicates fox STALK pose on both peers", func():
+		return fox.motion == motion_enum.STALK and rabbit.health == 10 and fox.carried_item == Item.EMPTY)
+	await _meet(&"fox_stalking")
+	if not _host:
+		await _place(rabbit.root.global_position + Vector3(0.52, 0.0, 0.0))
+		_player.place_on_foot(rabbit.root.global_position + Vector3(0.48, 0.024, 0.0))
+		_aim(rabbit.hurtbox.global_position)
+		await _pause(0.10)
+		_aim(rabbit.hurtbox.global_position)
+		_coast._send_action(&"melee")
+		for _step in range(8):
+			if rabbit.health == 0:
+				break
+			_player.place_on_foot(rabbit.root.global_position + Vector3(0.48, 0.024, 0.0))
+			_aim(rabbit.hurtbox.global_position)
+			await _pause(0.05)
+	await _until("guest kills wild rabbit leaving ground corpse", func():
+		return rabbit.health == 0 and rabbit.token > 0)
+	if not _host:
+		await _place(Vector3(8.2, 2.9, 1.8))
+	await _until("T-32 stalking fox snatches player-killed rabbit corpse across LAN", func():
+		return fox.carried_item == Item.RABBIT and rabbit.token == 0)
+	if _host:
+		_coast._wildlife.fox_digest_seconds = 15.0
+	await _meet(&"fox_snatch_done")
 
 
 func _kill_and_loot() -> void:

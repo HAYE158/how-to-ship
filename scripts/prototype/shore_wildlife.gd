@@ -6,6 +6,7 @@ const Items := preload("res://scripts/prototype/shore_items.gd")
 const SpawnPoint := preload("res://scripts/prototype/wildlife_spawn.gd")
 const Habitat := preload("res://scripts/prototype/wildlife_habitat.gd")
 const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
+const MotionRig := preload("res://scripts/prototype/wildlife_motion.gd")
 const Item := Items.Id
 const TEST_HP := 10
 const HIT_LAYER := 1 << 4
@@ -15,6 +16,15 @@ const PICKUP_DISTANCE := 2.8
 const GROUND_LAYER := 1
 const BOAT_LAYER := 1 << 7
 const ESCAPE_DEPTH := 0.38
+const POUNCE_DURATION_MS := 680
+
+enum Motion { IDLE, WANDER, FLEE, CHASE, STALK, POUNCE, CARRY }
+
+@export_group("T-32 狐狸行为参数")
+@export_range(2.0, 24.0, 0.1) var fox_player_alert_radius := 10.0
+@export_range(1.5, 20.0, 0.1) var fox_prey_perception_radius := 8.0
+@export_range(0.8, 6.0, 0.1) var fox_pounce_radius := 2.8
+@export_range(1.0, 60.0, 0.5) var fox_digest_seconds := 15.0
 
 class Site:
 	var root: Node3D
@@ -55,6 +65,22 @@ class Site:
 	var received_generation := -1
 	var aggressor := 0
 	var stolen_item := Item.EMPTY
+	var motion := Motion.IDLE
+	var move_speed := 0.0
+	var wander_goal := Vector3.ZERO
+	var wander_pause_until := 0
+	var wander_retarget_at := 0
+	var look_seed := 0.0
+	var animator: MotionRig
+	var carried_item := Item.EMPTY
+	var digest_at := 0
+	var pounce_started := 0
+	var pounce_until := 0
+	var pounce_from := Vector3.ZERO
+	var pounce_to := Vector3.ZERO
+	var pounce_prey_index := -1
+	var pounce_progress := 0.0
+	var player_killed := false
 
 var _sites: Array[Site] = []
 var _drops: Dictionary[int, Site] = {}
@@ -72,7 +98,21 @@ var _outline := _highlight_material(Color("#c1f6c8"), 0.025)
 var _key_glow := _highlight_material(Color("#ffd25c"), 0.018)
 
 
+static func are_fox_radii_valid(alert_radius: float, prey_radius: float) -> bool:
+	return alert_radius > prey_radius
+
+
+func validate_fox_params() -> bool:
+	if are_fox_radii_valid(fox_player_alert_radius, fox_prey_perception_radius):
+		return true
+	push_error("T-32 配置错误：fox_player_alert_radius (%.2f) 必须大于 fox_prey_perception_radius (%.2f)。" % [
+		fox_player_alert_radius, fox_prey_perception_radius])
+	fox_player_alert_radius = fox_prey_perception_radius + 1.5
+	return false
+
+
 func build(markers: Node3D, water_depth: Callable, camp_points: PackedVector3Array, palm_grove: Node3D) -> void:
+	validate_fox_params()
 	_water_depth = water_depth
 	_camp_points = camp_points
 	if palm_grove != null:
@@ -135,6 +175,13 @@ func _spawn_site(site: Site, now: int) -> void:
 	site.respawn_at = -1
 	site.aggressor = 0
 	site.stolen_item = Item.EMPTY
+	site.carried_item = Item.EMPTY
+	site.digest_at = 0
+	site.pounce_started = 0
+	site.pounce_until = 0
+	site.pounce_prey_index = -1
+	site.pounce_progress = 0.0
+	site.player_killed = false
 	site.token = 0
 	site.loot = PackedInt32Array()
 	site.health = TEST_HP if site.hurtbox != null else 0
@@ -144,7 +191,17 @@ func _spawn_site(site: Site, now: int) -> void:
 		return
 	site.generation += 1
 	site.home = site.root.global_position
+	site.motion = Motion.IDLE
+	site.move_speed = 0.0
+	site.wander_goal = site.home
+	site.wander_retarget_at = 0
+	site.wander_pause_until = now + _rng.randi_range(350, 950)
+	site.look_seed = _rng.randf_range(0.0, TAU)
 	site.attack_ready_at = now + 800
+	if site.animator != null:
+		site.animator.seed = site.look_seed
+		site.animator.set_carried_rabbit(false)
+		site.animator.reset_pose()
 	if site.hurtbox == null:
 		_spawn_loot(site, PackedInt32Array([site.item]))
 
@@ -179,6 +236,8 @@ func damage(index: int, amount: int, attacker := 0) -> bool:
 		return false
 	if site.item == Item.FOX_MEAT and attacker != 0:
 		site.aggressor = attacker
+		site.pounce_until = 0
+		site.pounce_progress = 0.0
 	if site.stolen_item != Item.EMPTY:
 		drop_item(site.stolen_item, -1, site.root.global_transform)
 		site.stolen_item = Item.EMPTY
@@ -186,7 +245,16 @@ func damage(index: int, amount: int, attacker := 0) -> bool:
 	site.health = maxi(0, site.health - amount)
 	if site.health == 0:
 		site.aggressor = 0
+		site.pounce_until = 0
+		site.pounce_progress = 0.0
+		site.player_killed = site.item == Item.RABBIT and attacker > 0
 		var items := PackedInt32Array([site.item])
+		if site.carried_item != Item.EMPTY:
+			items.append(site.carried_item)
+			site.carried_item = Item.EMPTY
+			site.digest_at = 0
+			if site.animator != null:
+				site.animator.set_carried_rabbit(false)
 		if site.boss and not _boss_key_issued:
 			items.append(Item.CAMP_KEY)
 			_boss_key_issued = true
@@ -288,12 +356,14 @@ func apply_catches(snapshot: Dictionary) -> void:
 func motion_snapshot() -> Array:
 	var catches := {}
 	for id in _catches:
-		catches[id] = _catches[id].root.global_transform
+		var catch_site := _catches[id]
+		catches[id] = [catch_site.root.global_transform, catch_site.motion, catch_site.move_speed]
 	var wildlife := {}
 	for index in range(_sites.size()):
 		var site := _sites[index]
 		if site.habitat != null and site.health > 0:
-			wildlife[index] = [site.generation, site.root.global_transform]
+			wildlife[index] = [site.generation, site.root.global_transform, site.motion,
+					site.move_speed, site.pounce_progress]
 	return [catches, wildlife]
 
 
@@ -301,12 +371,24 @@ func apply_motion(state: Array) -> void:
 	var catches: Dictionary = state[0]
 	for id in catches:
 		if _catches.has(id):
-			_catches[id].pose_target = catches[id]
+			var c_rec = catches[id]
+			if c_rec is Array:
+				_catches[id].pose_target = c_rec[0]
+				_catches[id].motion = c_rec[1]
+				_catches[id].move_speed = c_rec[2]
+			else:
+				_catches[id].pose_target = c_rec
 	var wildlife: Dictionary = state[1]
 	for index in wildlife:
 		var site := _sites[index]
-		if site.health > 0 and site.received_generation == wildlife[index][0]:
-			site.pose_target = wildlife[index][1]
+		var w_rec: Array = wildlife[index]
+		if site.health > 0 and site.received_generation == w_rec[0]:
+			site.pose_target = w_rec[1]
+			if w_rec.size() >= 4:
+				site.motion = w_rec[2]
+				site.move_speed = w_rec[3]
+			if w_rec.size() >= 5:
+				site.pounce_progress = w_rec[4]
 
 
 func set_replica(value: bool) -> void:
@@ -343,10 +425,14 @@ func _tick_fleeing_catch(site: Site, delta: float, now: int) -> bool:
 	if not floor.is_empty():
 		next.y = floor.position.y
 		if next.y - position.y > 0.27:
+			site.motion = Motion.IDLE
+			site.move_speed = 0.0
 			return false
 	elif float(_water_depth.call(next)) != -INF:
 		next.y += float(_water_depth.call(next)) - ESCAPE_DEPTH - 0.02
 	_orient_and_place(site, next, site.escape_direction, PI * 0.5 if site.item == Item.CRAB else 0.0)
+	site.motion = Motion.FLEE
+	site.move_speed = speed
 	return now >= site.escape_ready_at and float(_water_depth.call(next)) > ESCAPE_DEPTH
 
 
@@ -354,6 +440,8 @@ func _tick_hostile_catch(site: Site, delta: float, now: int, players: Dictionary
 	var position := site.root.global_position
 	var target_id := _nearest_player(position, players, 20.0)
 	if target_id == 0:
+		site.motion = Motion.IDLE
+		site.move_speed = 0.0
 		return false
 	var record: Array = players[target_id]
 	var target: Vector3 = record[0]
@@ -364,6 +452,8 @@ func _tick_hostile_catch(site: Site, delta: float, now: int, players: Dictionary
 	var reach := 1.6 if target_id == 0 else 0.8
 	var direction := _flat_direction(position, target)
 	if _flat_distance_squared(position, target) <= reach * reach and absf(position.y - target.y) < 1.85:
+		site.motion = Motion.IDLE
+		site.move_speed = 0.0
 		if now >= site.attack_ready_at:
 			site.attack_ready_at = now + 1250
 			creature_attack.emit(site.name, target_id, target, 2)
@@ -374,46 +464,118 @@ func _tick_hostile_catch(site: Site, delta: float, now: int, players: Dictionary
 	var depth: float = _water_depth.call(next)
 	if not floor.is_empty() and (depth == -INF or floor.position.y > next.y + depth - 0.14):
 		if floor.position.y - position.y > 0.4:
+			site.motion = Motion.IDLE
+			site.move_speed = 0.0
 			return false
 		next.y = floor.position.y
 	elif depth != -INF:
 		next.y += depth + 0.05
 	_orient_and_place(site, next, direction)
+	site.motion = Motion.CHASE
+	site.move_speed = 2.2
 	return false
 
 
 func _tick_animal(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 	var position := site.root.global_position
+	var changed := false
 	match site.item:
 		Item.RABBIT, Item.SQUIRREL:
 			var intruder := _nearest_player(position, players, 4.8)
 			if intruder != 0:
 				var threat: Vector3 = players[intruder][0]
 				var away := _flat_direction(threat, position)
+				site.wander_retarget_at = 0
+				site.motion = Motion.FLEE
 				_step_land(site, away, 2.65 if site.item == Item.RABBIT else 2.35, delta)
+			else:
+				_tick_wander(site, now, delta, 0.95 if site.item == Item.RABBIT else 1.05)
 		Item.FOX_MEAT:
-			if site.aggressor == 0:
-				return false
-			var record: Array = players.get(site.aggressor, [])
-			if record.is_empty() or not site.habitat.contains(record[0]) or _near_camp(record[0]):
-				site.aggressor = 0
-				return true
-			return _hunt(site, site.aggressor, record[0], 2.45, 1, now, delta)
+			changed = _tick_fox(site, now, delta, players)
 		Item.RACCOON_MEAT:
-			return _tick_raccoon(site, now, delta)
+			changed = _tick_raccoon(site, now, delta)
 		Item.BADGER_MEAT:
+			var hunted := false
 			var intruder := _nearest_player(site.home, players, 4.2)
 			if intruder != 0:
 				var target: Vector3 = players[intruder][0]
 				if site.habitat.contains(target) and not _near_camp(target):
-					return _hunt(site, intruder, target, 1.65, 2, now, delta)
-			if _flat_distance_squared(position, site.home) > 0.19:
-				_step_land(site, _flat_direction(position, site.home), 1.05, delta)
+					site.wander_retarget_at = 0
+					site.motion = Motion.CHASE
+					changed = _hunt(site, intruder, target, 1.65, 2, now, delta)
+					hunted = true
+			if not hunted:
+				_tick_wander(site, now, delta, 0.85, 2.6)
 		Item.JELLYFISH:
 			var clock := now * 0.00042 + site.home.z
 			var drift := site.home + Vector3(cos(clock) * 1.35, 0, sin(clock) * 1.35)
 			if _flat_distance_squared(position, drift) > 0.04:
+				site.motion = Motion.WANDER
 				_step_land(site, _flat_direction(position, drift), 0.45, delta)
+			else:
+				site.motion = Motion.IDLE
+	site.move_speed = sqrt(_flat_distance_squared(position, site.root.global_position)) / maxf(delta, 0.0001)
+	if site.move_speed < 0.02 and site.motion in [Motion.WANDER, Motion.FLEE]:
+		site.motion = Motion.IDLE
+	return changed
+
+
+func _tick_wander(site: Site, now: int, delta: float, speed: float, home_leash := 0.0) -> void:
+	var position := site.root.global_position
+	if now < site.wander_pause_until:
+		site.motion = Motion.IDLE
+		return
+	if site.wander_retarget_at > 0 and (now >= site.wander_retarget_at
+			or _flat_distance_squared(position, site.wander_goal) <= 0.18):
+		site.wander_retarget_at = 0
+		site.wander_pause_until = now + _rng.randi_range(850, 1800)
+		site.motion = Motion.IDLE
+		return
+	if site.wander_retarget_at == 0:
+		if not _pick_wander_goal(site, home_leash):
+			site.wander_pause_until = now + 600
+			site.motion = Motion.IDLE
+			return
+		site.wander_retarget_at = now + _rng.randi_range(2600, 4800)
+	_step_land(site, _flat_direction(position, site.wander_goal), speed, delta)
+	if _flat_distance_squared(position, site.root.global_position) > 1e-6:
+		site.motion = Motion.WANDER
+	else:
+		site.wander_retarget_at = 0
+		site.wander_pause_until = now + _rng.randi_range(400, 800)
+		site.motion = Motion.IDLE
+
+
+func _pick_wander_goal(site: Site, home_leash: float) -> bool:
+	var origin := site.root.global_position
+	var anchor := site.home if home_leash > 0.0 else origin
+	var max_radius := home_leash if home_leash > 0.0 else 4.2
+	var margin := 0.12 if site.small else 0.25
+	for attempt in range(24):
+		var candidate: Vector3
+		if attempt < 16:
+			var angle := _rng.randf_range(-PI, PI)
+			var dist := _rng.randf_range(1.1, max_radius)
+			candidate = anchor + Vector3(cos(angle) * dist, 0.0, sin(angle) * dist)
+			candidate.y = origin.y
+		else:
+			candidate = site.habitat.sample(_rng)
+			if home_leash > 0.0 and _flat_distance_squared(site.home, candidate) > home_leash * home_leash:
+				continue
+		if _flat_distance_squared(origin, candidate) < 0.85:
+			continue
+		if not site.habitat.contains(candidate) or _near_camp(candidate):
+			continue
+		if _tree_obstructs(origin, candidate, margin):
+			continue
+		var floor := _floor_at(candidate, GROUND_LAYER, origin.y)
+		if floor.is_empty() or floor.normal.y < 0.68:
+			continue
+		candidate.y = floor.position.y
+		if float(_water_depth.call(candidate)) > -0.10:
+			continue
+		site.wander_goal = candidate
+		return true
 	return false
 
 
@@ -430,30 +592,219 @@ func _hunt(site: Site, target_id: int, target: Vector3, speed: float, damage_val
 	return false
 
 
+func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
+	var changed := false
+	if site.carried_item != Item.EMPTY and site.digest_at > 0 and now >= site.digest_at:
+		site.carried_item = Item.EMPTY
+		site.digest_at = 0
+		if site.animator != null:
+			site.animator.set_carried_rabbit(false)
+		changed = true
+
+	var position := site.root.global_position
+	if site.aggressor != 0:
+		var record: Array = players.get(site.aggressor, [])
+		if record.is_empty() or not site.habitat.contains(record[0]) or _near_camp(record[0]):
+			site.aggressor = 0
+			site.motion = Motion.CARRY if site.carried_item != Item.EMPTY else Motion.IDLE
+			return true
+		site.wander_retarget_at = 0
+		site.pounce_until = 0
+		site.pounce_progress = 0.0
+		site.motion = Motion.CHASE
+		return _hunt(site, site.aggressor, record[0], 2.45, 1, now, delta) or changed
+
+	if site.pounce_until > 0:
+		var progress := clampf(float(now - site.pounce_started) / float(POUNCE_DURATION_MS), 0.0, 1.0)
+		if progress < 0.24 and _nearest_player(position, players, fox_player_alert_radius) != 0:
+			site.pounce_until = 0
+			site.pounce_progress = 0.0
+			site.motion = Motion.STALK
+			return true
+		var prey: Site = _sites[site.pounce_prey_index] \
+				if site.pounce_prey_index >= 0 and site.pounce_prey_index < _sites.size() else null
+		if prey != null and prey.health > 0 and site.habitat.contains(prey.root.global_position) \
+				and not _near_camp(prey.root.global_position):
+			var reach_limit := fox_pounce_radius + 1.4
+			if _flat_distance_squared(site.pounce_from, prey.root.global_position) <= reach_limit * reach_limit:
+				site.pounce_to = prey.root.global_position
+		site.motion = Motion.POUNCE
+		site.pounce_progress = progress
+		if progress < 0.24:
+			_orient_and_place(site, position, _flat_direction(position, site.pounce_to))
+		else:
+			var air := (progress - 0.24) / 0.76
+			var next := site.pounce_from.lerp(site.pounce_to, air)
+			var floor := _floor_at(next, GROUND_LAYER, position.y)
+			if not floor.is_empty():
+				next.y = floor.position.y
+			_orient_and_place(site, next, _flat_direction(site.pounce_from, site.pounce_to))
+		if now >= site.pounce_until:
+			site.pounce_until = 0
+			site.pounce_progress = 0.0
+			if prey != null and prey.health > 0 \
+					and _flat_distance_squared(site.root.global_position, prey.root.global_position) <= 1.85:
+				prey.health = 0
+				prey.token = 0
+				prey.loot = PackedInt32Array()
+				prey.player_killed = false
+				prey.respawn_at = now + prey.respawn_delay_ms
+				site.carried_item = Item.RABBIT
+				site.digest_at = now + roundi(fox_digest_seconds * 1000.0)
+				site.motion = Motion.CARRY
+				site.wander_retarget_at = 0
+				site.wander_pause_until = now + 220
+				if site.animator != null:
+					site.animator.set_carried_rabbit(true)
+				return true
+			site.motion = Motion.IDLE
+			site.attack_ready_at = now + 850
+			return true
+		return changed
+
+	if site.carried_item != Item.EMPTY:
+		_tick_wander(site, now, delta, 1.32)
+		site.motion = Motion.CARRY
+		return changed
+
+	var ground_rabbit := _nearest_ground_rabbit(site, fox_player_alert_radius)
+	if ground_rabbit != null:
+		var goal := ground_rabbit.root.global_position
+		var dist_sq := _flat_distance_squared(position, goal)
+		site.wander_retarget_at = 0
+		if dist_sq <= 0.44 and _find_loot(ground_rabbit.token) != null:
+			ground_rabbit.player_killed = false
+			claim(ground_rabbit.token, now)
+			site.carried_item = Item.RABBIT
+			site.digest_at = now + roundi(fox_digest_seconds * 1000.0)
+			site.motion = Motion.CARRY
+			site.wander_pause_until = now + 200
+			if site.animator != null:
+				site.animator.set_carried_rabbit(true)
+			return true
+		var was_stalk_before_snatch := site.motion == Motion.STALK
+		site.motion = Motion.CHASE
+		_step_land(site, _flat_direction(position, goal), 2.55, delta)
+		return changed or was_stalk_before_snatch
+
+	var alert_player := _nearest_player(position, players, fox_player_alert_radius)
+	if alert_player != 0:
+		var was_stalk := site.motion == Motion.STALK
+		site.wander_retarget_at = 0
+		site.motion = Motion.STALK
+		var watch_idx := _nearest_live_rabbit(site, fox_player_alert_radius)
+		var watch_pos: Vector3 = _sites[watch_idx].root.global_position if watch_idx >= 0 else players[alert_player][0]
+		_orient_and_place(site, position, _flat_direction(position, watch_pos))
+		return changed or not was_stalk
+
+	if now >= site.attack_ready_at:
+		var prey_idx := _nearest_live_rabbit(site, fox_prey_perception_radius)
+		if prey_idx >= 0:
+			var prey_pos := _sites[prey_idx].root.global_position
+			var dist_sq := _flat_distance_squared(position, prey_pos)
+			site.wander_retarget_at = 0
+			if dist_sq <= fox_pounce_radius * fox_pounce_radius and _move_path_clear(position, prey_pos, 0.12):
+				site.pounce_started = now
+				site.pounce_until = now + POUNCE_DURATION_MS
+				site.pounce_from = position
+				site.pounce_to = prey_pos
+				site.pounce_prey_index = prey_idx
+				site.pounce_progress = 0.0
+				site.motion = Motion.POUNCE
+				_orient_and_place(site, position, _flat_direction(position, prey_pos))
+				return true
+			site.motion = Motion.CHASE
+			_step_land(site, _flat_direction(position, prey_pos), 2.15, delta)
+			return changed
+
+	var exited_special := site.motion in [Motion.STALK, Motion.POUNCE]
+	_tick_wander(site, now, delta, 1.08)
+	return changed or exited_special
+
+
+func _nearest_live_rabbit(fox: Site, radius: float) -> int:
+	var best := radius * radius
+	var found := -1
+	var origin := fox.root.global_position
+	for i in range(_sites.size()):
+		var other := _sites[i]
+		if other.item != Item.RABBIT or other.health <= 0:
+			continue
+		var p := other.root.global_position
+		if not fox.habitat.contains(p) or _near_camp(p):
+			continue
+		var d := _flat_distance_squared(origin, p)
+		if d < best:
+			best = d
+			found = i
+	return found
+
+
+func _nearest_ground_rabbit(fox: Site, radius: float) -> Site:
+	var best := radius * radius
+	var chosen: Site
+	var origin := fox.root.global_position
+	for other in _sites:
+		if other.item == Item.RABBIT and other.health <= 0 and other.token > 0 and other.loot.has(Item.RABBIT):
+			var p := other.root.global_position
+			if fox.habitat.contains(p) and not _near_camp(p):
+				var d := _flat_distance_squared(origin, p)
+				if d < best:
+					best = d
+					chosen = other
+	for drop: Site in _drops.values():
+		if drop.item == Item.RABBIT and drop.token > 0:
+			var p := drop.root.global_position
+			if fox.habitat.contains(p) and not _near_camp(p):
+				var d := _flat_distance_squared(origin, p)
+				if d < best:
+					best = d
+					chosen = drop
+	return chosen
+
+
 func _tick_raccoon(site: Site, now: int, delta: float) -> bool:
 	var position := site.root.global_position
 	if site.stolen_item != Item.EMPTY:
 		if _flat_distance_squared(position, site.home) > 0.30:
+			site.wander_retarget_at = 0
+			site.motion = Motion.CARRY
 			_step_land(site, _flat_direction(position, site.home), 2.0, delta)
+		else:
+			site.motion = Motion.IDLE
 		return false
-	if now < site.attack_ready_at:
-		return false
-	var target: Site
-	var nearest := 36.0
-	for drop: Site in _drops.values():
-		var point := drop.root.global_position
-		var distance := position.distance_squared_to(point)
-		if distance < nearest and _edible_drop(drop.item) and site.habitat.contains(point) and not _near_camp(point):
-			target = drop
-			nearest = distance
-	if target == null:
-		return false
-	var goal := target.root.global_position
-	if nearest <= 0.55 and _move_path_clear(position, goal, 0.08):
-		site.stolen_item = target.item
-		_remove_drop(target.token)
-		return true
-	_step_land(site, _flat_direction(position, goal), 1.8, delta)
+	if now >= site.attack_ready_at:
+		var target: Site
+		var nearest := 36.0
+		for drop: Site in _drops.values():
+			var point := drop.root.global_position
+			var distance := position.distance_squared_to(point)
+			if distance < nearest and _edible_drop(drop.item) and site.habitat.contains(point) and not _near_camp(point):
+				if drop.item == Item.RABBIT and _closer_fox_wants_rabbit(point, distance):
+					continue
+				target = drop
+				nearest = distance
+		if target != null:
+			var goal := target.root.global_position
+			site.wander_retarget_at = 0
+			if nearest <= 0.55 and _move_path_clear(position, goal, 0.08):
+				site.stolen_item = target.item
+				site.motion = Motion.CARRY
+				_remove_drop(target.token)
+				return true
+			site.motion = Motion.CHASE
+			_step_land(site, _flat_direction(position, goal), 1.8, delta)
+			return false
+	_tick_wander(site, now, delta, 0.92)
+	return false
+
+
+func _closer_fox_wants_rabbit(point: Vector3, raccoon_dist_sq: float) -> bool:
+	for other in _sites:
+		if other.item == Item.FOX_MEAT and other.health > 0 and other.carried_item == Item.EMPTY and other.aggressor == 0:
+			var d := other.root.global_position.distance_squared_to(point)
+			if d < raccoon_dist_sq and d < fox_player_alert_radius * fox_player_alert_radius:
+				return true
 	return false
 
 
@@ -562,7 +913,7 @@ func snapshot() -> Array:
 	var state := []
 	for site in _sites:
 		state.append([site.health, site.token, site.loot, site.generation, site.root.global_transform,
-				site.aggressor, site.stolen_item])
+				site.aggressor, site.stolen_item, site.carried_item, site.motion])
 	return state
 
 
@@ -580,6 +931,14 @@ func apply_snapshot(state: Array) -> void:
 			site.pose_target = record[4]
 		site.aggressor = record[5]
 		site.stolen_item = record[6]
+		if record.size() >= 8:
+			site.carried_item = record[7]
+		if _replica and record.size() >= 9:
+			site.motion = record[8]
+		if site.animator != null:
+			site.animator.set_carried_rabbit(site.health > 0 and site.carried_item == Item.RABBIT)
+			if died:
+				site.animator.reset_pose()
 		if site.hurtbox != null:
 			if site.health > 0 and site.hurtbox.collision_layer == 0:
 				_set_body_bounds(site, site.living_bounds)
@@ -588,13 +947,27 @@ func apply_snapshot(state: Array) -> void:
 			site.hurtbox.collision_layer = HIT_LAYER if site.health > 0 else 0
 			site.model.visible = site.health > 0
 			site.health_label.visible = site.health > 0
-			site.health_label.text = "%s  %d / %d HP" % [site.name, site.health, TEST_HP]
-			if site.aggressor != 0:
-				site.health_label.text += " · 追击"
-			if site.stolen_item != Item.EMPTY:
-				site.health_label.text += " · 叼着" + Items.LABELS[site.stolen_item]
+			_refresh_health_label(site)
 		if site.token != site.rendered_token or site.loot != site.rendered_loot:
 			_render_loot(site)
+
+
+func _refresh_health_label(site: Site) -> void:
+	if site.health_label == null or site.health <= 0:
+		return
+	var text := "%s  %d / %d HP" % [site.name, site.health, TEST_HP]
+	if site.aggressor != 0:
+		text += " · 追击"
+	elif site.motion == Motion.STALK:
+		text += " · 蛰伏"
+	elif site.motion == Motion.POUNCE:
+		text += " · 扑击"
+	if site.carried_item != Item.EMPTY:
+		text += " · 叼着" + Items.LABELS[site.carried_item]
+	if site.stolen_item != Item.EMPTY:
+		text += " · 叼着" + Items.LABELS[site.stolen_item]
+	if site.health_label.text != text:
+		site.health_label.text = text
 
 
 func drop_item(item: int, rod: int, pose: Transform3D) -> int:
@@ -682,6 +1055,15 @@ func loot_in_reach(token: int, feet: Vector3, actor: RID) -> PackedInt32Array:
 	return site.loot
 
 
+func is_player_killed_rabbit_loot(token: int) -> bool:
+	if _drops.has(token) or _catches.has(token):
+		return false
+	for site in _sites:
+		if site.token == token:
+			return site.item == Item.RABBIT and site.player_killed
+	return false
+
+
 func claim(token: int, now: int) -> void:
 	if _catches.has(token) and not _catches[token].hostile:
 		_remove_catch(token)
@@ -694,6 +1076,7 @@ func claim(token: int, now: int) -> void:
 		return
 	site.token = 0
 	site.loot = PackedInt32Array()
+	site.player_killed = false
 	if site.hurtbox != null or site.habitat != null:
 		site.respawn_at = now + site.respawn_delay_ms
 
@@ -721,6 +1104,8 @@ func _build_animal(site: Site, scene: PackedScene) -> void:
 	site.root.add_child(site.model)
 	var bounds := SpawnPoint.add_grounded_model(site.model, scene, site.scale)
 	site.living_bounds = bounds
+	site.animator = MotionRig.new()
+	site.animator.bind(site.model, site.item, site.look_seed)
 	site.brace_body = StaticBody3D.new()
 	site.brace_body.name = "WildlifeBody"
 	site.brace_body.collision_mask = 0
@@ -844,6 +1229,18 @@ func _render_loot(site: Site) -> void:
 	if site.item != Item.CAMP_KEY:
 		bounds = SpawnPoint.add_grounded_model(site.loot_visual, Items.scene_for(site.item), size, tilt)
 		Items.tint_fish(site.loot_visual.get_child(0) as Node3D, site.item)
+	for extra_idx in range(1, site.loot.size()):
+		var extra_item := site.loot[extra_idx]
+		if extra_item == Item.CAMP_KEY:
+			continue
+		var extra_holder := Node3D.new()
+		extra_holder.name = "ExtraLoot%d" % extra_idx
+		extra_holder.position = Vector3(0.28 * extra_idx, 0.0, 0.08)
+		site.loot_visual.add_child(extra_holder)
+		var extra_tilt := Vector3(0.0, 0.0, 1.21) if extra_item in [Item.RABBIT, Item.SQUIRREL] else Vector3.ZERO
+		var extra_box := SpawnPoint.add_grounded_model(extra_holder, Items.scene_for(extra_item), 1.0, extra_tilt)
+		extra_box.position += extra_holder.position
+		bounds = extra_box if bounds.size == Vector3.ZERO else bounds.merge(extra_box)
 	if site.small and site.brace_body != null:
 		_set_body_bounds(site, bounds)
 	if site.item == Item.GOOD_CRAB or site.item == Item.ORDINARY_CRAB:
@@ -888,16 +1285,20 @@ func _clear_outline(site: Site) -> void:
 
 
 func _process(delta: float) -> void:
-	if _replica:
-		for site in _sites:
-			if site.habitat != null and site.health > 0:
+	var clock_sec := Time.get_ticks_msec() * 0.001
+	for site in _sites:
+		if site.health > 0:
+			if _replica and site.habitat != null:
 				site.root.global_transform = site.root.global_transform.interpolate_with(site.pose_target,
 						1.0 - exp(-16.0 * delta))
+			if site.animator != null:
+				site.animator.step(delta, site.motion, site.move_speed, site.pounce_progress, clock_sec)
+			_refresh_health_label(site)
 	for site in _catches.values():
 		if _replica:
 			site.root.global_transform = site.root.global_transform.interpolate_with(site.pose_target, 1.0 - exp(-16.0 * delta))
-		var clock := Time.get_ticks_msec() * 0.011
-		site.model.rotation.z = sin(clock) * (0.35 if Items.fish_tier(site.item) > 0 else 0.08)
+		if site.animator != null:
+			site.animator.step(delta, site.motion, site.move_speed, 0.0, clock_sec)
 	for key in _floating_keys:
 		key.rotate_y(delta * 2.0)
 		key.position.y = 0.71 + 0.078 * sin(key.rotation.y * 1.5)
