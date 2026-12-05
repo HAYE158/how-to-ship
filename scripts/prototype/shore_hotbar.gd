@@ -27,6 +27,9 @@ const ICONS := {
 	Items.Id.CAMP_KEY: preload("res://assets/UI/item_icons/camp_key.png"),
 	Items.Id.SCALLOP_SHELL: preload("res://assets/UI/item_icons/scallop_shell.png"),
 	Items.Id.CONCH: preload("res://assets/UI/item_icons/conch.png"),
+	Items.Id.PISTOL: preload("res://assets/UI/item_icons/pistol.png"),
+	Items.Id.RIFLE: preload("res://assets/UI/item_icons/rifle.png"),
+	Items.Id.SNIPER: preload("res://assets/UI/item_icons/sniper.png"),
 }
 const SLOT_SIZE := Vector2(76, 82)
 const LABEL_COLOR := Color("#e9f9f8")

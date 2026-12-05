@@ -102,6 +102,17 @@ var _rowing_seat: Marker3D
 var _rowing_right: Marker3D
 var _rowing_left: Marker3D
 var _rowing_yaw := 0.0
+var _base_fov := 75.0
+var _firearm_ads_active := false
+var _firearm_ads_zoom := 1.0
+var _firearm_ads_blend := 0.0
+var _firearm_hide_view := false
+var _firearm_recoil_kick := 0.0
+var _firearm_slide_kick := 0.0
+var _firearm_bolt_elapsed := -1.0
+var _firearm_bolt_duration := 1.0
+var _firearm_reload_ratio := 0.0
+var _firearm_sway := 0.0
 
 
 func _ready() -> void:
@@ -114,6 +125,7 @@ func _ready() -> void:
 	avatar.skeleton.add_child(_rowing_pose)
 	avatar.skeleton.add_child(_world_arms)
 	camera.current = local_controlled
+	_base_fov = camera.fov
 	if not local_controlled:
 		collision_layer = 0
 		first_person = false
@@ -280,8 +292,12 @@ func _process(delta: float) -> void:
 				_view_arms.pose(right, left)
 		return
 	if not Items.MELEE_SCENES.has(_held_item):
-		if _held_item != &"" and _held_item != &"rod":
+		if Items.is_firearm_key(_held_item):
+			_pose_firearm(delta)
+		elif _held_item != &"" and _held_item != &"rod":
 			_pose_carried_item(delta)
+		if local_controlled and not Items.is_firearm_key(_held_item):
+			camera.fov = lerpf(camera.fov, _base_fov, clampf(delta * 14.0, 0.0, 1.0))
 		return
 	if _attack_elapsed >= 0.0:
 		_attack_elapsed += delta
@@ -438,6 +454,11 @@ func _replace_held_item(item: StringName) -> void:
 	var melee_scene: PackedScene = Items.MELEE_SCENES.get(item)
 	if melee_scene != null:
 		_equip_melee(melee_scene)
+		_update_held_visibility()
+		return
+	var firearm_scene: PackedScene = Items.FIREARM_SCENES.get(item)
+	if firearm_scene != null:
+		_equip_firearm(firearm_scene)
 		_update_held_visibility()
 		return
 
@@ -662,15 +683,149 @@ func _pose_melee_attack(progress: float) -> void:
 
 
 func _update_held_visibility() -> void:
+	var hide_for_scope := _firearm_hide_view and Items.is_firearm_key(_held_item)
 	if _view_item != null:
-		_view_item.visible = first_person and _rowing_seat == null
+		_view_item.visible = first_person and _rowing_seat == null and not hide_for_scope
 	if _view_arms != null:
-		_view_arms.visible = first_person and (_held_item != &"" or _rowing_seat != null)
+		_view_arms.visible = first_person and not hide_for_scope and (_held_item != &"" or _rowing_seat != null)
 	if _hand_item != null:
 		_hand_item.visible = _rowing_seat == null
 		for part: GeometryInstance3D in _hand_item.find_children("*", "GeometryInstance3D", true, false):
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY \
 					if local_controlled and first_person else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func _equip_firearm(scene: PackedScene) -> void:
+	_firearm_ads_active = false
+	_firearm_ads_zoom = 1.0
+	_firearm_ads_blend = 0.0
+	_firearm_hide_view = false
+	_firearm_recoil_kick = 0.0
+	_firearm_slide_kick = 0.0
+	_firearm_bolt_elapsed = -1.0
+	_firearm_reload_ratio = 0.0
+	_equip_right_hand(scene)
+	_world_arms.use_left_hand = Items.is_long_firearm(_held_item)
+	_held_grip_frame = Transform3D.IDENTITY
+	_hand_item.transform = Transform3D.IDENTITY
+	_create_held_view(scene)
+	_pose_firearm(0.0)
+
+
+func set_firearm_ads(active: bool, zoom_mult: float, hide_view_model: bool) -> void:
+	_firearm_ads_active = active and Items.is_firearm_key(_held_item) and _rowing_seat == null
+	_firearm_ads_zoom = maxf(zoom_mult, 1.0) if _firearm_ads_active else 1.0
+	var next_hide := _firearm_ads_active and hide_view_model and first_person
+	if next_hide != _firearm_hide_view:
+		_firearm_hide_view = next_hide
+		_update_held_visibility()
+
+
+func set_firearm_reload_progress(ratio: float) -> void:
+	_firearm_reload_ratio = clampf(ratio, 0.0, 1.0)
+
+
+func play_firearm_recoil(pitch_deg: float, yaw_deg: float, bolt_duration := 0.0) -> void:
+	_firearm_recoil_kick = clampf(_firearm_recoil_kick + 0.55 + pitch_deg * 0.14, 0.0, 1.4)
+	_firearm_slide_kick = 1.0
+	if bolt_duration > 0.0:
+		_firearm_bolt_elapsed = 0.0
+		_firearm_bolt_duration = bolt_duration
+	if local_controlled and not drowned and _rowing_seat == null:
+		var pitch := pitch_pivot.rotation.x + deg_to_rad(pitch_deg * 0.52)
+		pitch_pivot.rotation.x = clampf(pitch, deg_to_rad(pitch_min_degrees), deg_to_rad(pitch_max_degrees))
+		camera_rig.rotate_y(-deg_to_rad(yaw_deg * 0.45))
+
+
+func firearm_muzzle_world_position() -> Vector3:
+	var shown := _view_item if (local_controlled and first_person and _view_item != null and _view_item.visible) else _hand_item
+	if shown != null:
+		var socket := shown.get_node_or_null("MuzzleSocket") as Node3D
+		if socket != null:
+			return socket.global_position
+	return camera.global_position - camera.global_basis.z * 0.55
+
+
+func _pose_firearm(delta: float) -> void:
+	var long_gun := Items.is_long_firearm(_held_item)
+	var speed := Vector2(velocity.x, velocity.z).length() if local_controlled else _remote_speed
+	var walk := clampf(speed / walk_speed, 0.0, 1.0)
+	_firearm_sway = fposmod(_firearm_sway + delta * 9.5 * walk, TAU)
+	_firearm_recoil_kick = move_toward(_firearm_recoil_kick, 0.0, delta * 5.2)
+	_firearm_slide_kick = move_toward(_firearm_slide_kick, 0.0, delta * 11.0)
+	_firearm_ads_blend = move_toward(_firearm_ads_blend, 1.0 if _firearm_ads_active else 0.0, delta * 11.0)
+
+	var bolt_phase := 0.0
+	if _firearm_bolt_elapsed >= 0.0:
+		_firearm_bolt_elapsed += delta
+		if _firearm_bolt_elapsed >= _firearm_bolt_duration:
+			_firearm_bolt_elapsed = -1.0
+		else:
+			bolt_phase = _firearm_bolt_elapsed / maxf(_firearm_bolt_duration, 0.01)
+
+	if local_controlled:
+		var target_fov := _base_fov / _firearm_ads_zoom if _firearm_ads_active else _base_fov
+		camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 16.0, 0.0, 1.0))
+
+	var reload_dip := sin(_firearm_reload_ratio * PI)
+	var sway_scale := lerpf(1.0, 0.25, _firearm_ads_blend)
+	var sway := Vector3(0.008 * sin(_firearm_sway), 0.011 * cos(_firearm_sway * 2.0), 0.0) * walk * sway_scale
+
+	# 第三人称队友可见持姿：手枪单手平举，步枪/狙击双臂托握
+	var world_hold := Vector3(0.24, 1.12, -0.34) if long_gun else Vector3(0.30, 1.14, -0.42)
+	world_hold += Vector3(0.0, -0.09 * reload_dip, 0.04 * _firearm_recoil_kick)
+	_world_arms.active = true
+	_world_arms.use_right_socket = true
+	_world_arms.use_left_hand = long_gun
+	_world_arms.right_grip = avatar.to_global(world_hold)
+	var world_rot := Basis.from_euler(Vector3(0.14 * _firearm_recoil_kick - 0.35 * reload_dip, 0.0, 0.28 * reload_dip))
+	_world_arms.right_socket_basis = avatar.global_basis * world_rot
+	if long_gun and _hand_item != null:
+		var offhand := _hand_item.get_node_or_null("OffhandSocket") as Node3D
+		if offhand != null:
+			_world_arms.left_grip = offhand.global_position
+	_animate_firearm_parts(_hand_item, bolt_phase)
+
+	if _view_item == null:
+		return
+	var hip_pos := Vector3(0.23, -0.22, -0.48) if long_gun else Vector3(0.24, -0.21, -0.44)
+	var ads_pos := Vector3(0.0, -0.145, -0.42) if long_gun else Vector3(0.0, -0.135, -0.38)
+	var pos := hip_pos.lerp(ads_pos, _firearm_ads_blend) + sway
+	pos += Vector3(0.0, -0.11 * reload_dip + 0.015 * _firearm_recoil_kick, 0.055 * _firearm_recoil_kick)
+	var rot := Vector3(
+		0.11 * _firearm_recoil_kick - 0.38 * reload_dip,
+		0.0,
+		0.42 * reload_dip
+	)
+	_view_item.transform = Transform3D(Basis.from_euler(rot), pos)
+	_animate_firearm_parts(_view_item, bolt_phase)
+
+	var grip_node := _view_item.get_node_or_null("GripSocket") as Node3D
+	var right_pt := _view_item.transform * (grip_node.position if grip_node != null else Vector3.ZERO)
+	if long_gun:
+		var off_node := _view_item.get_node_or_null("OffhandSocket") as Node3D
+		var left_pt := _view_item.transform * (off_node.position if off_node != null else Vector3(0.0, 0.04, -0.30))
+		_view_arms.pose(right_pt, left_pt)
+	else:
+		_view_arms.pose_right(right_pt, _view_item.basis.y)
+
+
+func _animate_firearm_parts(model: Node3D, bolt_phase: float) -> void:
+	if model == null:
+		return
+	var slide := model.get_node_or_null("Slide") as Node3D
+	if slide != null:
+		slide.position.z = 0.036 * _firearm_slide_kick
+	var bolt := model.get_node_or_null("BoltHandle") as Node3D
+	if bolt != null:
+		var lift := 0.0
+		var pull := 0.0
+		if bolt_phase > 0.15 and bolt_phase < 0.85:
+			var t := (bolt_phase - 0.15) / 0.70
+			lift = sin(t * PI) * deg_to_rad(55.0)
+			pull = sin(t * PI) * 0.068
+		bolt.rotation.z = lift
+		bolt.position.z = -0.048 + pull
 
 
 func fishing_pose(phase: int, progress: float, target: Vector3, pull: float) -> Vector3:

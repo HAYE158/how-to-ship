@@ -15,6 +15,9 @@ const Cooking := preload("res://scripts/prototype/crab_cooking.gd")
 const Props := preload("res://scripts/prototype/shore_props.gd")
 const Hud := preload("res://scripts/prototype/shore_hud.gd")
 const MeleeAttack := preload("res://scripts/prototype/melee_attack.gd")
+const FirearmDefs := preload("res://scripts/prototype/firearm_defs.gd")
+const FirearmRules := preload("res://scripts/prototype/firearm_rules.gd")
+const UpgradeDefs := preload("res://scripts/prototype/weapon_upgrade_defs.gd")
 const Wildlife := preload("res://scripts/prototype/shore_wildlife.gd")
 const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const MELEE_LAYERS := Props.MeleePractice.HIT_LAYER | Wildlife.HIT_LAYER
@@ -36,6 +39,9 @@ const GAME_ID_MAX_LENGTH := 16
 @export_group("生态测试配置")
 ## 设为较低值可验证狐狸在非致死攻击后的追击。
 @export_range(1, 10) var test_wildlife_damage := MeleeAttack.TEST_DAMAGE
+@export_group("枪械测试配置")
+## 开启后三把枪统一按测试期 10 伤害结算，兼容现有流程测试。
+@export var firearm_test_damage := false
 
 
 class Angler:
@@ -72,6 +78,13 @@ class Angler:
 	var melee_hits := 0
 	var wildlife_hits: Dictionary[int, bool] = {}
 	var melee_ready_at := 0
+	var ammo: Dictionary[StringName, int] = {&"pistol": 12, &"rifle": 25, &"sniper": 5}
+	var reload_weapon: StringName = &""
+	var reload_started := 0
+	var reload_until := 0
+	var fire_ready_at := 0
+	var shot_state := FirearmRules.ShotState.new()
+	var weapon_state := UpgradeDefs.PlayerWeaponState.new()
 
 	func selected() -> int:
 		if overflow != Item.EMPTY:
@@ -85,8 +98,13 @@ class Angler:
 			items[active] = Item.EMPTY
 		active = -1
 
+	func cancel_reload() -> void:
+		reload_weapon = &""
+		reload_started = 0
+		reload_until = 0
+
 	func hands_busy(now: int) -> bool:
-		return fishing != Fishing.IDLE or (melee_started >= 0 and now < melee_ready_at)
+		return fishing != Fishing.IDLE or (melee_started >= 0 and now < melee_ready_at) or reload_weapon != &""
 
 	func is_drowned() -> bool:
 		return respawn_remaining >= 0.0
@@ -110,6 +128,11 @@ var _points := 0
 var _rabbit_quest_count := 0
 var _highest_bait_island := 1
 var _fishing_rng := RandomNumberGenerator.new()
+var _firearm_rng := RandomNumberGenerator.new()
+var _local_shot_state := FirearmRules.ShotState.new()
+var _local_fire_ready_at := 0
+var _local_held_firearm: StringName = &""
+var _firearm_trigger_held := false
 var _roast_started := -1
 var _roast_view_started := -1
 var _roast_stage := Cooking.EMPTY
@@ -230,6 +253,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"drop_item"):
 		_send_action(&"drop", int(_own_state().get("held", Item.EMPTY)))
 		get_viewport().set_input_as_handled()
+	elif key == KEY_R:
+		var held_item := int(_own_state().get("held", Item.EMPTY))
+		if Items.is_firearm(held_item):
+			_send_action(&"reload")
+			get_viewport().set_input_as_handled()
+	elif key == KEY_SHIFT and _local_held_firearm == &"sniper" and _local_shot_state.ads_active:
+		var sdef := FirearmDefs.base_def(&"sniper")
+		if sdef != null and sdef.ads_zoom_levels.size() > 1:
+			_local_shot_state.ads_zoom_index = (_local_shot_state.ads_zoom_index + 1) % sdef.ads_zoom_levels.size()
+			get_viewport().set_input_as_handled()
 	elif key == KEY_F:
 		_send_action(&"stow_bait", int(_own_state().get("held", Item.EMPTY)))
 		get_viewport().set_input_as_handled()
@@ -260,16 +293,39 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _can_play() or not (event is InputEventMouseButton):
 		return
-	if not event.pressed or event.button_index != MOUSE_BUTTON_LEFT:
-		return
+	var mb := event as InputEventMouseButton
 	if _canoe.rower_id == multiplayer.get_unique_id():
 		return
 	var item: int = _own_state().get("held", Item.EMPTY)
+	if mb.button_index == MOUSE_BUTTON_RIGHT and Items.is_firearm(item):
+		if mb.pressed and not _local_shot_state.ads_active:
+			_local_shot_state.ads_active = true
+			_local_shot_state.ads_entered_sec = Time.get_ticks_msec() / 1000.0
+		elif not mb.pressed:
+			_local_shot_state.ads_active = false
+		get_viewport().set_input_as_handled()
+		return
+	if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN) \
+			and Items.KEYS[item] == &"sniper" and _local_shot_state.ads_active:
+		var sdef := FirearmDefs.base_def(&"sniper")
+		if sdef != null and sdef.ads_zoom_levels.size() > 1:
+			_local_shot_state.ads_zoom_index = (_local_shot_state.ads_zoom_index + 1) % sdef.ads_zoom_levels.size()
+			get_viewport().set_input_as_handled()
+		return
+	if mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if not mb.pressed:
+		_firearm_trigger_held = false
+		return
 	if item == Item.ROD:
 		_send_action(&"fish")
 		get_viewport().set_input_as_handled()
 	elif Items.MELEE_SCENES.has(Items.KEYS[item]) and _player.can_melee_attack():
 		_send_action(&"melee")
+		get_viewport().set_input_as_handled()
+	elif Items.is_firearm(item):
+		_firearm_trigger_held = true
+		_try_local_fire(Time.get_ticks_msec())
 		get_viewport().set_input_as_handled()
 
 
@@ -291,8 +347,9 @@ func _physics_process(delta: float) -> void:
 		var water_changed := _tick_water(delta, now)
 		_tick_fishing(now)
 		var damaged := _tick_melee(now)
+		var reloaded := _tick_firearms(delta, now)
 		var respawned := _wildlife.tick(now, delta, _creature_targets(), _canoe)
-		if water_changed or damaged or respawned or Cooking.stage(_roast_elapsed(now)) != _roast_stage:
+		if water_changed or damaged or reloaded or respawned or Cooking.stage(_roast_elapsed(now)) != _roast_stage:
 			_publish()
 
 	_time_to_pose -= delta
@@ -309,6 +366,7 @@ func _physics_process(delta: float) -> void:
 				var position := angler.deck_position if angler.rides_canoe else angler.position
 				poses[id] = [position, angler.yaw, angler.speed, angler.rides_canoe]
 			_receive_poses.rpc(poses, _canoe.snapshot(), _wildlife.motion_snapshot())
+	_update_local_firearm(delta, now)
 	_update_prompt(now)
 	var roast_time := now - _roast_view_started if _roast_stage != Cooking.EMPTY else -1
 	_show_roast(roast_time)
@@ -338,6 +396,7 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 		return
 	var now := Time.get_ticks_msec()
 	if action.begins_with("boat_"):
+		angler.cancel_reload()
 		_use_boat(id, action, angler, now)
 		_publish()
 		return
@@ -359,7 +418,10 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 	elif action == &"drop":
 		if slot != previous:
 			return
+		angler.cancel_reload()
 		_drop_held(id, angler)
+	elif action == &"reload":
+		_start_reload(angler, now)
 	elif action == &"stow_bait" or action == &"choose_bait" or action == &"buy_bait":
 		if angler.hands_busy(now):
 			angler.tell("手上动作结束后再整理鱼饵。")
@@ -385,6 +447,7 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 		return
 	if angler.selected() != previous:
 		angler.melee_started = -1
+		angler.cancel_reload()
 	_publish()
 
 
@@ -861,6 +924,305 @@ func _receive_melee_hit(id: int, target: int, source: Vector3, heavy: bool) -> v
 		_hud.show_melee_hit()
 
 
+func _effective_firearm_def(angler: Angler, weapon_id: StringName) -> FirearmDefs.FirearmDef:
+	var rank := angler.weapon_state.get_mastery_rank(weapon_id) if angler != null else 0
+	return FirearmDefs.resolve_effective(weapon_id, null, rank, firearm_test_damage)
+
+
+func _start_reload(angler: Angler, now: int) -> void:
+	var held := angler.selected()
+	if not Items.is_firearm(held):
+		return
+	var key := Items.KEYS[held]
+	var def := _effective_firearm_def(angler, key)
+	if def == null or angler.reload_weapon != &"":
+		return
+	var current_ammo := int(angler.ammo.get(key, def.mag_size))
+	if current_ammo >= def.mag_size:
+		angler.tell("%s弹匣已满。" % Items.LABELS[held])
+		return
+	angler.reload_weapon = key
+	angler.reload_started = now
+	angler.reload_until = now + roundi(def.reload_sec * 1000.0)
+	angler.tell("正在为%s换弹…" % Items.LABELS[held])
+
+
+func _tick_firearms(delta: float, now: int) -> bool:
+	var changed := false
+	var now_sec := float(now) / 1000.0
+	for id in _anglers:
+		var angler := _anglers[id]
+		var held := angler.selected()
+		if Items.is_firearm(held):
+			var key := Items.KEYS[held]
+			var def := _effective_firearm_def(angler, key)
+			var actor: Player = _player if id == 1 else _remote_players.get(id)
+			var on_floor: bool = actor.is_on_floor() if (actor != null and id == 1) else true
+			FirearmRules.step_state(angler.shot_state, def, angler.speed, on_floor, delta, now_sec)
+		if angler.reload_weapon != &"":
+			if not Items.is_firearm(held) or Items.KEYS[held] != angler.reload_weapon or angler.is_drowned():
+				angler.cancel_reload()
+				changed = true
+			elif now >= angler.reload_until:
+				var def := _effective_firearm_def(angler, angler.reload_weapon)
+				if def != null:
+					angler.ammo[angler.reload_weapon] = def.mag_size
+				angler.cancel_reload()
+				angler.tell("换弹完成。")
+				changed = true
+	return changed
+
+
+func _update_local_firearm(delta: float, now: int) -> void:
+	var own := _own_state()
+	var held := int(own.get("held", Item.EMPTY))
+	var rowing := _canoe.rower_id == multiplayer.get_unique_id()
+	var is_gun := Items.is_firearm(held) and not rowing and not _player.drowned
+	var key := Items.KEYS[held] if is_gun else &""
+	if key != _local_held_firearm:
+		_local_held_firearm = key
+		_local_shot_state.reset()
+		_firearm_trigger_held = false
+	if not is_gun:
+		_player.set_firearm_ads(false, 1.0, false)
+		_player.set_firearm_reload_progress(0.0)
+		_hud.update_firearm_hud(false, "", 0, 0, false, 0.0, 0.0, _player.camera.fov, false, false, 1.0, rowing)
+		return
+
+	var def := FirearmDefs.resolve_effective(key, null, 0, firearm_test_damage)
+	var now_sec := float(now) / 1000.0
+	var planar_speed := Vector2(_player.velocity.x, _player.velocity.z).length()
+	FirearmRules.step_state(_local_shot_state, def, planar_speed, _player.is_on_floor(), delta, now_sec)
+
+	var reload_key: StringName = StringName(str(own.get("reload_weapon", "")))
+	var reloading := reload_key == key
+	var reload_rem_ms := int(own.get("reload_remaining_ms", 0))
+	var reload_dur_ms := maxi(1, int(own.get("reload_duration_ms", 1)))
+	if reloading:
+		_local_shot_state.ads_active = false
+		var elapsed_ratio := clampf(1.0 - float(reload_rem_ms) / float(reload_dur_ms), 0.0, 1.0)
+		_player.set_firearm_reload_progress(elapsed_ratio)
+	else:
+		_player.set_firearm_reload_progress(0.0)
+
+	var zoom_idx := clampi(_local_shot_state.ads_zoom_index, 0, maxi(0, def.ads_zoom_levels.size() - 1))
+	var zoom_level := def.ads_zoom_levels[zoom_idx] if not def.ads_zoom_levels.is_empty() else 1.0
+	var scope_active := key == &"sniper" and _local_shot_state.ads_active and _player.first_person and not reloading
+	_player.set_firearm_ads(_local_shot_state.ads_active and not reloading, zoom_level, scope_active)
+
+	if _firearm_trigger_held and def.fire_mode == FirearmDefs.FireMode.AUTO \
+			and _can_play() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_try_local_fire(now)
+
+	var ammo_map: Dictionary = own.get("ammo", {})
+	var mag := int(ammo_map.get(String(key), ammo_map.get(key, def.mag_size)))
+	var spread_deg := FirearmRules.current_spread_deg(_local_shot_state, def)
+	var settled := now_sec <= _local_shot_state.settled_flash_until
+	_hud.update_firearm_hud(true, Items.LABELS[held], mag, def.mag_size, reloading,
+			float(reload_rem_ms) / 1000.0, spread_deg, _player.camera.fov, settled, scope_active, zoom_level, rowing)
+
+
+func _try_local_fire(now: int) -> void:
+	if _local_held_firearm == &"" or now < _local_fire_ready_at:
+		return
+	var own := _own_state()
+	if StringName(str(own.get("reload_weapon", ""))) != &"":
+		return
+	var def := FirearmDefs.resolve_effective(_local_held_firearm, null, 0, firearm_test_damage)
+	if def == null:
+		return
+	var ammo_map: Dictionary = own.get("ammo", {})
+	var mag := int(ammo_map.get(String(_local_held_firearm), ammo_map.get(_local_held_firearm, def.mag_size)))
+	if mag <= 0:
+		_send_action(&"reload")
+		return
+	_local_fire_ready_at = now + roundi(def.shot_interval_sec() * 1000.0)
+	var origin := _player.camera.global_position
+	var aim_dir := -_player.camera.global_basis.z
+	_send_fire_intent(_local_held_firearm, origin, aim_dir, _local_shot_state.ads_active)
+
+
+func _send_fire_intent(weapon_id: StringName, origin: Vector3, aim_dir: Vector3, ads_active: bool) -> void:
+	if _mode == Mode.CLIENT:
+		_request_fire_weapon.rpc_id(1, weapon_id, origin, aim_dir, ads_active)
+	elif _mode != Mode.CONNECTING:
+		_handle_fire_weapon(1, weapon_id, origin, aim_dir, ads_active)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _request_fire_weapon(weapon_id: StringName, origin: Vector3, aim_dir: Vector3, ads_active: bool) -> void:
+	if _mode == Mode.HOST:
+		_handle_fire_weapon(multiplayer.get_remote_sender_id(), weapon_id, origin, aim_dir, ads_active)
+
+
+func _handle_fire_weapon(id: int, weapon_id: StringName, origin: Vector3, aim_dir: Vector3, ads_active: bool) -> bool:
+	if not _anglers.has(id):
+		return false
+	var angler := _anglers[id]
+	var now := Time.get_ticks_msec()
+	if angler.is_drowned() or _canoe.rower_id == id or now < angler.boat_ready_at:
+		return false
+	var held := angler.selected()
+	if not Items.is_firearm(held) or Items.KEYS[held] != weapon_id:
+		return false
+	if angler.reload_weapon != &"" or now < angler.fire_ready_at:
+		return false
+	var def := _effective_firearm_def(angler, weapon_id)
+	if def == null:
+		return false
+	var mag := int(angler.ammo.get(weapon_id, def.mag_size))
+	if mag <= 0:
+		angler.tell("%s弹匣已空，按 R 换弹。" % Items.LABELS[held])
+		_publish()
+		return false
+	if not origin.is_finite() or not aim_dir.is_finite() or aim_dir.length_squared() < 0.25:
+		return false
+	var eye_origin := angler.position + Vector3.UP * 1.55
+	var ray_origin := origin if origin.distance_to(eye_origin) <= 2.4 else eye_origin
+
+	angler.ammo[weapon_id] = mag - 1
+	angler.fire_ready_at = now + roundi(def.shot_interval_sec() * 1000.0)
+	if ads_active and not angler.shot_state.ads_active:
+		angler.shot_state.ads_entered_sec = float(now) / 1000.0
+	angler.shot_state.ads_active = ads_active
+	var shot := FirearmRules.apply_shot(angler.shot_state, def, float(now) / 1000.0, _firearm_rng)
+	var shot_dir := FirearmRules.perturbed_direction(
+		aim_dir.normalized(),
+		float(shot["spread_deg"]),
+		float(shot["pre_pitch_deg"]),
+		float(shot["pre_yaw_deg"]),
+		_firearm_rng
+	)
+
+	var actor := _player if id == 1 else _remote_actor(id)
+	var space := get_world_3d().direct_space_state
+	var max_dist := def.effective_range * 2.0
+	var hit := FirearmRules.cast_shot_ray(space, ray_origin, shot_dir, max_dist, 1 | MELEE_LAYERS, [actor.get_rid()])
+	var hit_pos := ray_origin + shot_dir * max_dist
+	var hit_normal := -shot_dir
+	var target_idx := -1
+	var damage := 0
+	var is_headshot := false
+	var hit_anything := false
+
+	if not hit.is_empty():
+		hit_pos = hit["position"]
+		hit_normal = hit["normal"]
+		var collider: Object = hit["collider"]
+		var dist := ray_origin.distance_to(hit_pos)
+		if collider is Area3D:
+			var area := collider as Area3D
+			if area.collision_layer == Wildlife.HIT_LAYER:
+				hit_anything = true
+				is_headshot = hit_pos.y >= area.global_position.y + 0.16
+				damage = FirearmRules.compute_damage(def, dist, is_headshot, firearm_test_damage)
+				var catch_id: int = area.get_meta(&"catch_id", 0) if area.has_meta(&"catch_id") else 0
+				if catch_id > 0:
+					_wildlife.damage_catch(catch_id, damage)
+				else:
+					var site_idx: int = area.get_meta(&"wildlife_site", -1)
+					if site_idx >= 0:
+						_wildlife.damage(site_idx, damage, id)
+			elif area.has_meta(&"practice_target"):
+				hit_anything = true
+				target_idx = int(area.get_meta(&"practice_target", -1))
+				is_headshot = bool(area.get_meta(&"headshot", false))
+				damage = FirearmRules.compute_damage(def, dist, is_headshot, firearm_test_damage)
+		if hit_anything and is_headshot:
+			angler.weapon_state.record_mastery_event(weapon_id, &"headshot", 1)
+		if hit_anything and bool(shot["instant_scope"]):
+			angler.weapon_state.record_mastery_event(weapon_id, &"instant_scope", 1)
+		if hit_anything and bool(shot["counter_strafed"]):
+			angler.weapon_state.record_mastery_event(weapon_id, &"counter_strafe", 1)
+
+	var bolt_dur := def.shot_interval_sec() if def.fire_mode == FirearmDefs.FireMode.BOLT else 0.0
+	var pitch_kick := float(shot["pitch_kick_deg"])
+	var yaw_kick := float(shot["yaw_kick_deg"])
+	var instant := bool(shot["instant_scope"]) and hit_anything
+	_receive_firearm_shot(id, weapon_id, hit_pos, hit_normal, target_idx, damage, is_headshot,
+			instant, pitch_kick, yaw_kick, bolt_dur, hit_anything)
+	if _mode == Mode.HOST and _anglers.size() > 1:
+		_receive_firearm_shot.rpc(id, weapon_id, hit_pos, hit_normal, target_idx, damage, is_headshot,
+				instant, pitch_kick, yaw_kick, bolt_dur, hit_anything)
+	_publish()
+	return true
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_firearm_shot(
+	id: int,
+	weapon_id: StringName,
+	hit_pos: Vector3,
+	hit_normal: Vector3,
+	target_idx: int,
+	damage: int,
+	is_headshot: bool,
+	is_instant_scope: bool,
+	pitch_kick: float,
+	yaw_kick: float,
+	bolt_dur: float,
+	hit_anything: bool
+) -> void:
+	var actor: Player = _player if id == multiplayer.get_unique_id() else _remote_players.get(id)
+	var muzzle: Vector3 = actor.firearm_muzzle_world_position() if actor != null else hit_pos
+	if actor != null:
+		actor.play_firearm_recoil(pitch_kick, yaw_kick, bolt_dur)
+	_spawn_firearm_vfx(muzzle, hit_pos, is_headshot)
+	if target_idx >= 0:
+		var lbl := ("爆头 -%d" if is_headshot else "-%d") % damage
+		_props.practice.show_hit(target_idx, muzzle, weapon_id == &"sniper" or is_headshot, lbl, is_headshot)
+		_props.practice.show_bullet_impact(hit_pos, hit_normal, is_headshot)
+	if id == multiplayer.get_unique_id() and hit_anything:
+		_hud.show_firearm_hit(is_headshot, is_instant_scope)
+
+
+func _spawn_firearm_vfx(muzzle: Vector3, hit_pos: Vector3, is_headshot: bool) -> void:
+	# 短暂枪口火光
+	var flash := MeshInstance3D.new()
+	var flash_sphere := SphereMesh.new()
+	flash_sphere.radius = 0.055
+	flash_sphere.height = 0.11
+	flash_sphere.radial_segments = 8
+	flash_sphere.rings = 4
+	var flash_mat := StandardMaterial3D.new()
+	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_mat.albedo_color = Color("#ffe599")
+	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flash_sphere.material = flash_mat
+	flash.mesh = flash_sphere
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flash)
+	flash.global_position = muzzle
+	var ft := create_tween()
+	ft.tween_property(flash_mat, "albedo_color:a", 0.0, 0.06)
+	ft.tween_callback(flash.queue_free)
+
+	# 0.08s 淡出细曳光弹道线
+	var dist := muzzle.distance_to(hit_pos)
+	if dist < 0.25:
+		return
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.006
+	cyl.bottom_radius = 0.006
+	cyl.height = dist
+	cyl.radial_segments = 6
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.albedo_color = Color("#ffe066") if is_headshot else Color("#ffd58c")
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cyl.material = beam_mat
+	beam.mesh = cyl
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beam)
+	var dir := (hit_pos - muzzle).normalized()
+	beam.global_position = muzzle.lerp(hit_pos, 0.5)
+	beam.global_basis = Basis(Quaternion(Vector3.UP, dir))
+	var bt := create_tween()
+	bt.tween_property(beam_mat, "albedo_color:a", 0.0, 0.08)
+	bt.tween_callback(beam.queue_free)
+
+
 func _pickup_loot(id: int, angler: Angler, token: int) -> void:
 	var actor := _player if id == 1 else _remote_actor(id)
 	var group := _wildlife.loot_in_reach(token, angler.position, actor.get_rid())
@@ -1127,7 +1489,7 @@ func _focus() -> StringName:
 			continue
 		var target := _props.interaction_point(key)
 		var alignment := forward.dot(camera.global_position.direction_to(target))
-		var min_alignment := 0.95 if Items.MELEE_SCENES.has(key) else 0.78
+		var min_alignment := 0.95 if Items.is_display_weapon(key) else 0.78
 		if alignment > maxf(best, min_alignment):
 			winner = key
 			best = alignment
@@ -1182,10 +1544,14 @@ func _update_prompt(now: int) -> void:
 				&"rack": prompt = "[E] 拾取木杆"
 				&"camp": prompt = _camp_prompt(own)
 				_:
-					if Items.MELEE_SCENES.has(focused):
+					if Items.is_display_weapon(focused):
 						prompt = _weapon_prompt(own, Items.KEYS.find(focused))
 					elif own.get("held", Item.EMPTY) == Item.ROD:
 						prompt = "[E / 左键] 抛竿"
+					elif Items.is_firearm(int(own.get("held", Item.EMPTY))):
+						var key := Items.KEYS[int(own.get("held", Item.EMPTY))]
+						prompt = "[左键] 射击 · [右键] 开镜 · [R] 换弹" if key == &"sniper" \
+								else "[左键] 射击 · [右键] 瞄准 · [R] 换弹"
 					elif _player.can_melee_attack():
 						var key := Items.KEYS[int(own.get("held", Item.EMPTY))]
 						prompt = "[左键] 挥击" if Items.is_long_weapon(key) else "[左键] 刺击"
@@ -1237,10 +1603,10 @@ func _rod_mask() -> int:
 func _weapon_mask() -> int:
 	var occupied := _wildlife.dropped_weapon_mask()
 	for angler in _anglers.values():
-		if Items.MELEE_SCENES.has(Items.KEYS[angler.overflow]):
+		if Items.is_display_weapon(Items.KEYS[angler.overflow]):
 			occupied |= 1 << angler.overflow
 		for item in angler.items:
-			if Items.MELEE_SCENES.has(Items.KEYS[item]):
+			if Items.is_display_weapon(Items.KEYS[item]):
 				occupied |= 1 << item
 	return occupied
 
@@ -1260,7 +1626,15 @@ func _publish() -> void:
 				"aim": angler.cast_aim, "trajectory": angler.trajectory if angler.fishing != Fishing.IDLE else {},
 				"notice": angler.notice,
 				"notice_index": angler.notice_index, "packed": angler.packed, "drowned": angler.is_drowned(),
-				"health": angler.health, "defeated": angler.defeated}
+				"health": angler.health, "defeated": angler.defeated,
+				"ammo": {
+					"pistol": int(angler.ammo.get(&"pistol", 12)),
+					"rifle": int(angler.ammo.get(&"rifle", 25)),
+					"sniper": int(angler.ammo.get(&"sniper", 5)),
+				},
+				"reload_weapon": String(angler.reload_weapon),
+				"reload_remaining_ms": maxi(0, angler.reload_until - now) if angler.reload_weapon != &"" else 0,
+				"reload_duration_ms": maxi(1, angler.reload_until - angler.reload_started) if angler.reload_weapon != &"" else 1}
 	var rods := _rod_mask()
 	var weapons := _weapon_mask()
 	var roast_time := _roast_elapsed(now)

@@ -7,6 +7,7 @@ enum Id {
 	BAIT_BEGINNER, BAIT_INTERMEDIATE, BAIT_EXPERT, BAIT_MASTER,
 	FISH_SILVER, FISH_BLUE, FISH_RED, FISH_GOLD,
 	FISH_DEEP_GRAY, FISH_DEEP_CYAN, FISH_DEEP_VIOLET, FISH_DEEP_GOLD,
+	PISTOL, RIFLE, SNIPER,
 }
 
 const SLOT_COUNT := 8
@@ -25,6 +26,7 @@ const KEYS: Array[StringName] = [
 	&"bait_beginner", &"bait_intermediate", &"bait_expert", &"bait_master",
 	&"fish_silver", &"fish_blue", &"fish_red", &"fish_gold",
 	&"fish_deep_gray", &"fish_deep_cyan", &"fish_deep_violet", &"fish_deep_gold",
+	&"pistol", &"rifle", &"sniper",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
@@ -32,6 +34,7 @@ const LABELS := [
 	"新手鱼饵", "中级鱼饵", "专家鱼饵", "大师鱼饵",
 	"银纹飞鱼", "蓝鳍飞鱼", "赤尾飞鱼", "金鳍飞鱼",
 	"深水灰鳍鱼", "深水青纹鱼", "深水紫鳍鱼", "深水金背鱼",
+	"手枪", "步枪", "狙击枪",
 ]
 const MELEE_SCENES: Dictionary[StringName, PackedScene] = {
 	&"butterfly_knife": preload("res://assets/道具/butterfly_knife.tscn"),
@@ -39,6 +42,11 @@ const MELEE_SCENES: Dictionary[StringName, PackedScene] = {
 	&"folding_knife": preload("res://assets/道具/folding_knife.tscn"),
 	&"wooden_stick": preload("res://assets/道具/wooden_stick.tscn"),
 	&"baseball_bat": preload("res://assets/道具/baseball_bat.tscn"),
+}
+const FIREARM_SCENES: Dictionary[StringName, PackedScene] = {
+	&"pistol": preload("res://assets/道具/pistol.tscn"),
+	&"rifle": preload("res://assets/道具/rifle.tscn"),
+	&"sniper": preload("res://assets/道具/sniper.tscn"),
 }
 const PICKUP_SCENES: Dictionary[int, PackedScene] = {
 	Id.CRAB: preload("res://assets/beach_crab/beach_crab.glb"),
@@ -58,6 +66,22 @@ const PICKUP_SCENES: Dictionary[int, PackedScene] = {
 
 static func is_long_weapon(key: StringName) -> bool:
 	return key == &"wooden_stick" or key == &"baseball_bat"
+
+
+static func is_firearm(item: int) -> bool:
+	return item >= Id.PISTOL and item <= Id.SNIPER
+
+
+static func is_firearm_key(key: StringName) -> bool:
+	return FIREARM_SCENES.has(key)
+
+
+static func is_long_firearm(key: StringName) -> bool:
+	return key == &"rifle" or key == &"sniper"
+
+
+static func is_display_weapon(key: StringName) -> bool:
+	return MELEE_SCENES.has(key) or FIREARM_SCENES.has(key)
 
 
 static func can_drop(item: int) -> bool:
@@ -105,7 +129,10 @@ static func scene_for(item: int) -> PackedScene:
 	if item == Id.GOOD_CRAB or item == Id.ORDINARY_CRAB:
 		return PICKUP_SCENES[Id.CRAB]
 	var melee: PackedScene = MELEE_SCENES.get(KEYS[item])
-	return melee if melee != null else PICKUP_SCENES.get(item)
+	if melee != null:
+		return melee
+	var firearm: PackedScene = FIREARM_SCENES.get(KEYS[item])
+	return firearm if firearm != null else PICKUP_SCENES.get(item)
 
 
 static func model_bounds(model: Node3D, frame: Node3D) -> AABB:

@@ -1011,7 +1011,7 @@ func dropped_rod_mask() -> int:
 func dropped_weapon_mask() -> int:
 	var mask := 0
 	for site in _drops.values():
-		if Items.MELEE_SCENES.has(Items.KEYS[site.item]):
+		if Items.is_display_weapon(Items.KEYS[site.item]):
 			mask |= 1 << site.item
 	return mask
 

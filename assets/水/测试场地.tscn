@@ -1,17 +1,24 @@
-[gd_scene format=4 uid="uid://cpa5iruca4qkv"]
+[gd_scene format=4]
 
 [ext_resource type="PackedScene" path="res://assets/水/coastal_water.tscn" id="1_vm2eo"]
-[ext_resource type="Shader" uid="uid://baik6eut0bjpr" path="res://assets/水/coastal_water.gdshader" id="2_ui2og"]
+[ext_resource type="Shader" path="res://assets/水/coastal_water.gdshader" id="2_ui2og"]
 [ext_resource type="PackedScene" path="res://assets/船/帆船/single_mast_sailboat.tscn" id="3_h7qk4"]
-[ext_resource type="PackedScene" path="res://assets/船/木舟/canoe.tscn" id="canoe"]
-[ext_resource type="PackedScene" path="res://assets/船/木舟/canoe_jetty.tscn" id="jetty"]
 [ext_resource type="PackedScene" path="res://assets/冲浪板/surfboard.tscn" id="4_o6pst"]
 [ext_resource type="PackedScene" path="res://assets/角色/player.tscn" id="5_player"]
-[ext_resource type="Script" uid="uid://dkr84vblhwr0s" path="res://assets/水/level_setup.gd" id="6_setup"]
-[ext_resource type="Script" uid="uid://c3lvrxg61pu8m" path="res://scripts/prototype/shore_prototype.gd" id="7_prototype"]
+[ext_resource type="Script" path="res://assets/水/level_setup.gd" id="6_setup"]
+[ext_resource type="Script" path="res://assets/角色/player.gd" id="7_m8lgk"]
+[ext_resource type="Script" path="res://scripts/prototype/shore_prototype.gd" id="7_prototype"]
+[ext_resource type="Script" path="res://assets/营地/campfire.gd" id="13_yyf32"]
+[ext_resource type="Script" path="res://assets/道具/hand_knife.gd" id="15_p0qc7"]
+[ext_resource type="PackedScene" path="res://assets/道具/pistol.tscn" id="20_8i60p"]
+[ext_resource type="PackedScene" path="res://assets/道具/rifle.tscn" id="21_lc0ki"]
+[ext_resource type="PackedScene" path="res://assets/道具/sniper.tscn" id="22_agfjx"]
+[ext_resource type="Script" path="res://scripts/vehicles/canoe.gd" id="26_g5mdc"]
+[ext_resource type="PackedScene" path="res://assets/船/木舟/canoe.tscn" id="canoe"]
+[ext_resource type="PackedScene" path="res://assets/船/木舟/canoe_jetty.tscn" id="jetty"]
+[ext_resource type="PackedScene" path="res://assets/营地/respawn_cabin.tscn" id="respawn_cabin"]
 [ext_resource type="PackedScene" path="res://assets/道具/wood_rod.tscn" id="shore_1_cnal0"]
 [ext_resource type="PackedScene" path="res://assets/营地/campfire.tscn" id="shore_2_oc0s1"]
-[ext_resource type="PackedScene" path="res://assets/营地/respawn_cabin.tscn" id="respawn_cabin"]
 [ext_resource type="PackedScene" path="res://assets/道具/butterfly_knife.tscn" id="shore_4_t6lju"]
 [ext_resource type="PackedScene" path="res://assets/道具/field_knife.tscn" id="shore_6_1fn6p"]
 [ext_resource type="PackedScene" path="res://assets/道具/folding_knife.tscn" id="shore_7_yh3of"]
@@ -22,11 +29,7 @@
 [ext_resource type="Script" path="res://assets/水/water_zone_area.gd" id="water_zone_area"]
 [ext_resource type="Script" path="res://scripts/prototype/wildlife_habitat.gd" id="wildlife_habitat"]
 
-[sub_resource type="Resource" id="WaterZone_shallow"]
-script = ExtResource("water_zone")
-depth_type = 0
-
-[sub_resource type="Image" id="Image_ao70x"]
+[sub_resource type="Image" id="Image_odh7e"]
 data = {
 "data": PackedByteArray("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQMFBQQEBAMDAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgUJDhMaISkwLy4tKyopKCcmJB0WEAsHAwEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCxceJi43QEpUXmlzcXBvbWxqaWdmY1lPRTsyKiIbFA0GAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBxMkOE9bZXB6hZCbpa+5uLe1tLOxsK+tqZ+VioB1a2BWTD8xJBgPBwIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABA8eMUdfeJGhrLa/yNHZ4eju7e3s6+rp6ejn5N3VzcS6saeckoJyYVFBMyUaEAgBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQsYKj9Wb4miuc/e5ezx9vr8/v///////////////v37+PTv6eLb08W2ppaFdGNTQzMjFQoDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFGjhOZ4CZssjc7Pj+/v////////////////////////////////79+vTr4dXHuKmYh3NeSjgnGQ0FAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0mSXCRqsHW5/T8/////////////////////////////////////////////vv17ePXybajjnlkUD0sHA4FAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEFzVag6vP4vD6/v////////////////////////////////////////////////////779evezryplH9rVT8rGg0EAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAsjRWyVvN30/v/////////////////////////////////////////////////////////////9+O7i08KvmIFpUj0pGQwDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADFTJWf6fM6fv////////////////////////////////////////////////////////////////////++vHm1cKslX5mTzomFAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQgQWiRuNrz/v/////////////////////////////////////////////////////////////////////////++vHk07+qk3thSDEdDgMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAhtGeqPI5vr////////////////////////////////////////////////////////////////////////////////++fDi0byjiW9VPScVCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABFj9zqtfx/v/////////////////////////////////////////////////////////////////////////////////////++O3dyLGXfWNKMRsKAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAROGui0/T////////////////////////////////////////////////////////////////////////////////////////////99ObUvqWLblA1Hg0CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0xY5rM8f////////////////////////////////////////////////////////////////////////////////////////////////757t7JrpFzVToiDwMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACStbksXs/v////////////////////////////////////////////////////////////////////////////////////////////////////30482zlnhaPiMOAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGJVOKvuj9/////////////////////////////////////////////////////////////////////////////////////////////////////////vbn0ribfFo6HwsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEdTIK34/z////////////////////////////////////////////////////////////////////////////////////////////////////////////++OrWupl2VDQaCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAo1ca/d+v////////////////////////////////////////////////////////////////////////////////////////////////////////////////756tK0km9NLxYEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARxRkc31/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////vfmzK6MaUQkDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACjRwsOT+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+9eHHpn9XNBcEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG1CQzPX///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////3y2rmTa0UlDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKM2+v5P7/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+ufLp4BYNRcDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbT4/L9f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7y27qUbEMgCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkybq7j/v//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+ujMpXpQKg4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABhOjsr0//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7y17OIXTUWAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiRhpuH9////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+OG/lmtBHwcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABzJzt+z///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////zqy6R5TScLAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD0GFx/X////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+8daxhFgvEQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGVKX1fv///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////ffu49iOBcDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACJWOo4v7////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////75sSabUIeBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAINHW57f///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////ezNpXhMJgsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQQ4fJ9f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7y1q+DVy8RAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAbVJnX+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9966j2I5GAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEhX6bi/v////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////rmxJtuQx8HAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAInZ63n/v/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////97c6mek4oDQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQtb7Xs/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////vLXsYVaMxQCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc0d7zw///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////34L2UaEAeBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAo6f8P0////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////++jJondNKA0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA5Ch8r3//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7w1bCGWzQVAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABJJj9H6////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////99+9lGlAHwgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABdQl9f8//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////vpyqJ4TyoOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABpWndz9///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+8daxiF03FwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB1ZoN7+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////fhv5dtRCIJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB9co+D+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8682nfVMtEQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASFfpuL+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////vPZtYxiORgDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASNiqeT+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////55MOabkQgCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiZlreb+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////e3OpnpPKQ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAihpsOj///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7z2LKHWzMTAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAypss+r/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+OC9k2c9GwUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABC1vtez///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////voyJ9zSCEGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABS9xuO3////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+79KrfU0jCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABjF0uu///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////vXasYBQJgkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABzN3vfD////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////33LSDUygKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACDZ6v/L/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+N+2h1YrDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACTh8wvP///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////nhuYpZLQ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACjp/xPT////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////647yNXDANAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACz2CxvX/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////++W/kFspCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADUGGyvf///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////znvohQIAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEESLzfj////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////84bN7RBgBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEkiP0fr/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+NinbzoRAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFEyT1Pv///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////PPm2MvCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAF1CX1/z///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7txY9XJgYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGlSc2/3////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////95rqDSx0CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHFig3v7/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+t6udz0PAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAH12k4f7///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////bUmlkiAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABImGo4/7///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7pt3g6DQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACJWWs5v7////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////40pdXIAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADKGmw6f/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+6LV1OAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAELG206///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////99CUVB4BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFL3K47f///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////uaycjUKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGM3a88P////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////bNkVEcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHNXi+8f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7kr28xBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHNHi+8f/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////zw387CwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHNHi+8f/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////4zIpFEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHNHi+8f/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////71ZVPFwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHNHi+8f/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////93qFaHgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHNHi98f/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+5axlJgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHNHe98f//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7LZwLwUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHM3a77///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8sB8OAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEK2yy6v//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////98qHQg8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABJGKp5P7/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////98qIQw8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHVmg3f3/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////8sB8OAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAF1CW1vv/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////67VvLgUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEUeNz/n////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+5KpjJQIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADD6Dx/X////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////93J5XHAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACDZ4uu3////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////60pJMFQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiVhpd/9///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////2yYZBDgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABZLjs73///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////xvnk2CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAo3d7rt//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////zdp2gsBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIlYKTe/f///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+/ChUcWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVS47N9///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+9qiYyoGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAKNne57P7/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7b6BQxMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACJF2b0vf////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////51p5fJwQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADzt2suT9//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7qunw/EQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAh5Rjsjy//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////jTmVokAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAkwaabb+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+d2ydzsOAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWRoK96/7////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////53rSBTiACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFJ12a0vT///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////rgtoNQJAcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADzp1qdf2////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////++K4hVImCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAARxGeKzZ9//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////747qIVCcJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQeSXyw3Pj///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////zlvIpWKQkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFIEx/s975////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////9+G+jFkrCgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABiNPg7bg+f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////3v1LGJWy0MAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAclUoa22vT+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+OTFn3dPKw0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKFR+qc/t/f////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////7x17WNZD4eCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACiNGcJvD5Pn/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////+ufJpHtTLxICAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQZOmKNt9r0/v////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////zw27mSaUIhCQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABES5UfqnP6vr////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////88NzDpX9XMhUDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAojRnCZutju/P///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////PDdw6WFZUYkCwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEGTpafqHC3vP9//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////zw3cOlhmVGKxUEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQ4kQWOGqcnk9v7///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////768N3DpoZmRysVBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEEypJa46x0Ob1/v/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////99unXwaaGZkcrFQYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYYMVFzlLLM4/P9///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////++/DgzLWbgGZHLBUGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACR04VHGQrcjg8fz//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////fbp18GojnNZQCoVBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEMHTRPbYupxNzu+f7//////////////////////////////////////////////////////////////////////////////////////////////////////////////////vju3821nIFmTDUgEAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQoaMEtohqS+1Of1/f///////////////////////////////////////////////////////////////////////////////////////////////////////////vrw4tG8po50WUAqFwkBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBctR2J9mLPL4PD7/v///////////////////////////////////////////////////////////////////////////////////////////////////vvz5dTBqpN7Y0s1IBAFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGFCc9VnGNqMHX6fb9/////////////////////////////////////////////////////////////////////////////////////////////vz059jFr5d/Z1A6JhYKAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMOHjNLZoGctcvf7vn+//////////////////////////////////////////////////////////////////////////////////////z06NnGspuEbFQ+KhkMAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQkXKkFac42mvdPl8/z//////////////////////////////////////////////////////////////////////////////vz16drIs52GblhCLhwOBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABRAgNEpjfJavxtrp9fz//////////////////////////////////////////////////////////////////////vv06NrItJ6HcFlDMB4QBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABCRYnPFNshp60yNvq9fz//////////////////////////////////////////////////////////////vvz59jGs56IcVtFMR8RBgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADDRwuRFpxiJ+1ytzr9fv+/////////////////////////////////////////////////////fjv5NbEsJuFb1pFMiASBwEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGEiAyRlxyiqG2x9bk7/f8/v/////////////////////////////////////////++vLo3M29rJmDbVdDMB8SBwEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEHEiEzR11yhZirvMzb6PH2+v3+///////////////////////////+/fv28erg0sOyoI16Z1VALh4QBgEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEIEyIyQlNmeYyesL7J09zl7PL3+fv8/P3+/v7+/f38+vn39O7m3tTKvrOlk4BtW0k4KRsPBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIHDxooN0hZbHqGk5+rtsHM0NPW2dzf4eTh3drW0s7KxbqtoZSHem1gTj0tHxMKAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADCRMfLTdBTVhkcX2JjpKWmp2hpamkn5qVkIuGgXRnW05CNywiFw0FAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAkOFR0lLzlESEtPUlZaXmJdWFNPSkVBPDIoHxYPCQQBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACBQoPERQWGBsdICMgHBkWExANCwcDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 "format": "Lum8",
@@ -36,7 +39,7 @@ data = {
 }
 
 [sub_resource type="ImageTexture" id="ImageTexture_ui2og"]
-image = SubResource("Image_ao70x")
+image = SubResource("Image_odh7e")
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_seova"]
 render_priority = 0
@@ -54,6 +57,8 @@ shader_parameter/surface_detail = 0.65
 shader_parameter/use_seabed_mask = true
 shader_parameter/seabed_mask = SubResource("ImageTexture_ui2og")
 shader_parameter/seabed_bounds = Vector4(-33.3, -26.8, 49, 49)
+shader_parameter/use_water_zone_mask = null
+shader_parameter/water_zone_bounds = null
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_water"]
 size = Vector2(108, 108)
@@ -362,6 +367,9 @@ ambient_light_source = 2
 ambient_light_color = Color(0.8784314, 0.9607843, 1, 1)
 ambient_light_energy = 0.63
 
+[sub_resource type="Resource" id="WaterZone_shallow"]
+script = ExtResource("water_zone")
+
 [sub_resource type="StandardMaterial3D" id="shore_StandardMaterial3D_kpvbf"]
 albedo_color = Color(0.44313726, 0.3137255, 0.21960784, 1)
 roughness = 0.85
@@ -456,9 +464,11 @@ height = 1.02
 
 [node name="CoastalWaterPreview" type="Node3D" unique_id=171723962]
 
-[node name="CoastalWater" parent="." unique_id=999663636 instance=ExtResource("1_vm2eo")]
+[node name="CoastalWater" type="MeshInstance3D" parent="." unique_id=999663636 instance=ExtResource("1_vm2eo")]
 transform = Transform3D(5, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0)
 material_override = SubResource("ShaderMaterial_seova")
+cast_shadow = 0
+extra_cull_margin = 0.5
 mesh = SubResource("PlaneMesh_water")
 
 [node name="IslandAndSeabed" type="Node3D" parent="." unique_id=1604729075]
@@ -707,11 +717,14 @@ mesh = SubResource("CylinderMesh_cgcvy")
 material_override = SubResource("StandardMaterial3D_ul5y3")
 mesh = SubResource("ArrayMesh_17wub")
 
-[node name="SingleMastSailboat" parent="." unique_id=1153007358 instance=ExtResource("3_h7qk4")]
+[node name="SingleMastSailboat" type="Node3D" parent="." unique_id=1153007358 instance=ExtResource("3_h7qk4")]
 transform = Transform3D(0.8960525, 0, -0.44394812, 0, 1, 0, 0.44394812, 0, 0.8960525, 50.5, 0, -4.5)
 
-[node name="Surfboard" parent="." unique_id=520541890 instance=ExtResource("4_o6pst")]
+[node name="Surfboard" type="Node3D" parent="." unique_id=520541890 instance=ExtResource("4_o6pst")]
 transform = Transform3D(0.62161, 0, 0.7833269, 0, 1, 0, -0.7833269, 0, 0.62161, 45.5, 0.12, 0.25)
+metadata/length_m = 1.93
+metadata/width_m = 0.51
+metadata/max_thickness_m = 0.065
 
 [node name="Environment" type="WorldEnvironment" parent="." unique_id=848075290]
 environment = SubResource("Environment_pg2ul")
@@ -731,17 +744,22 @@ size = 31.25
 [node name="LevelSetup" type="Node" parent="." unique_id=1964204955]
 script = ExtResource("6_setup")
 
-[node name="Player" parent="." unique_id=1282536659 instance=ExtResource("5_player")]
+[node name="Player" type="CharacterBody3D" parent="." unique_id=1282536659 instance=ExtResource("5_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31.6, 2.3, 0.4)
+collision_layer = 2
+collision_mask = 449
+platform_on_leave = 2
+platform_floor_layers = 128
+script = ExtResource("7_m8lgk")
 
 [node name="Prototype" type="Node3D" parent="." unique_id=983167387]
 script = ExtResource("7_prototype")
 
 [node name="ShoreLayout" type="Node3D" parent="." unique_id=141853883]
 
-[node name="WaterZones" type="Node3D" parent="ShoreLayout"]
+[node name="WaterZones" type="Node3D" parent="ShoreLayout" unique_id=505388932]
 
-[node name="ShallowWater" type="Area3D" parent="ShoreLayout/WaterZones"]
+[node name="ShallowWater" type="Area3D" parent="ShoreLayout/WaterZones" unique_id=658843038]
 collision_layer = 0
 collision_mask = 0
 monitoring = false
@@ -749,8 +767,8 @@ monitorable = false
 script = ExtResource("water_zone_area")
 definition = SubResource("WaterZone_shallow")
 
-[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WaterZones/ShallowWater"]
-rotation = Vector3(-1.5707964, 0, 0)
+[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WaterZones/ShallowWater" unique_id=1394251675]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0)
 depth = 3.0
 polygon = PackedVector2Array(-23.2182, 50.0738, -17.7359, 49.5508, -16.6893, 49.3947, -11.5466, 48.347, -10.8612, 48.182, -6.1183, 46.8617, -5.6795, 46.7286, -1.2976, 45.2894, -0.9366, 45.1631, 3.1552, 43.6435, 3.601, 43.4656, 7.4501, 41.8219, 8.0486, 41.5426, 11.6601, 39.7097, 12.3459, 39.327, 15.7053, 37.2756, 16.3206, 36.868, 19.4416, 34.6303, 19.8219, 34.3436, 22.7876, 31.9956, 22.8509, 31.9451, 25.7288, 29.6285, 28.7016, 27.3457, 32.0809, 24.8714, 32.1677, 24.8071, 35.9431, 21.9797, 36.4376, 21.5843, 40.3064, 18.2849, 41.1936, 17.4283, 44.7593, 13.533, 45.895, 12.0294, 48.658, 7.5485, 49.7136, 5.2087, 51.2013, 0.3155, 51.6317, -2.79, 51.5334, -7.7897, 50.923, -11.0384, 49.1803, -15.787, 47.7589, -18.3863, 44.5793, -22.5768, 42.9627, -24.2576, 38.7519, -27.7186, 37.377, -28.668, 32.6154, -31.3988, 31.6541, -31.8833, 26.7631, -34.0266, 26.2303, -34.2421, 21.4758, -36.0075, 21.2648, -36.0832, 16.7277, -37.6532, 16.6105, -37.6929, 12.2262, -39.1495, 11.934, -39.2417, 7.5762, -40.5426, 6.9384, -40.7104, 2.5066, -41.7207, 1.5164, -41.8947, -3.0096, -42.4568, -4.221, -42.5331, -8.7788, -42.5428, -10.0075, -42.4696, -14.4951, -41.9237, -15.5425, -41.7393, -19.8795, -40.7355, -20.6211, -40.5336, -24.7928, -39.2233, -25.2251, -39.0766, -29.2861, -37.5943, -29.5429, -37.4966, -33.575, -35.898, -33.8829, -35.77, -37.9278, -34.008, -38.4951, -33.7394, -42.4967, -31.6887, -43.4176, -31.153, -47.2036, -28.6716, -48.4256, -27.7282, -51.7449, -24.7295, -53.0631, -23.28, -55.6682, -19.78, -56.77, -17.903, -58.5108, -14.0234, -59.1574, -12.0609, -60.0469, -7.9833, -60.2624, -6.3862, -60.4821, -2.2798, -60.4883, -1.344, -60.3258, 2.7016, -60.3127, 2.9497, -60.0577, 6.8659, -59.872, 10.7875, -59.7231, 14.9871, -59.7025, 15.3644, -59.3721, 19.8677, -59.2358, 20.9346, -58.3821, 25.6037, -57.9112, 27.309, -56.1882, 31.9144, -55.1315, 33.9743, -52.3152, 38.1801, -50.6078, 40.1273, -46.6772, 43.5821, -44.5661, 45.006, -39.7129, 47.4453, -37.5866, 48.2268, -32.1543, 49.5487, -30.2992, 49.8193, -24.6772, 50.106)
 debug_color = Color(0.28, 0.9, 0.8, 0.38)
@@ -800,6 +818,7 @@ text = "篝火 · 烤蟹"
 font_size = 48
 
 [node name="Campfire" type="Node3D" parent="ShoreLayout/Camp" unique_id=1535542115 instance=ExtResource("shore_2_oc0s1")]
+script = ExtResource("13_yyf32")
 
 [node name="AimPoint" type="Marker3D" parent="ShoreLayout/Camp" unique_id=831651605]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
@@ -850,6 +869,7 @@ mesh = SubResource("shore_BoxMesh_f8gyf")
 
 [node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=1077266786 instance=ExtResource("shore_4_t6lju")]
 transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.04)
+script = ExtResource("15_p0qc7")
 
 [node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/ButterflyKnifeStand" unique_id=1274727968]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
@@ -898,6 +918,7 @@ mesh = SubResource("shore_BoxMesh_f8gyf")
 
 [node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=771667180 instance=ExtResource("shore_6_1fn6p")]
 transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.04)
+script = ExtResource("15_p0qc7")
 fixed_blade = true
 
 [node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/FieldKnifeStand" unique_id=825359893]
@@ -947,6 +968,7 @@ mesh = SubResource("shore_BoxMesh_f8gyf")
 
 [node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=1495734821 instance=ExtResource("shore_7_yh3of")]
 transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.45557198, 0.34202012, -0.48480958, 0.8746197, -4.1075268e-08, 0.04, 0.94, -0.04)
+script = ExtResource("15_p0qc7")
 
 [node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/FoldingKnifeStand" unique_id=343106800]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
@@ -1046,6 +1068,150 @@ transform = Transform3D(-0.29913756, -0.1658146, 0.9396926, 0.8218737, 0.4555719
 
 [node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/BaseballBatStand" unique_id=1923945517]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="PistolStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=1351097821]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999996, 4.15)
+metadata/weapon_key = &"pistol"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=228151229]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "手枪"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=14537443]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/PistolStand/Counter" unique_id=1399866797]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/PistolStand/Counter/Body" unique_id=1052685164]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=144656591]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=1269756225]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=567556490]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=1423700051]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=1693061138]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/PistolStand" unique_id=751142587 instance=ExtResource("20_8i60p")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0.96, 0)
+
+[node name="RifleStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=1760184874]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999996, 5.7)
+metadata/weapon_key = &"rifle"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=361581597]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "步枪"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=837455584]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/RifleStand/Counter" unique_id=1505712011]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/RifleStand/Counter/Body" unique_id=1371301779]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=1437360978]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=1710660713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=1820867954]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=2039999211]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=917308203]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/RifleStand" unique_id=1796928996 instance=ExtResource("21_lc0ki")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0.98, 0)
+
+[node name="SniperStand" type="Node3D" parent="ShoreLayout/WeaponDisplays" unique_id=2016556708]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23, 2.8999996, 7.25)
+metadata/weapon_key = &"sniper"
+
+[node name="Sign" type="Label3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=729263466]
+transform = Transform3D(-4.371139e-08, 0, 1, 0, 1, 0, -1, 0, -4.371139e-08, 0.375, 0.716, 0)
+pixel_size = 0.004
+modulate = Color(0.95686275, 0.9019608, 0.74509805, 1)
+text = "狙击枪"
+font_size = 36
+outline_size = 5
+
+[node name="Counter" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=192739263]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_emul7")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/WeaponDisplays/SniperStand/Counter" unique_id=1243342843]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/WeaponDisplays/SniperStand/Counter/Body" unique_id=803725010]
+shape = SubResource("shore_BoxShape3D_kjf1x")
+
+[node name="Trestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=1455268476]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, -0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="RightTrestle" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=133641348]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38, 0.42)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_xntyf")
+
+[node name="DisplayMat" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=882511886]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.86, 0)
+material_override = SubResource("shore_StandardMaterial3D_kltq7")
+mesh = SubResource("shore_BoxMesh_nwiuy")
+
+[node name="Nameplate" type="MeshInstance3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=449199004]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.347, 0.716, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_BoxMesh_f8gyf")
+
+[node name="AimPoint" type="Marker3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=1821186005]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 0)
+
+[node name="Weapon" type="Node3D" parent="ShoreLayout/WeaponDisplays/SniperStand" unique_id=1368432497 instance=ExtResource("22_agfjx")]
+transform = Transform3D(-4.371139e-08, 0, -1, 0, 1, 0, 1, 0, -4.371139e-08, 0, 0.98, 0)
 
 [node name="Signs" type="Node3D" parent="ShoreLayout" unique_id=276809303]
 
@@ -1285,24 +1451,94 @@ text = "命中"
 font_size = 42
 outline_size = 8
 
+[node name="StrawDummy30m" type="Node3D" parent="ShoreLayout/PracticeTargets" unique_id=731204999]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 2.8999977, 1.55)
+
+[node name="Torso" type="Node3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m" unique_id=123606839]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.66, 0)
+
+[node name="Crossbar" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Torso" unique_id=1993543308]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.47, 0)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_ud5au")
+
+[node name="StrawBody" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Torso" unique_id=1355456288]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46, 0)
+material_override = SubResource("shore_StandardMaterial3D_1qa4d")
+mesh = SubResource("shore_CapsuleMesh_dyllq")
+
+[node name="StrawHead" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Torso" unique_id=1099076868]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+material_override = SubResource("shore_StandardMaterial3D_1qa4d")
+mesh = SubResource("shore_SphereMesh_3qiwo")
+
+[node name="Binding" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Torso" unique_id=1260592587]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.27, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_nfgjy")
+
+[node name="UpperBinding" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Torso" unique_id=2015287044]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.61, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_nfgjy")
+
+[node name="Target" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Torso" unique_id=2142947078]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.219, 0.46, 0)
+material_override = SubResource("shore_StandardMaterial3D_eicuo")
+mesh = SubResource("shore_CylinderMesh_gjra7")
+
+[node name="Foot" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m" unique_id=894116738]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+material_override = SubResource("shore_StandardMaterial3D_gukvl")
+mesh = SubResource("shore_BoxMesh_1ylct")
+
+[node name="Post" type="MeshInstance3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m" unique_id=1073666236]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+material_override = SubResource("shore_StandardMaterial3D_yss2g")
+mesh = SubResource("shore_BoxMesh_v2nxi")
+
+[node name="Body" type="StaticBody3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Post" unique_id=736117068]
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Post/Body" unique_id=1826251640]
+shape = SubResource("shore_BoxShape3D_nv3u8")
+
+[node name="Hurtbox" type="Area3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m" unique_id=1407528081]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.18, 0)
+collision_layer = 8
+collision_mask = 0
+monitoring = false
+
+[node name="Collision" type="CollisionShape3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m/Hurtbox" unique_id=1959514463]
+shape = SubResource("shore_CapsuleShape3D_wyo37")
+
+[node name="HitLabel" type="Label3D" parent="ShoreLayout/PracticeTargets/StrawDummy30m" unique_id=431523011]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.91, 0)
+visible = false
+pixel_size = 0.0035
+billboard = 1
+modulate = Color(1, 0.8901961, 0.5803922, 1)
+text = "命中"
+font_size = 42
+outline_size = 8
+
 [node name="WildlifeSpawns" type="Node3D" parent="ShoreLayout" unique_id=1146017618]
 
-[node name="Grass" type="Area3D" parent="ShoreLayout/WildlifeSpawns"]
-position = Vector3(11, 2.9, 0)
+[node name="Grass" type="Area3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1489060523]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 2.9, 0)
 collision_layer = 0
 collision_mask = 0
 monitoring = false
 monitorable = false
 script = ExtResource("wildlife_habitat")
 
-[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WildlifeSpawns/Grass"]
-rotation = Vector3(-1.5707964, 0, 0)
+[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WildlifeSpawns/Grass" unique_id=230975434]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0)
 depth = 2.0
 polygon = PackedVector2Array(-14, 13, 0, 15, 10, 8, 12.5, 3, 11.5, -8, 0, -13, -14, -11)
 debug_color = Color(0.46, 0.87, 0.31, 0.34)
 
-[node name="Beach" type="Area3D" parent="ShoreLayout/WildlifeSpawns"]
-position = Vector3(31, 1.2, -4)
+[node name="Beach" type="Area3D" parent="ShoreLayout/WildlifeSpawns" unique_id=1180518773]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 31, 1.2, -4)
 collision_layer = 0
 collision_mask = 0
 monitoring = false
@@ -1310,8 +1546,8 @@ monitorable = false
 script = ExtResource("wildlife_habitat")
 capacity = 3
 
-[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WildlifeSpawns/Beach"]
-rotation = Vector3(-1.5707964, 0, 0)
+[node name="Outline" type="CollisionPolygon3D" parent="ShoreLayout/WildlifeSpawns/Beach" unique_id=720546025]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0, 0)
 depth = 2.0
 polygon = PackedVector2Array(-6, 9, 0, 11, 7, 5, 9, -5, 6, -9, -1, -6, -5, -2)
 debug_color = Color(0.94, 0.72, 0.33, 0.34)
@@ -1369,13 +1605,23 @@ script = ExtResource("shore_10_0lnv5")
 species = 10
 
 [node name="CanoeMooring" type="Marker3D" parent="ShoreLayout" unique_id=1905263969]
-position = Vector3(45.35, 0.15, 7.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 45.35, 0.15, 7.5)
 
-[node name="Canoe" parent="ShoreLayout/CanoeMooring" instance=ExtResource("canoe")]
+[node name="Canoe" type="RigidBody3D" parent="ShoreLayout/CanoeMooring" unique_id=1651495450 instance=ExtResource("canoe")]
+process_physics_priority = -20
+collision_layer = 128
+mass = 175.0
+center_of_mass_mode = 1
+center_of_mass = Vector3(0, -0.18, 0)
+can_sleep = false
+freeze_mode = 1
+continuous_cd = true
+linear_damp = 0.1
+angular_damp = 0.15
+script = ExtResource("26_g5mdc")
 
-[node name="CanoeJetty" parent="ShoreLayout" instance=ExtResource("jetty")]
-position = Vector3(40.85, 0.53, 7.5)
+[node name="CanoeJetty" type="StaticBody3D" parent="ShoreLayout" unique_id=1653645824 instance=ExtResource("jetty")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40.85, 0.53, 7.5)
 
-[node name="RespawnCabin" parent="ShoreLayout" instance=ExtResource("respawn_cabin")]
-position = Vector3(27.7, 2.84, 5.8)
-rotation = Vector3(0, -1.5707963, 0)
+[node name="RespawnCabin" type="StaticBody3D" parent="ShoreLayout" unique_id=150961188 instance=ExtResource("respawn_cabin")]
+transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, 27.7, 2.84, 5.8)

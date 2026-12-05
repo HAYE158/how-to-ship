@@ -14,6 +14,77 @@ const INK := Color("#eef9ed")
 const MINT := Color("#9ce8d3")
 const GOLD := Color("#ffd58c")
 
+
+class FirearmCrosshair extends Control:
+	var spread_px := 6.0
+	var settled := false
+	var hit_timer := 0.0
+	var hit_headshot := false
+	var instant_timer := 0.0
+
+	func _process(delta: float) -> void:
+		var dirty := false
+		if hit_timer > 0.0:
+			hit_timer = maxf(0.0, hit_timer - delta)
+			dirty = true
+		if instant_timer > 0.0:
+			instant_timer = maxf(0.0, instant_timer - delta)
+			dirty = true
+		if dirty:
+			queue_redraw()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var gap := clampf(spread_px, 4.0, 96.0)
+		var len_px := 9.0
+		var main_col := Color("#9ce8d3") if settled else Color("#eef9ed")
+		var outline := Color(0.06, 0.10, 0.12, 0.85)
+		var dirs := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+		for d: Vector2 in dirs:
+			var p0 := c + d * gap
+			var p1 := c + d * (gap + len_px)
+			draw_line(p0, p1, outline, 4.0, true)
+			draw_line(p0, p1, main_col, 2.0, true)
+		draw_circle(c, 1.6, main_col)
+
+		if hit_timer > 0.0:
+			var alpha := clampf(hit_timer / 0.18, 0.0, 1.0)
+			var hcol := Color(1.0, 0.86, 0.35, alpha) if hit_headshot else Color(0.95, 0.98, 0.94, alpha)
+			var s := 11.0 if hit_headshot else 7.5
+			var inner := 3.5
+			var width := 2.8 if hit_headshot else 2.0
+			for diag: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				var dn := diag.normalized()
+				draw_line(c + dn * inner, c + dn * s, hcol, width, true)
+
+
+class SniperScopeOverlay extends Control:
+	var zoom_label := "2.5×"
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var radius := minf(size.x, size.y) * 0.43
+		var dark := Color(0.04, 0.07, 0.09, 0.94)
+		# 外围暗角（用四块矩形 + 环形圆弧遮蔽）
+		draw_rect(Rect2(0, 0, size.x, maxf(0.0, c.y - radius)), dark)
+		draw_rect(Rect2(0, c.y + radius, size.x, maxf(0.0, size.y - (c.y + radius))), dark)
+		draw_rect(Rect2(0, c.y - radius, maxf(0.0, c.x - radius), radius * 2.0), dark)
+		draw_rect(Rect2(c.x + radius, c.y - radius, maxf(0.0, size.x - (c.x + radius)), radius * 2.0), dark)
+		draw_arc(c, radius + 90.0, 0.0, TAU, 64, dark, 180.0, true)
+		# 黄铜与航海刻度环
+		draw_arc(c, radius, 0.0, TAU, 64, Color("#e5bc6c"), 3.0, true)
+		draw_line(Vector2(c.x - radius, c.y), Vector2(c.x + radius, c.y), Color(0.10, 0.14, 0.16, 0.85), 1.5, true)
+		draw_line(Vector2(c.x, c.y - radius), Vector2(c.x, c.y + radius), Color(0.10, 0.14, 0.16, 0.85), 1.5, true)
+		for step in range(-4, 5):
+			if step == 0:
+				continue
+			var off := float(step) * (radius * 0.16)
+			var tick := 8.0 if abs(step) % 2 == 0 else 5.0
+			draw_line(Vector2(c.x + off, c.y - tick), Vector2(c.x + off, c.y + tick), Color("#ffd58c"), 1.5, true)
+			draw_line(Vector2(c.x - tick, c.y + off), Vector2(c.x + tick, c.y + off), Color("#ffd58c"), 1.5, true)
+		draw_circle(c, 2.2, Color("#9ce8d3"))
+
+
 var menu: PanelContainer
 var player_panel := PlayerPanel.new()
 var _room: Label
@@ -27,6 +98,14 @@ var _roast_status: Label
 var _heat_bar: ProgressBar
 var _window_bar: ProgressBar
 var _reticle: Label
+var _crosshair: FirearmCrosshair
+var _scope_overlay: SniperScopeOverlay
+var _scope_zoom_label: Label
+var _instant_scope_label: Label
+var _ammo_panel: PanelContainer
+var _ammo_label: Label
+var _firearm_active := false
+var _rowing_hidden := false
 var _hit_flash: Tween
 var _address: LineEdit
 var _host: Button
@@ -64,6 +143,38 @@ func _ready() -> void:
 	_reticle.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_KEEP_SIZE)
 	_reticle.offset_left = -8
 	_reticle.offset_top = -16
+
+	_scope_overlay = SniperScopeOverlay.new()
+	_scope_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(_scope_overlay)
+	_scope_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_scope_overlay.hide()
+
+	_scope_zoom_label = _label("2.5×", 18, GOLD)
+	_scope_overlay.add_child(_scope_zoom_label)
+	_scope_zoom_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_scope_zoom_label.offset_left = 110
+	_scope_zoom_label.offset_top = 86
+
+	_crosshair = FirearmCrosshair.new()
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(_crosshair)
+	_crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_crosshair.hide()
+
+	_instant_scope_label = _label("瞬镜命中!", 18, MINT)
+	ui.add_child(_instant_scope_label)
+	_instant_scope_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_instant_scope_label.offset_left = -46
+	_instant_scope_label.offset_top = 34
+	_instant_scope_label.hide()
+
+	var ammo_body := _dock(ui, Control.PRESET_BOTTOM_RIGHT, Vector4(-224, -104, -22, -22))
+	_ammo_panel = ammo_body.get_parent() as PanelContainer
+	_ammo_label = _label("", 18, GOLD)
+	_ammo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	ammo_body.add_child(_ammo_label)
+	_ammo_panel.hide()
 
 	var bottom := VBoxContainer.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -244,16 +355,76 @@ func _roast_bar(parent: Container, range_ms: int, color: Color) -> ProgressBar:
 	return bar
 
 
+func update_firearm_hud(
+	active: bool,
+	weapon_label: String,
+	mag: int,
+	mag_size: int,
+	reloading: bool,
+	reload_remaining_sec: float,
+	spread_deg: float,
+	fov_deg: float,
+	settled: bool,
+	scope_active: bool,
+	zoom_level: float,
+	rowing: bool
+) -> void:
+	_firearm_active = active
+	_rowing_hidden = rowing
+	var ui_blocked := menu.visible or player_panel.visible or rowing
+	var show_gun := active and not ui_blocked
+	_scope_overlay.visible = show_gun and scope_active
+	if _scope_overlay.visible:
+		_scope_zoom_label.text = "%.1f×  [Shift / 滚轮切换]" % zoom_level
+	_crosshair.visible = show_gun and not scope_active
+	_reticle.visible = not show_gun and not ui_blocked
+	_ammo_panel.visible = show_gun
+	if show_gun:
+		var vh := float(get_viewport().get_visible_rect().size.y)
+		if vh <= 0.0:
+			vh = 720.0
+		var half_fov := deg_to_rad(maxf(fov_deg, 10.0) * 0.5)
+		_crosshair.spread_px = (tan(deg_to_rad(spread_deg)) / tan(half_fov)) * (vh * 0.5)
+		_crosshair.settled = settled
+		_crosshair.queue_redraw()
+		if reloading:
+			_ammo_label.text = "%s  换弹 %.1fs" % [weapon_label, maxf(reload_remaining_sec, 0.0)]
+			_ammo_label.add_theme_color_override("font_color", MINT)
+		else:
+			_ammo_label.text = "%s  %d / ∞" % [weapon_label, mag]
+			_ammo_label.add_theme_color_override("font_color", Color("#ff8a7a") if mag == 0 else (GOLD if mag <= maxi(1, mag_size / 4) else INK))
+	_instant_scope_label.visible = show_gun and _crosshair.instant_timer > 0.0
+
+
+func show_firearm_hit(is_headshot: bool, is_instant_scope := false) -> void:
+	_crosshair.hit_timer = 0.22 if is_headshot else 0.15
+	_crosshair.hit_headshot = is_headshot
+	if is_instant_scope:
+		_crosshair.instant_timer = 0.65
+		_instant_scope_label.show()
+	_crosshair.queue_redraw()
+
+
 func set_menu_open(open: bool) -> void:
 	menu.visible = open
-	_reticle.visible = not open and not player_panel.visible
+	var ui_blocked := open or player_panel.visible or _rowing_hidden
+	_reticle.visible = not ui_blocked and not _firearm_active
+	_crosshair.visible = not ui_blocked and _firearm_active and not _scope_overlay.visible
+	if open:
+		_scope_overlay.hide()
+		_ammo_panel.hide()
 	if not open:
 		_address.release_focus()
 
 
 func set_player_panel_open(open: bool, avatar: DockhandAvatar, game_id: String) -> void:
 	player_panel.set_open(open, avatar, game_id)
-	_reticle.visible = not open and not menu.visible
+	var ui_blocked := open or menu.visible or _rowing_hidden
+	_reticle.visible = not ui_blocked and not _firearm_active
+	_crosshair.visible = not ui_blocked and _firearm_active and not _scope_overlay.visible
+	if open:
+		_scope_overlay.hide()
+		_ammo_panel.hide()
 
 
 func update_room(title: String, detail: String, offline: bool) -> void:

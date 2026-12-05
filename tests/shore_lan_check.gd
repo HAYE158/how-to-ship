@@ -89,6 +89,7 @@ func _run() -> void:
 	await _check_deep_fish()
 	await _kill_and_loot()
 	await _check_fox()
+	await _check_firearms()
 	await _race_for_drop()
 	await _share_canoe()
 	await _rejoin()
@@ -433,6 +434,72 @@ func _check_fox() -> void:
 	if _host:
 		_coast._wildlife.fox_digest_seconds = 15.0
 	await _meet(&"fox_snatch_done")
+
+
+func _check_firearms() -> void:
+	# T-38 LAN: 拾取手枪/步枪、第三人称持枪姿态区分、权威开火扣弹与 Q 丢弃抢拾不复制
+	if not _host:
+		await _near_prop(&"pistol")
+		_coast._send_action(&"pistol")
+	else:
+		await _near_prop(&"rifle")
+		_coast._send_action(&"rifle")
+	await _until("T-38 guest pistol and host rifle pickup replicate", func():
+		return _items(_guest_id).has(Item.PISTOL) and _items(1).has(Item.RIFLE))
+	if not _host:
+		_coast._send_action(&"select", _items(_guest_id).find(Item.PISTOL))
+	else:
+		_coast._send_action(&"select", _items(1).find(Item.RIFLE))
+	await _until("T-38 held firearm states replicate on both peers", func():
+		return _state(_guest_id).get("held") == Item.PISTOL and _state(1).get("held") == Item.RIFLE)
+	var peer_actor: Player = _coast._remote_players.get(_peer_id)
+	if _host:
+		await _until("T-38 host sees guest third-person pistol single-hand stance", func():
+			return peer_actor != null and peer_actor.is_holding(&"pistol") and not peer_actor._world_arms.use_left_hand)
+	else:
+		await _until("T-38 guest sees host third-person rifle two-hand stance", func():
+			return peer_actor != null and peer_actor.is_holding(&"rifle") and peer_actor._world_arms.use_left_hand)
+	await _meet(&"firearms_equipped")
+
+	if not _host:
+		var eye := _player.global_position + Vector3.UP * 1.55
+		_coast._send_fire_intent(&"pistol", eye, Vector3.LEFT, false)
+	await _until("T-38 authoritative pistol shot deducts exactly 1 round on both peers", func():
+		return int(_state(_guest_id).get("ammo", {}).get("pistol", 12)) == 11)
+	await _meet(&"firearm_shot_synced")
+
+	# Guest Q 丢弃手枪，双人同时 E 抢拾验证不复制
+	if not _host:
+		await _place(Vector3(15.5, 2.9, 2.8))
+		_player.camera_rig.rotation.y = -PI / 2.0
+		await _pause(0.25)
+		_coast._send_action(&"drop", Item.PISTOL)
+	await _until("T-38 guest Q drops pistol in both worlds", func(): return _loose_token(Item.PISTOL) > 0)
+	var ptoken := _loose_token(Item.PISTOL)
+	var ppos: Vector3 = _coast._wildlife._drops[ptoken].root.global_position
+	await _place(ppos + Vector3(0.75, 0, 0))
+	await _meet(&"pistol_race")
+	_coast._send_action(&"loot", ptoken)
+	await _until("T-38 contested pistol drop consumed once", func(): return _loose_token(Item.PISTOL) == 0)
+	_coast._send_action(&"loot", ptoken)
+	await _pause(0.20)
+	_check(_items(1).count(Item.PISTOL) + _items(_guest_id).count(Item.PISTOL) == 1,
+			"T-38 competing pistol pickup produces exactly one pistol")
+	await _meet(&"pistol_race_checked")
+	# 清理测试枪械并恢复 Guest 军刀手持，保障后续 _race_for_drop 顺畅
+	if _host:
+		for pid in [1, _guest_id]:
+			var angler = _coast._anglers[pid]
+			for idx in range(angler.items.size()):
+				if angler.items[idx] in [Item.PISTOL, Item.RIFLE, Item.SNIPER]:
+					angler.items[idx] = Item.EMPTY
+		var g_angler = _coast._anglers[_guest_id]
+		if g_angler.items.has(Item.FIELD_KNIFE):
+			g_angler.active = g_angler.items.find(Item.FIELD_KNIFE)
+		_coast._publish()
+	await _until("T-38 test firearms cleaned up", func():
+		return _items(1).count(Item.RIFLE) == 0 and _items(1).count(Item.PISTOL) + _items(_guest_id).count(Item.PISTOL) == 0)
+	await _meet(&"firearms_done")
 
 
 func _kill_and_loot() -> void:
