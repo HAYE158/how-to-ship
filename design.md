@@ -4,8 +4,8 @@
 
 | 项目 | 说明 |
 |---|---|
-| 版本 / 状态 | v0.13 · 2026-12-04 · 在 v0.12 基础上补充动物转向渐变速、起停与 L-21–L-23 移动动画打磨设计，确认 M4 批量与蜜獾髋枢轴重组；正式版设计待人工评审 |
-| 依据 | [PRD v0.2.18](<PRD.md>)、[长期优化计划](<docs/长期优化计划.md>)、[每日任务书](<docs/daily_task_2026-12-04.md>)、[Design 模板](<docs_prompt/02-design.md>)。 |
+| 版本 / 状态 | v0.15 · 2026-12-05 · 在 v0.14 基础上定案枪械升级（A 骨架 + C 薄手感层 + B 首杀解锁、D 暂缓）：每枪固定 1 槽、改件免费（随枪附送/首杀解锁）、熊铁匠界面（3D 旋转展示 + 挂载显示 + 单选可卸下）、凭证 60s 回收、改件技能（破裂钳）进 Demo；含 §4.7 与 `WeaponModDef` / `ModUnlockDef` / `UnlockToken` 数据、`mod_unlocked` / `mod_picked` 契约 |
+| 依据 | [PRD v0.2.20](<PRD.md>)、[长期优化计划](<docs/长期优化计划.md>)、[每日任务书](<docs/daily_task_2026-12-05.md>)、[Design 模板](<docs_prompt/02-design.md>)。 |
 | 环境 | Windows；Godot 4.7.x、带类型标注的 GDScript、房主权威。测试期用 ENet 局域网直连，正式版目标 Steam P2P。具体插件、导出模板组合以两机实测为准。 |
 | 深度 | M0–M2：第一岛公开 Demo 可拆任务；M3：第二岛内部验证后才扩岛；M4：终战与移动观感打磨；M5：发布回归。正式版目标五岛、1–4 人、简中/英文、键鼠/手柄。 |
 
@@ -58,6 +58,9 @@ GameRoot (Node)
 |---|---|---|
 | Player / CharacterBody3D | player_actor.gd | InteractionSensor、PlayerInventory、EquipStateMachine、PlayerVitals、PlayerSwim、SkillSlots[2]、相机挂点；控制分离于角色外观，死亡后解绑输入。物品与动作细节见 §4。 |
 | MeleeWeapon / Node3D | melee_weapon.gd | 世界模型、第一人称视图模型、正交相机物品栏图标、动作模组（小刀刺/球棍挥/木棍）；命中窗口由 AnimationPlayer 驱动。 |
+| FirearmWeapon / Node3D | firearm_weapon.gd | 手枪/步枪/狙击枪：`view_model`、`world_model`、共用 `albedo` 与正交相机物品栏图标（`pistol/rifle/sniper.png`）；统一挂点 `MuzzleSocket`、`GripSocket`、`OffhandSocket`（长枪）与狙击 `ScopeCamera`；本地驱动枪口火光、后坐力微抬、准星扩散与换弹动画，射击命中与扣弹走房主权威。装备改件后按 `FirearmDef + 改件 + 熟练度` 重算手感参数，伤害与命中不变。 |
+| BearBlacksmith / Node3D | bear_blacksmith.gd | 熊铁匠：钳将军首杀后开放，与兔子向导分开（熊模型后补）。用点数卖枪、切换改件、展示改件技能；面板 = 上方 `SubViewport` 枪模型（顺时针旋转 + 上下浮动 + 选中改件的挂载件）+ 下方灰底单选改件栏（再点一次清空槽位）；不参与战斗结算。 |
+| UnlockToken / Area3D | unlock_token.gd | 首杀悬浮凭证：直接复用该改件的 `world_model` 与 `WorldItem` 高亮、提示锚点、拾取区，但 `grants_inventory=false`；TTL `60s` 自动淡出回收；拾取只发一次 `mod_picked` 确认事件并移除，不写 `ItemData` / `InventorySlot`。 |
 | Camp / Node3D | camp.gd | Seat[4]、CraftStation、UpgradeZone、领取点、AnimationPlayer；等级决定篝火/小屋等设施，不由动画发放奖励。 |
 | GuideRabbit / CharacterBody3D | guide_rabbit.gd | 对话区、名牌、商兑菜单；与普通兔不同实体 ID，建议不可攻击、不可计入兔子隐藏任务。每人独立对话。 |
 | FishingZone / Area3D | fishing_zone.gd | 水域标签、钓点、捕获表；木杆专用目标与正式鱼竿分表，深海召唤不属于普通掉落表。 |
@@ -87,7 +90,7 @@ GameRoot (Node)
 | ③ 用近战武器击倒 Boss 蜜獾 | 首胜事务同时记录击倒、结清挑战资格并生成一把钥匙（升级道具）掉落，不改营地等级。 | 硬直窗口可近身刺击或挥击；普通蜜獾和重复击倒不发钥匙。 |
 | ④ 在营地使用钥匙 | 检查等级、道具及非战斗状态；占座者移到安全点，锁交互并广播砸落过场；提交升级后保存，解锁 1 级小屋、正式鱼竿、简易厨房。 | 无钥匙/战斗中只提示；过场无伤。升级事务可恢复，重复使用不再扣物。 |
 | ⑤ 1 级营地每人免费领一把手枪；可用点数买冲浪板；内陆开始刷普通蜜獾 | 手枪按房主世界 × 玩家 ID 记领，冲浪板以营地等级开放购买，不检查钳将军首胜。普通蜜獾血量略低于 Boss。 | 领枪不重复；未购板仍可在沙滩打钳将军。 |
-| ⑥ 在沙滩／浅海用手枪打钳将军 | 徒步或用冲浪板机动，手枪打砸钳后的关节；首胜授予团队首船并开放召船，不发冲浪板。 | 板越入深海会沉，不能借此开启深海内容；炮位礁槽打法留到获船后复战。 |
+| ⑥ 在沙滩／浅海用手枪打钳将军 | 徒步或用冲浪板机动，手枪打砸钳后的关节；首胜授予团队首船并开放召船，不发冲浪板；同事务写手枪改件资格、生成悬浮凭证，并开放熊铁匠。 | 板越入深海会沉，不能借此开启深海内容；炮位礁槽打法留到获船后复战。 |
 | ⑦ 驾船至深海，用正式鱼竿钓起夺命三头鲨 | 全队先见水面预警再开战，无需另购鲨鱼召唤物；击败后房主提交离岛资格。 | 多线同钓只生成一只；超时撤退可再钓，不回滚装备。公开 Demo 在离岛结算收束；完整构建才加载第二岛。 |
 
 上述顺序是玩家体验路径，不代表每一步都要加隐藏进度锁。后续岛由 `IslandDef` 分别指定升级精英、水上守关者及目的地；离岛事件只读取资格，不调用营地升级。营地等级、已购装备跨岛保留。
@@ -96,7 +99,7 @@ GameRoot (Node)
 
 - **会话：** 启动 → 主菜单 → 大厅（单人可直开）→ 加载房主世界 → 游玩 → 离岛结算 → 下一岛/结束。联机打开菜单不暂停房主模拟；房主退出则结束会话，重开取最后成功存档。
 - **战斗：** 蜜獾精英接近撕咬 → 半血蓄力 → 原地旋转放刺 → 硬直；0 级近战武器在旋转后硬直反击。钳将军抬钳 → 砸空 → 关节暴露 → 恢复；礁槽可额外延长暴露，但不要求船。三头鲨共享总血量，分头冲撞/喷流/侧袭，浅水压缩冲撞距离。单人可停船换炮位或用个人武器，不要求同时占两席。
-- **经济：** 原料入库 → 核对配方 → 同次提交扣料和加点；鱼肉 10、兽肉 12、拼盒 28 为测试初值，不是木杆钓物定价。小型动物击杀后拾取整尸，中型以上按掉落表生成一个掉落组，二者都由房主裁决归属。缺料显示来源；单品即时卖，不排队、不配送。商店有未解锁/可购买/已拥有三态，代际资格来自对应精英，点数不能越代。精英首胜奖励可与选配资格并存，不默认额外发一把枪。
+- **经济：** 原料入库 → 核对配方 → 同次提交扣料和加点；鱼肉 10、兽肉 12、拼盒 28 为测试初值，不是木杆钓物定价。小型动物击杀后拾取整尸，中型以上按掉落表生成一个掉落组，二者都由房主裁决归属。缺料显示来源；单品即时卖，不排队、不配送。商店有未解锁/可购买/已拥有三态，代际资格来自对应精英，点数不能越代。精英首胜奖励可与选配资格并存，不默认额外发一把枪；改件不售卖——基础改件随枪附送、专属改件随首杀直接获得，首杀同时写资格并生成悬浮凭证，拾取只做确认。
 - **倒地：** 存活 → 倒地计时 → 被拾起 → 手投/装炮 → 命中则安全点默认生命复活，落空则等原计时回营。超时、沉船、投出竞态以同一死亡序号裁决；单人直接走计时路径，不扣点。
 - **技能：** 营地配置冲刺、加速跑；离开配置区锁装配。可用 → 执行 → 冷却 → 可用。大型载具弹射和自爆走载具技能入口；小型载具、手操武器只留扩展槽。自爆和毁船不能各发一次伤害。
 - **木舟**　码头按 `E` 登船 → 对准船尾座位按 `E` 坐下 → `W` 前进、`S` 全速后退、`A/D` 转向 → `E` 起身 → 靠泊停稳后按 `E` 返回码头。乘客在甲板自由行动，随船体加速和转向。房主模拟，客户端插值。
@@ -112,6 +115,9 @@ GameRoot (Node)
 | `request(cmd_id: String, actor_id: String, verb: StringName, args: Dictionary)` | 输入/交互 → 房主路由 | 按 verb 校验参数、身份、距离、座位、冷却；actor 必须与连接身份匹配。拒绝回同一 cmd_id 及本地化原因键。 |
 | `ledger_committed(tx_id: String, revision: int, delta: Dictionary)` | 房主交易 → 复制、HUD、保存 | 扣料、加点、转移、发权作为整体提交；客户端按版本应用，不靠 HUD 回调写账。 |
 | `encounter_changed(instance_id: String, kind: StringName, phase: StringName, tick: int)` | 遭遇 → 复制、音画、计时 UI | 召唤、预警、开战、撤退、胜利；只有房主胜利事务读首胜表。 |
+| `mod_unlocked(tx_id: String, weapon_id: StringName, mod_id: StringName, source: StringName)` | 首杀事务 → 复制、HUD、熊铁匠 | 队伍资格与首胜同事务提交；熊铁匠面板据此刷新。`source=first_clear` 时 `UnlockToken` 已在同一事务生成；该改件的技能随所有权自动生效，不单独发资格；横幅不在此事件弹出。 |
+| `mod_picked(tx_id: String, token_id: String, actor_id: String)` | 凭证 → 复制、HUD | 资格早已存在，本事件只做确认演出：全队横幅一次并移除世界实体；重连、重载不重放。 |
+| `mastery_changed(actor_id: String, weapon_id: StringName, counter: int, rank: int)` | 房主 → 该玩家 HUD、武器面板 | 只影响该玩家的手感参数；不写伤害、不代替代数、不广播全队。 |
 | `camp_transition(tx_id: String, level: int, phase: StringName, tick: int)` | 营地 → 座位/演出/复制 | 准备、砸落、完成；相同事务不再播放或发奖。 |
 | `revive_resolved(death_id: String, actor_id: String, position: Vector3, hit: bool)` | 战斗 → 玩家/表现 | 命中时房主一次裁决伤害和复活；未命中不据此创建角色。 |
 | `world_snapshot(tick: int, revision: int, entities: Array)` | 房主 → 客户端 | 载具位置/速度按快照插值，关键事务可靠有序；丢位置包不重放交易。 |
@@ -128,7 +134,7 @@ GameRoot (Node)
   * `can_drop: bool = true`
   * `world_model: PackedScene`（地面掉落与队友可见的世界模型，必须与贴图配套交付）
   * `view_model: PackedScene`（第一人称手持视图模型，与 `world_model` 共用贴图与配色）
-  * `icon: Texture2D`（快捷栏与商店图标；近战武器用现有正交相机渲染，外观必须与模型一致）
+  * `icon: Texture2D`（快捷栏与商店图标；近战武器与枪械均用现有正交相机渲染，外观必须与模型一致）
   * `albedo: Texture2D`（该物品的贴图；两个模型的内嵌材质引用同一份，不另存第二套）
   * `lod_model: PackedScene`（可选低模，轮廓与比例须与主模型一致）
 * **`PlayerInventory`（组件，挂于玩家节点下）**：
@@ -170,17 +176,52 @@ GameRoot (Node)
 * **进食**：进食生效帧由本地动画触发请求，房主校验持有的食物后扣减槽位并结算 `PlayerVitals`，同步动作状态给其余客户端播放。
 * **存档边界**：仅持久化 `slot_capacity` 与各槽位内的 `item_id`、数量等稳定数据；临时手持物（`overflow_held_item`）与双手搬运状态不直接写为节点引用。
 
+### 4.6 枪械射击、类《无畏契约》小偏移后坐力与急停机制（v0.14）
+
+* **持姿与挂点规范**：手枪归入 `HoldCategory.PISTOL`，步枪与狙击枪归入 `HoldCategory.TWO_HAND_LONG`。三把枪均交付 `view_model` 与 `world_model`（共用同一 `albedo` 贴图），统一预留 `MuzzleSocket`、`GripSocket`、`OffhandSocket`（长枪）及狙击 `ScopeCamera` 参考点；物品栏图标由现有正交相机渲染至 `assets/UI/item_icons/{pistol,rifle,sniper}.png` 并注册进 `shore_items.gd` 与 `shore_hotbar.gd`。
+* **急停收敛与散布模型**：
+  * 角色水平速度 `< 0.6 m/s` 且落地时视作静止/急停状态，当前散布角以 `counter_strafe_recover_sec`（`0.12–0.18s`）线性/指数收敛回 `base_spread_deg`（手枪 `0.15°`、步枪 `0.08°`、狙击开镜 `0.02°`）；移动或滞空时按 `move_spread_deg`（`1.80° / 3.20° / 6.50°`）实时放大散布，并同步驱动动态准星外扩。
+* **小偏移可控后坐力曲线**：
+  * 每次射击累加 `recoil_pitch`（纵向温和线性上抬：手枪 `+0.65°`、步枪前 3 发 `+0.45°` / 后续 `+0.60°`、狙击 `+2.20°` 视觉上跳）与严格收敛的 `recoil_yaw`（横向小区间随机：手枪 `±0.15°`、步枪前 3 发 `±0.10°` / 后续 `±0.35°`、狙击 `±0.05°`），总偏移受 `max_recoil_deg`（`2.40° / 3.60° / 2.20°`）封顶，避免扫射失控。
+  * 停火后经 `recoil_reset_sec`（`0.22 / 0.30 / 0.45s`）平滑回正；狙击枪在拉栓冷却（`1.33s`）期间自动完成回正。
+* **换弹与瞄准（ADS）**：
+  * 按 `R` 触发换弹，切槽或触发高优先级交互时打断换弹且不补弹匣；步枪右键 `1.2×` 微缩散布，狙击枪右键 `2.5× / 4.5×` 开镜并预留瞬镜判定窗口。
+* **房主权威与客户端手感边界**：
+  * 客户端本地即时响应开火音效、枪口火光、拉栓/换弹动画、视角微抬与动态准星反馈；
+  * 客户端向房主发送 `fire_weapon(cmd_id, weapon_id, muzzle_origin, aim_dir, ads_state, client_tick)` 意图；房主校验持枪状态、弹匣余弹、射速冷却、换弹锁与最大角度合理性后，在房主物理世界执行射线与部位（弱点/爆头）命中判定、扣弹与伤害结算，广播弹道/受击与弹药同步事件，杜绝客户端自报必中或绕过射速限制。
+
+### 4.7 枪械升级、改件、改件技能与熟练度（v0.15）
+
+**成长四层与权威边界。** 与 PRD §6 一一对应：代数决定 `tier_cap`（纵向上限）、点数决定可购买枪械（横向）、首杀决定可解锁的改件（含其技能）（限定）、熟练度按玩家自身记录提升手感。点数不卖改件；改件与改件技能都不占玩家技能槽；伤害、扣弹与命中始终由房主裁决。
+
+**改件所有权与槽位。** 每把枪固定 1 槽（`mod_slot_count = 1`）。基础改件随购买该枪一次性写入队伍 `owned_mods`；专属改件随首杀直接写入。改件不售卖、不进背包、不进 `ItemData`；`equipped_mods: Dictionary[weapon_id → mod_id]` 每枪最多 1 项，装拆只写 `PlayerRecord`，不改世界账本。
+
+**熊铁匠与界面。** `BearBlacksmith` 在钳将军首杀后开放（熊模型后补）。面板由 `SubViewport` 的 3D 展示区（枪 `world_model` 顺时针约 `15°/s`、正弦上下浮动 ±`0.04m`、周期 `3.6s`）与 2D 改件单选栏组成：默认灰色格子、选中格背景与边框高亮、图标 ×`1.1`、右下角绿色 `√`；再点一次已选中的改件即卸下（允许空槽）；选中时按 `attach_socket` 在枪模型上显示该改件的挂载件（未配 `attach_model` 则只改数值、不显示）。点击即装配，切换不耗点数；战斗与掌舵中拒绝打开或换装。面板只读 `entitlements` / `owned_mods`、写 `PlayerRecord`。
+
+**首杀解锁状态机。** `encounter_won(first_clear)` → 同一事务写 `first_clears`；若配了 `first_clear_mod_unlock_id`，写 `owned_mods` 并生成 `UnlockToken`（`grants_inventory=false`，TTL `60s`）；随后广播 `mod_unlocked`。`token_pickup` 由房主校验后移除实体、广播 `mod_picked`，HUD 一次全队横幅。**拾取、超时回收、从未拾取都不回滚资格**；熊铁匠面板以 `NEW` 标记兜底。
+
+**改件技能（Demo 实装破裂钳）。** 技能挂在改件上（`WeaponModDef.weapon_skill_id`，每件最多 1 个），装备即生效、卸下失效；技能键独立、冷却制、不耗点数；客户端预测表现，房主校验冷却与效果。Demo 只实装破裂钳的「破甲射击」（暂名），其余改件只留字段；技能不占玩家两个主动槽。
+
+**熟练度（每名玩家各自）。** 每把枪 2–3 个里程碑，计数器按玩家记录：爆头、瞬镜命中、急停命中、连杀。达标自动提升并写 `PlayerRecord.mastery`，奖励只作用于 `base_spread_deg`、`counter_strafe_recover_sec`、`recoil_reset_sec`、`ads_zoom_levels`、`reload_sec` 这些手感项，**不加 `base_damage`**；加成有上限，与改件叠加后仍受 `max_recoil_deg` 等上限约束。熟练度不消耗点数、不占技能槽、不广播全队。
+
+**数值组合顺序。** 最终参数 = `FirearmDef` 基础值 → 熟练度手感加成 → 改件 `stat_deltas` / `drawback_deltas` → 改件技能的限时效果，逐项 clamp 到配置上下限；计算在房主完成并随装备快照下发，客户端用同一份配置本地重算准星表现，避免双端手感分叉。
+
+**Demo 边界。** 破裂钳及其「破甲射击」技能、熊铁匠界面进 Demo；其余改件的 `weapon_skill_id` 只留接口。
+
 ## 5. 数据结构与持久化设计
 
 | 数据 / 类型 | 必要字段与不变量 |
 |---|---|
-| `IslandDef / EncounterDef`（Resource） | `id, zones, camp_elite_id, water_boss_id, first_clear_rewards, first_clear_drop_id, next_island_id, feature_flags`。首岛额外登记钳将军船权；第五岛目的地为终局。Boss 蜜獾首杀钥匙通过 `first_clear_drop_id` 生成高亮悬浮掉落，不写入普通 `loot_table`。 |
+| `IslandDef / EncounterDef`（Resource） | `id, zones, camp_elite_id, water_boss_id, first_clear_rewards, first_clear_drop_id, first_clear_mod_unlock_id, next_island_id, feature_flags`。首岛额外登记钳将军船权；第五岛目的地为终局。Boss 蜜獾首杀钥匙通过 `first_clear_drop_id` 生成高亮悬浮掉落，不写入普通 `loot_table`；`first_clear_mod_unlock_id` 为空表示该场首杀不发改件（如三头鲨只发离岛资格）。 |
 | `SpeciesDef / RodDef / RecipeDef`（Resource） | `SpeciesDef`：物种、层级（小/中/大）、生态容量、`max_hp`（测试期统一 10）、行为、`motion_template`（`LOBSTER_WALK / CRAB_STRAFE / RABBIT_HOP / FOX_PROWL` 等）、`behavior_params`（`prey_perception_radius` 捕食感知、`pounce_radius` 跃扑起跳、`player_alert_radius` 玩家触发蛰伏、`digest_seconds` 叼兔消化测试初值 15、`carry_on_hit=true` 受非致死攻击保持叼取、`turn_rate_max` / `turn_accel` / `turn_decel` / `speed_accel` / `speed_decel` / `turn_in_place` 转向与起停参数；L-21 原型期先放测试常量，调优后迁入）、可选肢体节点映射与 `MouthSocket` 挂点、`corpse_item_id`（小型整尸道具）或 `loot_table`（中型以上），必带 `world_model, albedo, icon`；加载时校验 `player_alert_radius > prey_perception_radius`；生态实例、尸体与掉落共用同一模型。竿具目标标签和区域；配方原料数量、点数、最低设施与来源提示键。普通与首领蜜獾分 ID、刷新池、奖励表；Boss 首胜奖励不写入 `loot_table`。 |
 | `LootTable / LootEntry`（Resource） | `entries:Array[{item_id, min, max, chance, guaranteed}]`；先授予 `guaranteed` 项，再对非必给项按 chance 各 roll 一次，结果合并为一个 `LootBundle`；每只动物死亡只执行一次掉落事务；小型物种不使用本表，直接生成 `corpse_item_id` 对应的尸体。本期只配 `guaranteed` 项，稀有项不配置。 |
 | `GearDef / SkillDef / VehicleDef`（Resource） | 最低营地等级、价格、`world_model/view_model/ortho_icon`、`weapon_action_id`、攻击动作（小刀刺、球棍挥，木棍动作待调）、测试伤害 10；载具类型（帆船/木舟）、座位（划桨/站立）、浮力探测点、前进/后退速度、通航区和越界行为（冲浪板：浅海通航、入深海沉没；船：允许进深海）、冷却与座位。技能独立配置载体、冷却与落点。 |
+| `FirearmDef / WeaponUpgradeDef`（Resource，v0.15） | `FirearmDef`：挂接于 `ItemData / GearDef`，含 `fire_mode`（半自动/全自动/栓动）、`base_damage`、`headshot_mult`、`test_damage_override`（测试期可切 10 伤）、`fire_rate`、`mag_size`、`reload_sec`、`effective_range`、`min_falloff_ratio`、`base_spread_deg`、`move_spread_deg`、`counter_strafe_recover_sec`、`recoil_pitch_curve`、`recoil_yaw_range`、`max_recoil_deg`、`recoil_reset_sec`、`ads_zoom_levels`、`instant_scope_window_sec`、`ammo_reserve_mode`。<br>`WeaponUpgradeDef`：`weapon_id`、`tier_cap`、`mod_slot_count = 1`、`equipped_mods:Array[StringName]`（最多 1）、`mastery_milestones:Array[{counter, threshold, deltas}]`。**技能不挂武器**，挂在改件上；改件资格存 `WorldSave.owned_mods`。 |
+| `WeaponModDef`（Resource，v0.15） | `mod_id, weapon_ids:Array[StringName], stat_deltas:Dictionary, drawback_deltas:Dictionary, unlock_source: StringName`（`base_with_weapon / first_clear`）、`icon, world_model, albedo`、`weapon_skill_id`（可空，每件最多 1 个技能）、`attach_model` / `attach_socket`（可空，熊铁匠界面显示挂载）。**无售价字段：改件永不售卖。** 加载时校验 `stat_deltas` 与 `drawback_deltas` 均非空——改件必须是「换」不是「纯加」。 |
+| `ModUnlockDef / UnlockToken`（Resource / 世界物，v0.15） | `ModUnlockDef`：`unlock_id, weapon_id, mod_id, source_encounter_id, island_id, drop_token:bool, banner_text_key`。<br>`UnlockToken`：`token_id, unlock_id, tx_id, ttl_sec = 60`，直接复用该改件的 `world_model` / `albedo`；`grants_inventory=false`，不写 `ItemData` / `InventorySlot`、不占快捷栏、不可 `Q` 丢弃；拾取只发一次 `mod_picked`，超时由房主淡出回收。 |
 | 木舟运行状态 | 房主保存船体变换、速度、唯一划桨者 ID 和推进、转向输入。客户端根据快照插值。上下船和入座由房主校验距离、速度、动作状态及落脚点占用后执行。 |
-| `WorldSave`（JSON） | `schema_version:int, world_id:String, revision:int, island_id:String, camp_level:int, points:int, port_stock:Dictionary, quest_items:Dictionary, first_clears:Array, entitlements:Array, purchased:Array, rabbit_count:int, quest_flags:Array, exit_flags:Array`。点数非负；首胜与对应道具/权利在同一版本提交。 |
-| `PlayerRecord`（随房主世界保存） | 稳定玩家 ID → `pistol_claimed:bool, personal_grants:Array, equipped_ids:Array, active_skills:Array`（两个主动槽）。个人赠枪不等于给全队重复增加可售库存；共享装备使用权与个人当前装配分开。 |
+| `WorldSave`（JSON） | `schema_version:int, world_id:String, revision:int, island_id:String, camp_level:int, points:int, port_stock:Dictionary, quest_items:Dictionary, first_clears:Array, entitlements:Array, owned_mods:Array, purchased:Array, rabbit_count:int, quest_flags:Array, exit_flags:Array`。`entitlements` 存 `mod_unlock:<weapon_id>:<mod_id>`；`owned_mods` 为队伍已拥有改件（技能随改件所有权自动生效），`purchased` 只记枪械与设备。点数非负；首胜、改件资格与对应凭证生成在同一版本提交；凭证拾取不改账本。 |
+| `PlayerRecord`（随房主世界保存） | 稳定玩家 ID → `pistol_claimed:bool, personal_grants:Array, equipped_ids:Array, active_skills:Array`（两个主动槽）、`equipped_mods:Dictionary[weapon_id → mod_id]`（每枪最多 1 项）、`mastery:Dictionary[weapon_id → {counters:Dictionary, rank:int}]`（按玩家各自计）。改件所有权世界共享、装配按玩家存；改件技能不占 `active_skills`；个人赠枪不等于给全队重复增加可售库存；共享装备使用权与个人当前装配分开。 |
 | `ItemData / InventorySlot`（Resource / 值对象） | `item_id, hold_category, max_stack, can_drop, world_model, view_model, icon, albedo, lod_model` 与食物数值字段；模型与贴图必填，缺项进缺失清单。槽位只存稳定数据，`slot_capacity` 随存档升级，`overflow_held_item` 与 `carry_entity` 仅为运行期状态，不写节点引用。 |
 | `AssetBinding / AssetManifest`（Resource / JSON） | `stable_id → world_model, view_model, icon, albedo, lod, license, source`，按 `item_id`／物种 ID 与配置对齐；缺失项写入 `missing_assets:Array`，开发构建只告警，正式构建拒绝出包。 |
 | `CargoLot / EncounterRun / Life / UpgradeTxn` | 批次 ID、数量、唯一容器/终态；遭遇 ID、首领类型、阶段、截止 tick；玩家死亡序号与发射标记；升级事务 ID、源/目标等级、道具与完成标记。位置快照、动画帧不写入长期成长。 |
@@ -258,6 +299,8 @@ GameRoot (Node)
 | [动物待机、移动模板与狐狸 AI](<PRD.md#L128-L176>) | 房主下发动作态枚举与速率，客户端按物种模板驱动步足/四肢/跳跃与跃扑动作；龙虾/螃蟹/狐狸先完成肢体节点拆分与 `MouthSocket` 挂点，复用现有贴图与碰撞；叼兔受非致死攻击保持叼取并转入追击，只有死亡才双掉落。 |
 | [动物移动观感（M4）](<PRD.md#L158-L163>) | 房主维护 `heading`/角速度/速度并下发 `Transform3D`；客户端插值率 20–24/s 且单独平滑 yaw；蜜獾髋枢轴重组，松鼠/浣熊等 L-16；验收阈值见长期优化计划。 |
 | [近战武器模型、图标与动作](<PRD.md#L242-L274>) | 五种近战武器各交付世界模型、第一人称模型与正交相机图标；五种各有一套动作模组，命中窗口绑定动画帧。 |
+| [枪械模型、正交图标与射击手感](<PRD.md#L222-L253>) | 手枪、步枪、狙击枪各交付 `view_model`、`world_model`、共用 `albedo` 与正交相机图标（`pistol/rifle/sniper.png`）；静止首发极稳、急停 `0.12–0.18s` 收敛、小偏移后坐力可控封顶；射击扣弹与命中由房主权威裁决。 |
+| [首杀改件、改件与改件技能](<PRD.md#L247-L298>) | 首杀事务同写改件资格并生成悬浮凭证；每枪固定 1 槽、可卸下；基础改件随枪附送、专属改件首杀直接获得且不出售；凭证 60 秒回收、不进背包、不可丢；首个拾取只让全队弹一次横幅；熊铁匠（钳将军首杀后开放）负责卖枪、免费切换与挂载显示；技能挂在改件上（Demo 只做破裂钳），卸下即失效、不占玩家槽。 |
 | [丢弃](<PRD.md#L230-L240>) | `Q` 丢弃手持物：房主校验存在、`can_drop`、动作状态后生成世界物品并清槽；任务钥匙拒绝；客户端不自行生成。 |
 | [划桨木舟](<PRD.md#L185-L198>) | 6 点浮力采样，船尾中线设唯一划桨位。直行双桨同步，W/S 双向，转向时外侧桨摆幅加大。测试乘客随船走动、攻击和钓鱼，以及占用碰撞、起身和返岸。 |
 | [游泳与落水](<PRD.md#L197>) | 水面跳 0.3 秒 CD；10 秒体力只按水中停留扣；贴生物/船体借力，同实体 0.5 秒、全局 0.25 秒；耗尽死亡，单人 2 秒回小屋，多人布娃娃接口。 |
@@ -277,12 +320,13 @@ GameRoot (Node)
 8. **游泳与借力跳：** 10 秒体力、0.3/0.5/0.25 秒冷却、跳起冲量与下沉手感待试玩；溺水布娃娃与队友救援随 T-07，本期只接单人回小屋和尸体接口。
 9. **小动物动作与狐狸 AI 参数（T-29–T-32，2026-12-04 定案）：** 叼兔消化时长定为 15 秒测试初值（可配置，试玩后微调）；玩家蛰伏警戒半径须大于狐狸捕食感知半径，捕食感知、跃扑起跳与蛰伏警戒的具体数值在 T-32 配置化并在加载时校验大小关系。叼兔期间受非致死攻击不松口：保持叼取、转入 `CHASE`，只有死亡才同时掉落狐肉与嘴中兔子（不再保留「立即松口」分支）。向导兔子的隐藏任务只统计玩家直接击杀的兔子；狐狸主动扑杀的兔子不计入，击杀狐狸后从嘴中取回的兔子也不计入。资产方案已确认：T-30 用静态节点拆分跑通原型，高精度骨骼/蒙皮动画升级继续归入 L-16。
 10. **动物转向与移动动画（L-21–L-23，2026-12-04 定案）：** M4 批量：L-21 转向与起停渐变速（角速度/角加速度、转弯减速、瞬切白名单），L-22 蜜獾髋枢轴重组 + 松鼠/浣熊 L-16 骨骼，L-23 贴地/音效/LOD。参数先按 [长期优化计划](<docs/长期优化计划.md>) 测试初值跑一版，M4 试玩后回写；不改 AI 规则与战斗数值。
+11. **枪械升级已定案（T-34–T-38，2026-12-05）：** A 作骨架（点数只买枪、每枪固定 1 槽、可卸下）、C 作薄手感层（每枪 2–3 个里程碑，只改手感）、B 改为首杀解锁专属改件（免费获得、不进背包、60 秒凭证回收）、D 暂缓；熊铁匠在钳将军首杀后开放，负责点数卖枪、免费切换与挂载显示；技能挂在改件上，Demo 实装破裂钳的「破甲射击」（暂名），卸下即失效。待定：熊模型与站位、破甲射击定名与效果、首杀改件对应表与数值、熟练度里程碑阈值、界面布局与挂载模型；仍需确认第一岛步枪/狙击枪开放时机与备弹规则。
 
 ### 质量门禁自检报告
 
 | 检查项 | 状态 | 结论 |
 |---|---|---|
-| PRD 覆盖度 | WARNING | 首岛规则、物品／交互与动作（§4）、模型与贴图绑定（§5）、动物死亡与掉落（§5.1、§7.2）、近战武器模型与动作（§2.2、§4.3）、测试血量与伤害（§5）、丢弃与划桨木舟（§4.5、§6）、游泳与借力跳（§3.2、§4.4、§6）、动物转向与移动动画（§5、§12）均有模块落点；后续陆水 Boss 的具体身份仍待策划。 |
+| PRD 覆盖度 | WARNING | 首岛规则、物品／交互与动作（§4）、枪械模型/正交图标/小偏移后坐力（§2.2、§4.6、§5）、枪械升级/改件/熊铁匠/改件技能（§3.3、§4.7、§5）、模型与贴图绑定（§5）、动物死亡与掉落（§5.1、§7.2）、近战武器模型与动作（§2.2、§4.3）、测试血量与伤害（§5）、丢弃与划桨木舟（§4.5、§6）、游泳与借力跳（§3.2、§4.4、§6）、动物转向与移动动画（§5、§12）均有模块落点；枪械升级已定案，后续陆水 Boss 身份待策划拍板。 |
 | 耦合度与通信 | PASS | 输入、权威事务、复制、表现单向传递；奖励不在 UI、动画或访客端发放。 |
 | 状态与持久化 | PASS | 已定义挑战资格跨团灭/重载、首胜原子发物、过场恢复与领枪去重；运行验证待执行。 |
 | 可开发性 | PASS | 可按 M1 拆近战、召唤重试、升营、领枪购板、浅海战及深海准入任务；价格与窗口留待试玩。 |
