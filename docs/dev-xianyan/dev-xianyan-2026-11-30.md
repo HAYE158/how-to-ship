@@ -7,11 +7,11 @@
 | 编写 | xianyan · 2026-11-30 |
 | 文档版本 | v0.5 |
 | 当前阶段 | M0 海岸原型，近战练习与动物掉落已通过单人验证 |
-| 关联文档 | [PRD v0.2.11](../PRD.md) · [Design v0.6](../design.md) · [本日 AI-Log](ai-log-xianyan-2026-11-30.md) · [上一版 Dev](dev-xianyan-2026-11-29.md) |
+| 关联文档 | [PRD v0.2.11](../../PRD.md) · [Design v0.6](../../design.md) · [本日 AI-Log](../ai-log-xianyan/ai-log-xianyan-2026-11-30.md) · [上一版 Dev](dev-xianyan-2026-11-29.md) |
 
 ## 1. 当前实现
 
-- 用 Godot 4.7.2 打开 [project.godot](../project.godot)，按 `F5` 进入[海岸测试场地](../assets/水/测试场地.tscn)。从出生点转身，经木杆架内陆侧的路牌进入近战练习区。继续往内陆可测试野兔、松鼠、狐狸、浣熊和蜜獾，潮滩路牌通往海生动物与贝壳采集区。
+- 用 Godot 4.7.2 打开 [project.godot](../../project.godot)，按 `F5` 进入[海岸测试场地](../../assets/水/测试场地.tscn)。从出生点转身，经木杆架内陆侧的路牌进入近战练习区。继续往内陆可测试野兔、松鼠、狐狸、浣熊和蜜獾，潮滩路牌通往海生动物与贝壳采集区。
 - 对准陈列台按 `E` 拾取武器。快捷栏有 8 格，`1`–`8` 取出或收回，持武器对准原陈列台按 `E` 可归还。`V` 切换视角，近战第三人称使用肩后瞄准。手持武器按左键攻击，手持木杆按左键抛竿。
 - 折刀双手展开，左手松开后将刃口转向内侧。蝴蝶刀翻转展开，军刀、木棍和球棍用抬手与收手动作。三把刀向准星方向刺击，木棍和棒球棍从右肩斜上方蓄力，向左下方砸落。棍类击中稻草靶时有更明显的侧后方摇晃。
 - 测试动物和 Boss 统一 10 HP，五种可用近战武器统一造成 10 伤害。小型动物死后可按 `E` 整只拾取，狐狸、浣熊、蜜獾掉各自的肉。贝壳和海螺直接拾取，不设血条。
@@ -21,10 +21,10 @@
 
 | 编号 | 阶段 | 任务 | 交付及验收 | 状态 |
 |---|---|---|---|---|
-| T-12 | M0 | 练习区、近战模型与正交图标 | [练习区](../scripts/prototype/melee_practice.gd)有五个陈列台和两个稻草靶。沿用[蝴蝶刀](../assets/道具/butterfly_knife.tscn)、[军刀](../assets/道具/field_knife.tscn)、[折刀](../assets/道具/folding_knife.tscn)，新建[木棍](../assets/道具/wooden_stick.tscn)和[棒球棍](../assets/道具/baseball_bat.tscn)。模型用于场景、手持和[快捷栏正交图标](../assets/UI/item_icons/)。 | 单人和画面已验证 |
-| T-13 | M0 | 武器切换、近战动作与命中 | [角色控制器](../assets/角色/player.gd)处理持握与切换，[近战轨迹](../scripts/prototype/melee_attack.gd)用于动作与命中。验证三把刀刺击、两种棍斜向下劈、单次攻击对同一靶只结算一次。 | 单人和画面已验证 |
-| T-14 | M0 | 10 HP、10 伤害与死亡产出 | [动物与掉落](../scripts/prototype/shore_wildlife.gd)记录血量、死亡、重生与首杀钥匙，[交互与结算](../scripts/prototype/shore_prototype.gd)处理命中与整组拾取。 | 10 个动物测试对象、2 种贝类拾取物已通过单人验证 |
-| T-15 | M0 | 开发记录 | 本版 Dev 与 [AI-Log](ai-log-xianyan-2026-11-30.md)记录实现、验收和排期。 | 本地已落档 |
+| T-12 | M0 | 练习区、近战模型与正交图标 | [练习区](../../scripts/prototype/melee_practice.gd)有五个陈列台和两个稻草靶。沿用[蝴蝶刀](../../assets/道具/butterfly_knife.tscn)、[军刀](../../assets/道具/field_knife.tscn)、[折刀](../../assets/道具/folding_knife.tscn)，新建[木棍](../../assets/道具/wooden_stick.tscn)和[棒球棍](../../assets/道具/baseball_bat.tscn)。模型用于场景、手持和[快捷栏正交图标](../../assets/UI/item_icons/)。 | 单人和画面已验证 |
+| T-13 | M0 | 武器切换、近战动作与命中 | [角色控制器](../../assets/角色/player.gd)处理持握与切换，[近战轨迹](../../scripts/prototype/melee_attack.gd)用于动作与命中。验证三把刀刺击、两种棍斜向下劈、单次攻击对同一靶只结算一次。 | 单人和画面已验证 |
+| T-14 | M0 | 10 HP、10 伤害与死亡产出 | [动物与掉落](../../scripts/prototype/shore_wildlife.gd)记录血量、死亡、重生与首杀钥匙，[交互与结算](../../scripts/prototype/shore_prototype.gd)处理命中与整组拾取。 | 10 个动物测试对象、2 种贝类拾取物已通过单人验证 |
+| T-15 | M0 | 开发记录 | 本版 Dev 与 [AI-Log](../ai-log-xianyan/ai-log-xianyan-2026-11-30.md)记录实现、验收和排期。 | 本地已落档 |
 | T-05 | M0 | 实体双机联调 | 测试地图建设完成后，验证直连、动作、共享出餐、击杀、同抢掉落与钥匙、退出重连。 | 排在测试地图完成后 |
 | T-06 | M0 | 双机同船 | 船具备可控驾驶和上下船后，检查同船、换舵、碰撞与返港结算。 | 待实现、待联调 |
 | T-07 | M1 | 从新档到蜜獾升营 | 复用现有出餐、近战与掉落。接近战购买、兔子向导、召唤与重试、回营用钥匙升到 1 级。 | 待接入 |

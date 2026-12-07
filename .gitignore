@@ -8,3 +8,9 @@
 # WorkBuddy 运行时目录：会话日志、记忆、缓存，不提交到仓库
 .workbuddy/
 .w0rkbvddy/
+
+# 回归检查输出（tools/run_checks.ps1 生成日志）
+.checks/
+
+# Python 工具缓存
+tools/__pycache__/

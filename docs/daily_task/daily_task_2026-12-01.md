@@ -5,7 +5,7 @@
 | 项目 | 内容 |
 |---|---|
 | 编写 | haye · 2026-12-01 |
-| 关联文档 | [PRD v0.2.13](../PRD.md) · [Design v0.8](../design.md) · [Dev v0.6](dev-xianyan-2026-12-01.md) · [长期任务](task.md) |
+| 关联文档 | [PRD v0.2.13](../../PRD.md) · [Design v0.8](../../design.md) · [Dev v0.6](../dev-xianyan/dev-xianyan-2026-12-01.md) · [长期任务](../task.md) |
 | 今日目标 | 收掉持械朝向与 Q 丢弃；测试场地可编辑；木舟可驾驶；补游泳跳、生物/船体连跳、木舟 S 后退 |
 | 今日不做 | 帆船驾驶、实体双机 T-05、同船 T-06、营地钥匙升营 T-07、正式数值平衡 |
 
@@ -31,7 +31,7 @@
 
 - 只在第三人称、手持武器时出现：按 W 人物模型朝后，按 S 朝前；空手、持木杆、第一人称正常。
 - 五种近战武器都有：蝴蝶刀、军刀、折刀、木棍、棒球棍。
-- 相关逻辑在 [player.gd](../assets/角色/player.gd) 的 `_update_avatar_facing`。
+- 相关逻辑在 [player.gd](../../assets/角色/player.gd) 的 `_update_avatar_facing`。
 
 **处理**
 
@@ -69,14 +69,14 @@
 
 **验收**
 
-- 打开 [测试场地.tscn](../assets/水/测试场地.tscn) 能看到并拖动篝火、木杆架、陈列台、稻草靶、路牌、动物 Marker。
+- 打开 [测试场地.tscn](../../assets/水/测试场地.tscn) 能看到并拖动篝火、木杆架、陈列台、稻草靶、路牌、动物 Marker。
 - 运行后位置一致、无重复模型；单人钓蟹、打包、练武器、杀动物、拾取、Boss 首杀钥匙不回归。
 
 ### T-19 · 水面浮力 + 划桨木舟（单人已完成）
 
 **现状**
 
-- 木舟与码头已接入：[canoe.tscn](../assets/船/木舟/canoe.tscn)、[canoe.gd](../scripts/vehicles/canoe.gd)。
+- 木舟与码头已接入：[canoe.tscn](../../assets/船/木舟/canoe.tscn)、[canoe.gd](../../scripts/vehicles/canoe.gd)。
 - 6 点浮力采样、唯一划桨位、双桨、乘客甲板、上下船已通过单人验证。
 - 目前 `W` 前进、`A/D` 转向、`E` 起身/上岸；**S 后退还没接**。
 
@@ -110,8 +110,8 @@
 
 **改动**
 
-- [player.gd](../assets/角色/player.gd)：新增游泳状态、水中体力、空格跳、下沉、溺水死亡触发。
-- [shore_prototype.gd](../scripts/prototype/shore_prototype.gd)：房主裁决体力、溺水与回小屋；多人留 `death_event`/`ragdoll` 接口。
+- [player.gd](../../assets/角色/player.gd)：新增游泳状态、水中体力、空格跳、下沉、溺水死亡触发。
+- [shore_prototype.gd](../../scripts/prototype/shore_prototype.gd)：房主裁决体力、溺水与回小屋；多人留 `death_event`/`ragdoll` 接口。
 - 输入继续用现有 `jump`（空格），不新增按键。
 
 **验收**
@@ -132,8 +132,8 @@
 
 **改动**
 
-- [player.gd](../assets/角色/player.gd)：检测贴靠的 `CharacterBody3D`/`RigidBody3D` 碰撞体，记录最近借力实体与时间。
-- [shore_prototype.gd](../scripts/prototype/shore_prototype.gd)：必要时由房主校验借力事件，避免客户端无限跳。
+- [player.gd](../../assets/角色/player.gd)：检测贴靠的 `CharacterBody3D`/`RigidBody3D` 碰撞体，记录最近借力实体与时间。
+- [shore_prototype.gd](../../scripts/prototype/shore_prototype.gd)：必要时由房主校验借力事件，避免客户端无限跳。
 - 船体借力包含木舟和后续帆船。
 
 **验收**
@@ -154,8 +154,8 @@
 
 **改动**
 
-- [shore_prototype.gd](../scripts/prototype/shore_prototype.gd)：`_rowing_input` 的纵向输入改为 `move_forward - move_back`，不再 clamp 到 0。
-- [canoe.gd](../scripts/vehicles/canoe.gd)：`drive.y` 允许负值，目标速度与划桨动画支持反向。
+- [shore_prototype.gd](../../scripts/prototype/shore_prototype.gd)：`_rowing_input` 的纵向输入改为 `move_forward - move_back`，不再 clamp 到 0。
+- [canoe.gd](../../scripts/vehicles/canoe.gd)：`drive.y` 允许负值，目标速度与划桨动画支持反向。
 
 **验收**
 

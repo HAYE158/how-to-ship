@@ -7,11 +7,11 @@
 | 编写 | xianyan · 2026-11-29 |
 | 文档版本 | v0.4 |
 | 当前阶段 | M0 海岸原型，单人闭环和本机双实例已验证，实体双机与同船测试待做 |
-| 关联文档 | [PRD v0.2.11](../PRD.md) · [Design v0.6](../design.md) · [本轮 AI-Log](ai-log-haye-2026-11-30.md) |
+| 关联文档 | [PRD v0.2.11](../../PRD.md) · [Design v0.6](../../design.md) · [本轮 AI-Log](../ai-log-haye/ai-log-haye-2026-11-30.md) |
 
 ## 1. 开发环境与当前实现
 
-- Windows，Godot 4.7.2，GDScript，Forward+。当前工程配置使用 D3D12 和 Jolt。用 Godot 导入 [project.godot](../project.godot)，按 F5 进入海岸测试场地。
+- Windows，Godot 4.7.2，GDScript，Forward+。当前工程配置使用 D3D12 和 Jolt。用 Godot 导入 [project.godot](../../project.godot)，按 F5 进入海岸测试场地。
 - WASD 移动，E 交互，1–4 取出或收回对应快捷栏物品，V 切换视角，F1 打开联机菜单。手持木杆时，在任意位置瞄准后按左键抛竿，按左键或 E 收线。一人建房，其他人输入房主 IP。测试使用 ENet、UDP 7000，最多四人。同机联调可填写 `127.0.0.1`。
 - 房主维护每人的物品、持有槽位、钓鱼和烤制阶段、共享营地点数。抛竿后检查浮漂首次接触地面或水面，只有落水进入等候咬钩。浮漂落地会停在原处，玩家可以收线重抛。终端按房主同步的轨迹和阶段播放鱼线、浮漂与持竿动作。
 - 带生蟹到篝火按 E 上架。螃蟹在木棍上翻转，玩家可走开，右上角持续显示计时。未满 30 秒无法取下，30 至 50 秒（含两端）取下为良好品质，超过 50 秒取下为普通品质。取下后再按 E 打包，两种品质当前均得 10 点。点数和物品随测试会话结算，正式存档在后续阶段实现。
@@ -21,21 +21,21 @@
 
 | 编号 | 阶段 | 任务 | 交付物与前置依赖 | 完成标准 | 状态 |
 |---|---|---|---|---|---|
-| T-01 | M0 | 海岸测试入口与拾取 | [测试场地](../assets/水/测试场地.tscn)、[玩家控制器](../assets/角色/player.gd)、[HUD](../scripts/prototype/shore_hud.gd) | 新开场对准木杆架按 E，木杆入栏并可用同键取出、收回。 | 原型已验证 |
-| T-02 | M0 | 渔获与点数结算 | [原型主脚本](../scripts/prototype/shore_prototype.gd)、[钓鱼阶段](../scripts/prototype/fishing_phases.gd)，依赖 T-01 | 成功收线后只发一只生蟹。打包消耗一份成品并即时加 10 点，无成品时重复按 E 点数保持原值。 | 单人已验证 |
-| T-03 | M0 | 局域网会话与同步 | [原型主脚本](../scripts/prototype/shore_prototype.gd)、[HUD](../scripts/prototype/shore_hud.gd)，依赖 T-01、T-02 | 本机双实例能够建房、加入和出餐。客户端出餐后两边显示相同点数，离房移除远端角色并释放木杆。 | 本机双实例已验证 |
-| T-04 | M0 | 第一人称影子、钓鱼动作与营火 | [角色控制器](../assets/角色/player.gd)、[鱼线](../scripts/prototype/fishing_line.gd)、[篝火场景](../assets/营地/campfire.tscn)，依赖 T-02 | 第一人称隐藏实体并保留头部影子。看得到抛竿、浮漂飞行、随浪、咬钩和收线。篝火有动态火焰与飘烟。 | 实际画面、本机双实例已验证 |
+| T-01 | M0 | 海岸测试入口与拾取 | [测试场地](../../assets/水/测试场地.tscn)、[玩家控制器](../../assets/角色/player.gd)、[HUD](../../scripts/prototype/shore_hud.gd) | 新开场对准木杆架按 E，木杆入栏并可用同键取出、收回。 | 原型已验证 |
+| T-02 | M0 | 渔获与点数结算 | [原型主脚本](../../scripts/prototype/shore_prototype.gd)、[钓鱼阶段](../../scripts/prototype/fishing_phases.gd)，依赖 T-01 | 成功收线后只发一只生蟹。打包消耗一份成品并即时加 10 点，无成品时重复按 E 点数保持原值。 | 单人已验证 |
+| T-03 | M0 | 局域网会话与同步 | [原型主脚本](../../scripts/prototype/shore_prototype.gd)、[HUD](../../scripts/prototype/shore_hud.gd)，依赖 T-01、T-02 | 本机双实例能够建房、加入和出餐。客户端出餐后两边显示相同点数，离房移除远端角色并释放木杆。 | 本机双实例已验证 |
+| T-04 | M0 | 第一人称影子、钓鱼动作与营火 | [角色控制器](../../assets/角色/player.gd)、[鱼线](../../scripts/prototype/fishing_line.gd)、[篝火场景](../../assets/营地/campfire.tscn)，依赖 T-02 | 第一人称隐藏实体并保留头部影子。看得到抛竿、浮漂飞行、随浪、咬钩和收线。篝火有动态火焰与飘烟。 | 实际画面、本机双实例已验证 |
 | T-05 | M0 | 两台实体电脑联调 | 验证现有 `res://scripts/prototype/shore_prototype.gd`，依赖 T-03、T-04、T-10、T-11 | 房主与访客分别拾杆、抛竿、烤制和打包。双方看到相同的落点判定、烤制阶段和点数，两次合法出餐累计 20 点。测试重试、重连和同时取蟹时的结算。 | 待测 |
 | T-06 | M0 | 双机同船 | 复用 `res://assets/船/帆船/single_mast_sailboat.tscn`。拟建 `res://scenes/vehicles/boat.tscn` 与 `res://scripts/vehicles/boat.gd`，依赖 T-03、T-05 | 两人在同一艘船上上船、乘坐、轮换掌舵并返港。碰撞后双方船位与座位一致，返港出餐结算一次。 | 待实现 |
 | T-07 | M1 | 篝火经济、近战与蜜獾升营 | 在 `res://scripts/prototype/shore_prototype.gd` 对接首岛流程。拟建 `res://scenes/camp/camp.tscn`、`res://scripts/combat/encounter_actor.gd`，依赖 T-02、T-11 | 新档能钓蟹虾换点、购近战、向兔子向导兑换召唤物。团灭免费重试，首杀必掉一次钥匙，回营使用才升 1 级。 | 待实现 |
 | T-08 | M1 | 领枪、钳将军、首船与深海 | 拟建 `res://scenes/islands/first_island.tscn` 与 `res://scripts/world/fishing_zone.gd`，依赖 T-06、T-07 | 每人可领一把手枪，钳将军首胜只发一次首船。冲浪板越入深海会沉，持正式鱼竿乘船到深海可钓起三头鲨。击败后开放离岛。 | 待实现 |
 | T-09 | M2 | 首岛 Demo 回归 | `res://scenes/islands/first_island.tscn` 和 Windows 测试构建，依赖 T-08 | 单人从新档通关。四人连续 30 分钟完成主流程，点数、首胜发奖、升营和重载一致。 | 待实现、待验收 |
-| T-10 | M0 | 自由抛竿与落点判定 | [落点检测](../scripts/prototype/shore_props.gd)、[鱼线表现](../scripts/prototype/fishing_line.gd)，依赖 T-02、T-04 | 同一位置向陆地和水面抛竿。浮漂落地后可手动收回，只有落水进入咬钩流程。飞行鱼线形成平滑弧线。 | 单人、本机双实例及实际渲染已验证 |
-| T-11 | M0 | 篝火烤蟹与品质窗口 | [烤架](../assets/营地/crab_spit.gd)、[计时规则](../scripts/prototype/crab_cooking.gd)、[HUD](../scripts/prototype/shore_hud.gd)，依赖 T-02、T-04 | 上架后玩家可以离开，倒计时继续。跨过 30 秒进入良好窗口，超过 50 秒转普通品质。取下进入快捷栏，再打包加点。 | 单人、本机双实例及实际渲染已验证 |
+| T-10 | M0 | 自由抛竿与落点判定 | [落点检测](../../scripts/prototype/shore_props.gd)、[鱼线表现](../../scripts/prototype/fishing_line.gd)，依赖 T-02、T-04 | 同一位置向陆地和水面抛竿。浮漂落地后可手动收回，只有落水进入咬钩流程。飞行鱼线形成平滑弧线。 | 单人、本机双实例及实际渲染已验证 |
+| T-11 | M0 | 篝火烤蟹与品质窗口 | [烤架](../../assets/营地/crab_spit.gd)、[计时规则](../../scripts/prototype/crab_cooking.gd)、[HUD](../../scripts/prototype/shore_hud.gd)，依赖 T-02、T-04 | 上架后玩家可以离开，倒计时继续。跨过 30 秒进入良好窗口，超过 50 秒转普通品质。取下进入快捷栏，再打包加点。 | 单人、本机双实例及实际渲染已验证 |
 | T-12 | M0 | 近战武器模型与物品栏正交图标 | 拟建 `res://assets/武器/` 下小刀、木棍、球棍的世界模型与手持模型；复用现有正交相机渲染物品栏图标 | 三把武器在世界、手持、物品栏三处外观一致，图标不是手绘占位。 | 待实现 |
 | T-13 | M0 | 近战武器动作模组 | 拟建 `res://scripts/weapons/melee_weapon.gd` 与三套 AnimationPlayer 动作；小刀刺、球棍挥、木棍动作待调 | 三把武器能完整播放持握、攻击、收回；第一/第三人称共用手感，命中窗口绑定动画帧。 | 待实现 |
 | T-14 | M0 | 动物测试血量与武器伤害 | 在现有动物配置与武器测试参数中统一 `max_hp = 10`、武器伤害 10；贝壳按拾取物处理 | 所有动物（含 Boss）一击击杀；Boss 首杀掉钥匙；贝壳无血条、不可被伤害。 | 待实现 |
-| T-15 | M0 | 文档与仓库 | 新建 [本日 AI-Log](ai-log-haye-2026-11-30.md)，修改 [.gitignore](../.gitignore) 放行 `docs/`，提交并推送 | `docs/` 在远端仓库可见，AI-Log 命名与本目录一致。 | 已完成（已推送） |
+| T-15 | M0 | 文档与仓库 | 新建 [本日 AI-Log](../ai-log-haye/ai-log-haye-2026-11-30.md)，修改 [.gitignore](../../.gitignore) 放行 `docs/`，提交并推送 | `docs/` 在远端仓库可见，AI-Log 命名与本目录一致。 | 已完成（已推送） |
 
 ## 3. 实施顺序
 
@@ -67,9 +67,9 @@
 - **2026-11-29** 固定钓点改为自由抛竿。房主根据首个接触面裁决落地或落水，飞行中的鱼线随浮漂平滑展开与收平。
 - **2026-11-29** 生蟹加入烤制环节。烤架和计时全队共享，取下时确定成品品质，再打包结算点数。
 - **2026-11-30** PRD v0.2.9 补充野生动物死亡产出：小型（松鼠、兔子、螃蟹、海胆、海蜇、龙虾）死亡后尸体留地，可整只拾取；中型（狐狸、浣熊）与蜜獾只掉对应掉落物，世界一份、先到先得、房主裁决。海胆、海蜇为新增物种；具体掉落物、尸体消失时长与接触伤害待定，后续同步 Design 的 `SpeciesDef` 与掉落表。
-- **2026-11-30** PRD v0.2.10 统一小型动物为击杀后拾取，不保留活捉；补中型以上掉落表初值（狐肉/野莓、浣熊肉/河虾、蜜獾肉/蜂巢，Boss 首胜道具不占掉落组）。[Design](../design.md) 升至 v0.5，新增 `SpeciesDef.tier/corpse_item_id/loot_table` 与 `LootTable` 资源；海胆、海蜇的接触伤害与 HUD/拾取 UI 留待后续。
-- **2026-11-30** PRD v0.2.11 收敛掉落与测试数值：稀有掉落下线，中型以上只掉肉；Boss 首杀必掉钥匙（升级道具、高亮悬浮、队伍一份）；测试期动物统一 10 HP、武器 10 伤害，贝壳无血条；新增 T-12 至 T-15（近战模型与正交图标、动作模组、测试数值、文档入库）。[Design](../design.md) 升至 v0.6，补 `MeleeWeapon`、`max_hp`、`first_clear_drop_id` 与动作模组。
-- **当前最优先的两项**是找两台电脑完成 T-05，以及给已有帆船资源接上可控浮力和座位；今日先按 T-12 至 T-15 做近战模型/动作与测试数值。完成记录追加到 [本日 AI-Log](ai-log-haye-2026-11-30.md)。
+- **2026-11-30** PRD v0.2.10 统一小型动物为击杀后拾取，不保留活捉；补中型以上掉落表初值（狐肉/野莓、浣熊肉/河虾、蜜獾肉/蜂巢，Boss 首胜道具不占掉落组）。[Design](../../design.md) 升至 v0.5，新增 `SpeciesDef.tier/corpse_item_id/loot_table` 与 `LootTable` 资源；海胆、海蜇的接触伤害与 HUD/拾取 UI 留待后续。
+- **2026-11-30** PRD v0.2.11 收敛掉落与测试数值：稀有掉落下线，中型以上只掉肉；Boss 首杀必掉钥匙（升级道具、高亮悬浮、队伍一份）；测试期动物统一 10 HP、武器 10 伤害，贝壳无血条；新增 T-12 至 T-15（近战模型与正交图标、动作模组、测试数值、文档入库）。[Design](../../design.md) 升至 v0.6，补 `MeleeWeapon`、`max_hp`、`first_clear_drop_id` 与动作模组。
+- **当前最优先的两项**是找两台电脑完成 T-05，以及给已有帆船资源接上可控浮力和座位；今日先按 T-12 至 T-15 做近战模型/动作与测试数值。完成记录追加到 [本日 AI-Log](../ai-log-haye/ai-log-haye-2026-11-30.md)。
 
 ## 6. 自检
 

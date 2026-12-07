@@ -6,7 +6,7 @@
 |---|---|
 | 编写 | haye · 2026-12-02 |
 | 覆盖 | Day 1：2026-12-02；Day 2：2026-12-03 |
-| 关联文档 | [PRD v0.2.14](../PRD.md) · [Design v0.9](../design.md) · [长期任务](task.md) · [昨日 Dev](dev-xianyan-2026-12-02.md) |
+| 关联文档 | [PRD v0.2.14](../../PRD.md) · [Design v0.9](../../design.md) · [长期任务](../task.md) · [昨日 Dev](../dev-xianyan/dev-xianyan-2026-12-02.md) |
 | 两日目标 | 鱼饵与钓获、可自定义浅/深水区、草地/沙滩动物生成与 AI |
 | 今日不做 | 帆船驾驶、钥匙升营、深海 Boss、正式经济数值、体力条 HUD |
 

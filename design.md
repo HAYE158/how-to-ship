@@ -4,8 +4,8 @@
 
 | 项目 | 说明 |
 |---|---|
-| 版本 / 状态 | v0.15 · 2026-12-05 · 在 v0.14 基础上定案枪械升级（A 骨架 + C 薄手感层 + B 首杀解锁、D 暂缓）：每枪固定 1 槽、改件免费（随枪附送/首杀解锁）、熊铁匠界面（3D 旋转展示 + 挂载显示 + 单选可卸下）、凭证 60s 回收、改件技能（破裂钳）进 Demo；含 §4.7 与 `WeaponModDef` / `ModUnlockDef` / `UnlockToken` 数据、`mod_unlocked` / `mod_picked` 契约 |
-| 依据 | [PRD v0.2.20](<PRD.md>)、[长期优化计划](<docs/长期优化计划.md>)、[每日任务书](<docs/daily_task_2026-12-05.md>)、[Design 模板](<docs_prompt/02-design.md>)。 |
+| 版本 / 状态 | v0.16 · 2026-12-07 · 记录 L-21 渐变速转向与 L-22 蜜獾步态落地（`steer_toward()` / `snap_facing()` / `steer_config()`、`Site` 转向状态、`step(turn_rate, alignment)`、蜜獾四髋节点）、姿态包维持 0.075 s 的决策，以及 `tools/run_checks.ps1` / `tools/check_doc_links.py` 两个门禁入口 |
+| 依据 | [PRD v0.2.21](<PRD.md>)、[长期优化计划 v0.3](<docs/长期优化计划.md>)、[每日任务书](docs/daily_task/daily_task_2026-12-07.md)、[Design 模板](<docs_prompt/02-design.md>)。 |
 | 环境 | Windows；Godot 4.7.x、带类型标注的 GDScript、房主权威。测试期用 ENet 局域网直连，正式版目标 Steam P2P。具体插件、导出模板组合以两机实测为准。 |
 | 深度 | M0–M2：第一岛公开 Demo 可拆任务；M3：第二岛内部验证后才扩岛；M4：终战与移动观感打磨；M5：发布回归。正式版目标五岛、1–4 人、简中/英文、键鼠/手柄。 |
 
@@ -259,7 +259,8 @@ GameRoot (Node)
 - **转向状态（L-21，房主权威）：** 每只动物维护 `heading`、`angular_velocity`、`speed`；参数 `turn_rate_max / turn_accel / turn_decel / speed_accel / speed_decel / turn_in_place` 按物种配置，原型期先写 `shore_wildlife.gd` 测试常量，试玩后迁入 `SpeciesDef.behavior_params`，不进存档。
 - **求解：** 期望朝向来自目标点/逃跑/追击/避障候选；`delta = wrapf(desired_heading - heading, -PI, PI)`；`angular_velocity` 以 `turn_accel` 逼近 `clamp(delta × k, ±turn_rate_max)`，接近目标按 `turn_decel` 收敛；`heading += angular_velocity × dt`。`|delta| > 60°` 时目标速度压到 20%–40% 或原地转身；避障候选保留现有七方向探测但加同侧迟滞 0.3–0.5s；速度按 `speed_accel/decel` 加减速，驻足先减速到 0。`_step_land` 仍负责栖息地/营地/地形校验，碰撞与朝向解耦。
 - **瞬切白名单：** 生成、传送、复活、`POUNCE` 落地、被叼挂接直接设 `heading`；其余一律平滑。
-- **联机：** 不改协议，继续用 `motion_snapshot` 的完整 `Transform3D`；客户端动物插值率由 16/s 提到 20–24/s，并对 yaw 单独 `lerp_angle`，避免 180° 时甩头；保留 `generation` 丢弃旧包。`angular_velocity` 作为姿态包未来可选第 6 位，本期不做。
+- **联机：** 不改协议，继续用 `motion_snapshot` 的完整 `Transform3D`；客户端动物插值率已由 16/s 提到 `REPLICA_INTERP_RATE = 24`，并对 yaw 单独平滑，避免 180° 时甩头；**姿态包维持 `POSE_INTERVAL = 0.075`（v0.3 决策：LAN 用例已达标，弱网或四人同屏超标时再提到 20–24 Hz）**；保留 `generation` 丢弃旧包。`angular_velocity` 作为姿态包未来可选第 6 位，本期不做。
+- **落地状态（v0.16）：** 上述 L-21 全部落地于 `shore_wildlife.gd`（`steer_toward` / `snap_facing` / `_decelerate_site` / `steer_config`）；L-22 蜜獾落地于 `honey_badger.tscn` 的 `FrontLeftHip / FrontRightHip / HindLeftHip / HindRightHip` 四节点与 `wildlife_motion._animate_badger()`；松鼠/浣熊仍走 `_animate_generic_land()`，等 L-16。验收断言在 `tests/shore_ecology_check.gd`、`tests/shore_lan_check.gd`，统一入口 `tools/run_checks.ps1`。
 - **动画驱动：** `wildlife_motion.step()` 增加 `turn_rate`（归一化）与 `alignment` 入参，驱动转身 roll（≤0.12rad）、头部预转（0.1–0.2rad）与原地转身碎步；步态相位按实际 `speed` 推进；狐狸/兔子专用动作进入退出做 0.12–0.2s 混合。
 - **L-22 资产方案（已确认）：** 蜜獾走**髋关节枢轴重组**：把现有 `ShortLegsAndPaws` 下的腿与脚掌按左右前后重组到 `HipFrontLeft / HipFrontRight / HipBackLeft / HipBackRight` 四个髋部 `Node3D`（命名可调），髋部承担旋转、脚掌作为子节点跟随；保留贴图、材质与 `world_model` 复用，普通与 Boss 共用。松鼠、浣熊等 L-16 骨骼 + `AnimationTree`；《小型动物模型规范》v0.3 将三者移动动画列为必交项。
 - **模板与混合：** `BADGER_HEAVY_TROT` / `BADGER_BOSS`（冲锋前倾）、`SQUIRREL_SCURRY`、`RACCOON_TROT`；速度分档 `IDLE 0–0.4 / WALK 0.4–1.4 / RUN >1.4`，混合 0.12–0.2s，播放速率 0.6–1.6×，停止 0.15–0.25s 收步。

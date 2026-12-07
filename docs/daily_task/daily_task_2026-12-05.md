@@ -5,7 +5,7 @@
 | 项目 | 内容 |
 |---|---|
 | 编写 | haye · 2026-12-05 |
-| 关联文档 | [PRD v0.2.20](../PRD.md) · [Design v0.15](../design.md) · [长期任务](task.md) · [昨日任务书](daily_task_2026-12-04.md) |
+| 关联文档 | [PRD v0.2.20](../../PRD.md) · [Design v0.15](../../design.md) · [长期任务](../task.md) · [昨日任务书](daily_task_2026-12-04.md) |
 | 今日目标 | 完成手枪、步枪、狙击枪 3D 模型与物品栏正交映射图标；落地三把枪械基础参数与类《无畏契约》小偏移后坐力/急停手感设计；枪械升级选型已拍板（A 骨架 + C 手感层 + B 首杀解锁物） |
 | 今日不做 | 全岛屿枪械商店经济终值锁死、正式怪物护甲/多部位数值（L-02）、高精度骨骼枪械重绑定（L-16）、熊铁匠界面与改件实现（本轮只预留接口） |
 
@@ -27,7 +27,7 @@
 
 **目标与规范**
 
-- 遵守 [PRD §7.5](../PRD.md)《模型与贴图的实体对应》：每把枪械不得只以图标或占位几何体代替，须交付**第一人称视图模型（`view_model`）**、**世界模型（`world_model`，用于地面掉落与第三人称队友视角）**与**物品栏正交图标（`ortho_icon`）**。
+- 遵守 [PRD §7.5](../../PRD.md)《模型与贴图的实体对应》：每把枪械不得只以图标或占位几何体代替，须交付**第一人称视图模型（`view_model`）**、**世界模型（`world_model`，用于地面掉落与第三人称队友视角）**与**物品栏正交图标（`ortho_icon`）**。
 - 沿用项目低多边形风格与统一调色板；`view_model` 与 `world_model` 共用同一份 `albedo` 贴图与配色，禁止纯白或缺失材质。
 - 为每把枪预留统一规范挂点：`MuzzleSocket`（枪口特效/射线起点参考）、`GripSocket`（右手握持对齐）、`OffhandSocket`（步枪/狙击枪左手托护木参考）及狙击枪 `ScopeCamera` / 瞄具中心参考点。
 
@@ -37,7 +37,7 @@
   - `assets/UI/item_icons/pistol.png`
   - `assets/UI/item_icons/rifle.png`
   - `assets/UI/item_icons/sniper.png`
-- 统一朝向（枪口朝右上方或标准斜 45° 侧视，占满安全边距且不被裁剪），并在 [shore_items.gd](../scripts/prototype/shore_items.gd) 与 [shore_hotbar.gd](../scripts/prototype/shore_hotbar.gd) 中登记注册。
+- 统一朝向（枪口朝右上方或标准斜 45° 侧视，占满安全边距且不被裁剪），并在 [shore_items.gd](../../scripts/prototype/shore_items.gd) 与 [shore_hotbar.gd](../../scripts/prototype/shore_hotbar.gd) 中登记注册。
 
 **验收**
 
@@ -115,7 +115,7 @@
 - 熊铁匠：钳将军首杀后开放（熊模型后补），点数卖枪、免费切换改件；界面 = 上方枪模型缓慢顺时针旋转并上下浮动 + 下方灰底单选改件框（选中高亮、图标放大、右下角绿色 √）；再次点击已选改件可卸下，选中时枪模型显示挂载件。
 - 改件技能进 Demo：技能挂在改件上，装备即生效、卸下失效；Demo 实装破裂钳的「破甲射击」（暂名），不占玩家两个主动槽。
 
-**今日接口预留（详见 [Design §4.7 / §5](../design.md)）：**
+**今日接口预留（详见 [Design §4.7 / §5](../../design.md)）：**
 
 - `WeaponUpgradeDef`：`mod_slot_count = 1`、`equipped_mods`（最多 1）、`mastery_milestones`（今天留空）；技能不挂武器。
 - 新增 `WeaponModDef`：`stat_deltas` / `drawback_deltas`（必须带代价）、`unlock_source`（`base_with_weapon / first_clear`）、`icon / world_model / albedo`、`weapon_skill_id`（可空）、`attach_model / attach_socket`（可空）；**无 price**。
