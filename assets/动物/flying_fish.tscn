@@ -1,10 +1,20 @@
 [gd_scene format=4]
 
+[ext_resource type="Texture2D" path="res://assets/动物/textures/flying_fish_albedo.png" id="1_albedo"]
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cd4ay"]
-resource_name = "ffffff"
+resource_name = "FlyingFishScales"
+cull_mode = 0
+diffuse_mode = 0
 vertex_color_use_as_albedo = true
-metallic_specular = 0.08
-roughness = 0.92
+albedo_color = Color(1, 1, 1, 1)
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+metallic_specular = 0.25
+roughness = 0.84
+uv1_scale = Vector3(2.4, 2.4, 2.4)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 2.0
 
 [sub_resource type="ArrayMesh" id="ArrayMesh_7gwtd"]
 _surfaces = [{
@@ -98,52 +108,64 @@ _surfaces = [{
 }]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yd1mi"]
-resource_name = "62828a"
-albedo_color = Color(0.38431373, 0.50980395, 0.5411765, 1)
-metallic_specular = 0.08
-roughness = 0.92
+resource_name = "FlyingFishMouth"
+cull_mode = 0
+diffuse_mode = 0
+albedo_color = Color(0.42, 0.54, 0.56, 1)
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+metallic_specular = 0.25
+roughness = 0.85
 
 [sub_resource type="SphereMesh" id="SphereMesh_svnbp"]
 radius = 1.0
 height = 2.0
-radial_segments = 20
-rings = 12
+radial_segments = 10
+rings = 6
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wtump"]
-resource_name = "26292d"
-albedo_color = Color(0.14901961, 0.16078432, 0.1764706, 1)
-metallic_specular = 0.08
-roughness = 0.92
+resource_name = "FlyingFishEye"
+cull_mode = 0
+diffuse_mode = 0
+albedo_color = Color(0.16, 0.17, 0.18, 1)
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+metallic_specular = 0.25
+roughness = 0.85
 
 [sub_resource type="SphereMesh" id="SphereMesh_yyfju"]
 radius = 1.0
 height = 2.0
-radial_segments = 20
-rings = 12
+radial_segments = 10
+rings = 6
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_txbw6"]
-resource_name = "f7e9d7"
-albedo_color = Color(0.96862745, 0.9137255, 0.84313726, 1)
-metallic_specular = 0.08
-roughness = 0.92
+resource_name = "FlyingFishEyeGlint"
+cull_mode = 0
+diffuse_mode = 0
+albedo_color = Color(1.0, 0.96, 0.90, 1)
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+metallic_specular = 0.25
+roughness = 0.85
 
 [sub_resource type="SphereMesh" id="SphereMesh_j34nv"]
 radius = 1.0
 height = 2.0
-radial_segments = 20
-rings = 12
+radial_segments = 8
+rings = 4
 
 [sub_resource type="SphereMesh" id="SphereMesh_jg55i"]
 radius = 1.0
 height = 2.0
-radial_segments = 20
-rings = 12
+radial_segments = 10
+rings = 6
 
 [sub_resource type="SphereMesh" id="SphereMesh_csh5q"]
 radius = 1.0
 height = 2.0
-radial_segments = 20
-rings = 12
+radial_segments = 8
+rings = 4
 
 [node name="FlyingFish" type="Node3D" unique_id=1702638856]
 

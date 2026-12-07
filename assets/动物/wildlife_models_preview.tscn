@@ -5,107 +5,185 @@
 [ext_resource type="PackedScene" path="res://assets/动物/sea_urchin.tscn" id="3_oohmb"]
 [ext_resource type="PackedScene" path="res://assets/动物/jellyfish.tscn" id="4_ylr87"]
 [ext_resource type="PackedScene" path="res://assets/动物/flying_fish.tscn" id="5_o6jwo"]
+[ext_resource type="PackedScene" path="res://assets/动物/fox.tscn" id="6_fox00"]
+[ext_resource type="PackedScene" path="res://assets/动物/raccoon.tscn" id="7_racc0"]
+[ext_resource type="PackedScene" path="res://assets/动物/squirrel.tscn" id="8_squir"]
+[ext_resource type="PackedScene" path="res://assets/动物/white_rabbit.tscn" id="9_rabbt"]
+[ext_resource type="PackedScene" path="res://assets/beach_crab/beach_crab.glb" id="10_crab"]
+[ext_resource type="PackedScene" path="res://assets/动物/lobster.tscn" id="11_lobs"]
+[ext_resource type="PackedScene" path="res://assets/动物/conch.tscn" id="12_conc"]
+[ext_resource type="PackedScene" path="res://assets/动物/scallop_shell.tscn" id="13_scal"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rx4tm"]
-resource_name = "b5a68e"
-albedo_color = Color(0.70980394, 0.6509804, 0.5568628, 1)
-metallic_specular = 0.08
-roughness = 0.92
+resource_name = "WarmSandstone"
+cull_mode = 0
+diffuse_mode = 0
+albedo_color = Color(0.76862746, 0.6509804, 0.47058824, 1)
+metallic = 0.0
+metallic_specular = 0.2
+roughness = 0.88
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_3yyvs"]
-top_radius = 0.555
-bottom_radius = 0.571
+top_radius = 0.54
+bottom_radius = 0.56
 height = 0.095
-radial_segments = 48
+radial_segments = 32
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lxx03"]
-resource_name = "56777a"
-albedo_color = Color(0.3372549, 0.46666667, 0.47843137, 1)
-metallic_specular = 0.08
-roughness = 0.92
+resource_name = "LagoonSlate"
+cull_mode = 0
+diffuse_mode = 0
+albedo_color = Color(0.28, 0.42, 0.46, 1)
+metallic = 0.0
+metallic_specular = 0.18
+roughness = 0.9
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_mh43g"]
 size = Vector2(160, 160)
 
 [sub_resource type="Environment" id="Environment_10t48"]
 background_mode = 1
-background_color = Color(0.44705883, 0.6039216, 0.6117647, 1)
+background_color = Color(0.45, 0.6, 0.62, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.8980392, 0.9529412, 0.9647059, 1)
-ambient_light_energy = 0.45
+ambient_light_color = Color(0.95, 0.94, 0.9, 1)
+ambient_light_energy = 0.48
 tonemap_mode = 2
 
-[node name="WildlifeModelsPreview" type="Node3D" unique_id=780410432]
+[node name="WildlifeModelsPreview" type="Node3D"]
 
-[node name="SandstoneStand0" type="MeshInstance3D" parent="." unique_id=1727930374]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.87, 0.0475, 0)
+[node name="SandstoneStand0" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.73, 0.0475, -0.9)
 material_override = SubResource("StandardMaterial3D_rx4tm")
 mesh = SubResource("CylinderMesh_3yyvs")
 
-[node name="HoneyBadger" type="Node3D" parent="." unique_id=1551342625 instance=ExtResource("1_ybjkq")]
-transform = Transform3D(-0.6152742, 0, 1.0765861, 0, 1.24, 0, -1.0765861, 0, -0.6152742, -2.87, 0.098, 0)
+[node name="HoneyBadger" parent="." instance=ExtResource("1_ybjkq")]
+transform = Transform3D(-0.525, 0, 0.909327, 0, 1.05, 0, -0.909327, 0, -0.525, -0.73, 0.096, -0.9)
 
-[node name="SandstoneStand1" type="MeshInstance3D" parent="." unique_id=242222510]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.38, 0.0475, 0)
+[node name="SandstoneStand1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.73, 0.0475, -0.9)
 material_override = SubResource("StandardMaterial3D_rx4tm")
 mesh = SubResource("CylinderMesh_3yyvs")
 
-[node name="Wolf" type="Node3D" parent="." unique_id=1853093456 instance=ExtResource("2_alq7p")]
-transform = Transform3D(-0.56877923, 0, 0.79805404, 0, 0.98, 0, -0.79805404, 0, -0.56877923, -1.38, 0.098, 0)
+[node name="Wolf" parent="." instance=ExtResource("2_alq7p")]
+transform = Transform3D(-0.48754, 0, 0.696279, 0, 0.85, 0, -0.696279, 0, -0.48754, 0.73, 0.096, -0.9)
 
-[node name="SandstoneStand2" type="MeshInstance3D" parent="." unique_id=1663379635]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09, 0.0475, 0)
+[node name="SandstoneStand2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.8, 0.0475, 0.95)
 material_override = SubResource("StandardMaterial3D_rx4tm")
 mesh = SubResource("CylinderMesh_3yyvs")
 
-[node name="SeaUrchin" type="Node3D" parent="." unique_id=1214099323 instance=ExtResource("3_oohmb")]
-transform = Transform3D(4.202277, 0, 0.6351121, 0, 4.25, 0, -0.6351121, 0, 4.202277, 0.09, 0.098, 0)
+[node name="SeaUrchin" parent="." instance=ExtResource("3_oohmb")]
+transform = Transform3D(3.54531, 0, 0.625133, 0, 3.6, 0, -0.625133, 0, 3.54531, 2.8, 0.096, 0.95)
 
-[node name="SandstoneStand3" type="MeshInstance3D" parent="." unique_id=1274176121]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.43, 0.0475, 0)
+[node name="SandstoneStand3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.2, 0.0475, 0.95)
 material_override = SubResource("StandardMaterial3D_rx4tm")
 mesh = SubResource("CylinderMesh_3yyvs")
 
-[node name="Jellyfish" type="Node3D" parent="." unique_id=2022990287 instance=ExtResource("4_ylr87")]
-transform = Transform3D(2.1225927, 0, 0.49699104, 0, 2.18, 0, -0.49699104, 0, 2.1225927, 1.43, 0.228, 0)
+[node name="Jellyfish" parent="." instance=ExtResource("4_ylr87")]
+transform = Transform3D(1.79505, 0, 0.447556, 0, 1.85, 0, -0.447556, 0, 1.79505, 4.2, 0.22, 0.95)
 
-[node name="SandstoneStand4" type="MeshInstance3D" parent="." unique_id=1225326738]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.88, 0.0475, 0)
+[node name="SandstoneStand4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0.0475, 0.95)
 material_override = SubResource("StandardMaterial3D_rx4tm")
 mesh = SubResource("CylinderMesh_3yyvs")
 
-[node name="FlyingFish" type="Node3D" parent="." unique_id=1702638856 instance=ExtResource("5_o6jwo")]
-transform = Transform3D(-1.825726, 0, 2.0027044, 0, 2.71, 0, -2.0027044, 0, -1.825726, 2.88, 0.228, 0)
+[node name="FlyingFish" parent="." instance=ExtResource("5_o6jwo")]
+transform = Transform3D(-1.57246, 0, 1.74639, 0, 2.35, 0, -1.74639, 0, -1.57246, 1.4, 0.21, 0.95)
 
-[node name="Floor" type="MeshInstance3D" parent="." unique_id=97598547]
+[node name="SandstoneStand5" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.65, 0.0475, -0.9)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="Fox" parent="." instance=ExtResource("6_fox00")]
+transform = Transform3D(-0.434935, 0, 0.483044, 0, 0.65, 0, -0.483044, 0, -0.434935, -3.65, 0.096, -0.9)
+
+[node name="SandstoneStand6" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.19, 0.0475, -0.9)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="Raccoon" parent="." instance=ExtResource("7_racc0")]
+transform = Transform3D(-0.455009, 0, 0.505338, 0, 0.68, 0, -0.505338, 0, -0.455009, -2.19, 0.096, -0.9)
+
+[node name="SandstoneStand7" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.19, 0.0475, -0.9)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="Squirrel" parent="." instance=ExtResource("8_squir")]
+transform = Transform3D(-0.85797, 0, 0.719922, 0, 1.12, 0, -0.719922, 0, -0.85797, 2.19, 0.096, -0.9)
+
+[node name="SandstoneStand8" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.65, 0.0475, -0.9)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="WhiteRabbit" parent="." instance=ExtResource("9_rabbt")]
+transform = Transform3D(-1.75945, 0, 0.571681, 0, 1.85, 0, -0.571681, 0, -1.75945, 3.65, 0.096, -0.9)
+
+[node name="SandstoneStand9" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.2, 0.0475, 0.95)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="BeachCrab" parent="." instance=ExtResource("10_crab")]
+transform = Transform3D(0.461406, 0, 0.132306, 0, 0.48, 0, -0.132306, 0, 0.461406, -4.2, 0.432, 0.95)
+
+[node name="SandstoneStand10" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.8, 0.0475, 0.95)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="Lobster" parent="." instance=ExtResource("11_lobs")]
+transform = Transform3D(-0.854617, 0, 0.7695, 0, 1.15, 0, -0.7695, 0, -0.854617, -2.8, 0.096, 0.95)
+
+[node name="SandstoneStand11" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0.0475, 0.95)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="Conch" parent="." instance=ExtResource("12_conc")]
+transform = Transform3D(3.66905, 0.83894, -0.523711, -0.910357, 3.65124, -0.528858, 0.386451, 0.636097, 3.7264, -1.4, 0.14, 0.95)
+
+[node name="SandstoneStand12" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0475, 0.95)
+material_override = SubResource("StandardMaterial3D_rx4tm")
+mesh = SubResource("CylinderMesh_3yyvs")
+
+[node name="ScallopShell" parent="." instance=ExtResource("13_scal")]
+transform = Transform3D(-3.39604, 0.317189, 0.785071, 0, 3.24514, -1.31112, -0.846727, -1.27218, -3.14875, 0, 0.145, 0.95)
+
+[node name="Floor" type="MeshInstance3D" parent="."]
 material_override = SubResource("StandardMaterial3D_lxx03")
 mesh = SubResource("PlaneMesh_mh43g")
 
-[node name="Environment" type="WorldEnvironment" parent="." unique_id=238572166]
+[node name="Environment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_10t48")
 
-[node name="WarmKey" type="DirectionalLight3D" parent="." unique_id=1994957639]
-transform = Transform3D(0.70710677, 0.467121, -0.5308464, 0, 0.7507302, 0.6606089, 0.70710677, -0.467121, 0.5308464, -4.5, 6.2, 4.5)
+[node name="WarmKey" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.70710677, 0.467121, -0.5308464, 0, 0.7507302, 0.6606089, 0.70710677, -0.467121, 0.5308464, -5.2, 6.8, 5.2)
 light_color = Color(1, 0.94509804, 0.8666667, 1)
-light_energy = 1.05
+light_energy = 1.08
 shadow_enabled = true
-directional_shadow_max_distance = 16.0
+directional_shadow_max_distance = 22.0
 
-[node name="BlueFill" type="DirectionalLight3D" parent="." unique_id=956681160]
-transform = Transform3D(0.58480155, -0.41921732, 0.6944523, 0, 0.85610515, 0.51680166, -0.8111764, -0.30222642, 0.5006516, 4.3, 3.8, 3.1)
+[node name="BlueFill" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.58480155, -0.41921732, 0.6944523, 0, 0.85610515, 0.51680166, -0.8111764, -0.30222642, 0.5006516, 4.8, 4.2, 3.6)
 light_color = Color(0.87058824, 0.9372549, 1, 1)
-light_energy = 0.37
-directional_shadow_max_distance = 16.0
+light_energy = 0.38
+directional_shadow_max_distance = 22.0
 
-[node name="Rim" type="DirectionalLight3D" parent="." unique_id=1504624958]
-transform = Transform3D(-0.9230769, -0.2229827, 0.31338108, 0, 0.8147909, 0.57975507, -0.38461536, 0.5351585, -0.75211465, 2, 4.3, -4.8)
-light_color = Color(0.87058824, 1, 0.9607843, 1)
-light_energy = 0.55
-directional_shadow_max_distance = 16.0
+[node name="Rim" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.9230769, -0.2229827, 0.31338108, 0, 0.8147909, 0.57975507, -0.38461536, 0.5351585, -0.75211465, 2.2, 4.8, -5.4)
+light_color = Color(0.95, 0.98, 0.92, 1)
+light_energy = 0.52
+directional_shadow_max_distance = 22.0
 
-[node name="Camera" type="Camera3D" parent="." unique_id=1017341897]
-transform = Transform3D(1, 0, 0, 0, 0.9111079, 0.4121679, 0, -0.4121679, 0.9111079, 0, 4.42, 8.4)
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.8746197, 0.4848096, 0, -0.4848096, 0.8746197, 0, 6.2, 10.6)
 keep_aspect = 0
 projection = 1
 current = true
-size = 7.55
+size = 10.6
