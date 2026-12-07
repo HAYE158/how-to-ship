@@ -439,14 +439,12 @@ func _build_markdown_report(records: Array[Dictionary], load_errors: Array[Strin
 	var lines: PackedStringArray = PackedStringArray()
 	var ver_info: Dictionary = Engine.get_version_info()
 	var godot_ver: String = "%s.%s.%s" % [str(ver_info.get("major", 4)), str(ver_info.get("minor", 7)), str(ver_info.get("patch", 0))]
-	var date_str: String = Time.get_datetime_string_from_system(false, true)
 
 	lines.append("# 3D 资产质量审计报告（自动生成）")
 	lines.append("")
 	lines.append("- **生成脚本**：`tests/asset_audit_check.gd`（headless 自动化扫描）")
 	lines.append("- **引擎版本**：Godot %s" % godot_ver)
-	lines.append("- **生成时间**：%s" % date_str)
-	lines.append("- **参照规范**：`docs/小型动物模型规范.md`（v0.2）与统一材质模板 `assets/materials/stylized_base.tres`")
+	lines.append("- **参照规范**：`docs/小型动物模型规范.md`（v0.3）与统一材质模板 `assets/materials/stylized_base.tres`")
 	lines.append("- **审计阈值**：")
 	lines.append("  - 动物 / 道具单资产三角面上限：`≤ %d` 面（预览聚合场景 `*_preview.tscn` 单独标注，不计入单资产超面数）" % SMALL_ASSET_TRI_LIMIT)
 	lines.append("  - 贴图低分辨率阈值：`min(w, h) ≤ %d` 或 `w × h ≤ %d`" % [LOW_TEX_DIM, LOW_TEX_PIXELS])

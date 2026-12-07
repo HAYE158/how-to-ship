@@ -77,8 +77,11 @@ function Invoke-SingleCheck {
     $log = Join-Path $logDir "$Name.log"
     Write-Host "==> $Name" -ForegroundColor Cyan
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $output = & $script:godot --headless --path $root --script $ScriptPath 2>&1
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $output = & $script:godot --headless --path $root --script $ScriptPath 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
     $sw.Stop()
     $output | Set-Content -LiteralPath $log -Encoding utf8
     $output | Where-Object { $_ -match '^(PASS|FAIL|METRIC)' } | ForEach-Object { Write-Host "    $_" }
@@ -96,9 +99,11 @@ function Invoke-LanCheck {
     $common = @("--headless", "--path", $root, "--script", "res://tests/shore_lan_check.gd", "--")
     $hostProc = Start-Process -FilePath $script:godot -ArgumentList ($common + @("host")) `
         -RedirectStandardOutput $hostLog -RedirectStandardError $hostErr -PassThru -NoNewWindow
+    $null = $hostProc.Handle
     Start-Sleep -Seconds 2
     $guestProc = Start-Process -FilePath $script:godot -ArgumentList ($common + @("guest", "127.0.0.1")) `
         -RedirectStandardOutput $guestLog -RedirectStandardError $guestErr -PassThru -NoNewWindow
+    $null = $guestProc.Handle
 
     $deadline = (Get-Date).AddSeconds($LanTimeoutSec)
     while (-not $hostProc.HasExited -or -not $guestProc.HasExited) {
@@ -113,13 +118,17 @@ function Invoke-LanCheck {
         $hostProc.Refresh()
         $guestProc.Refresh()
     }
+    if ($hostProc.HasExited) { $hostProc.WaitForExit() }
+    if ($guestProc.HasExited) { $guestProc.WaitForExit() }
     $sw.Stop()
+    $hostText = Get-Content -LiteralPath $hostLog -ErrorAction SilentlyContinue
+    $guestText = Get-Content -LiteralPath $guestLog -ErrorAction SilentlyContinue
     $passed = ($hostProc.HasExited -and $guestProc.HasExited -and
-        $hostProc.ExitCode -eq 0 -and $guestProc.ExitCode -eq 0)
-    Get-Content -LiteralPath $hostLog -ErrorAction SilentlyContinue |
-        Where-Object { $_ -match '^(PASS|FAIL|METRIC|LAN)' } | ForEach-Object { Write-Host "    host   $_" }
-    Get-Content -LiteralPath $guestLog -ErrorAction SilentlyContinue |
-        Where-Object { $_ -match '^(PASS|FAIL|METRIC|LAN)' } | ForEach-Object { Write-Host "    guest  $_" }
+        $hostProc.ExitCode -eq 0 -and $guestProc.ExitCode -eq 0 -and
+        ($hostText -match '^LAN HOST: PASS').Count -gt 0 -and
+        ($guestText -match '^LAN GUEST: PASS').Count -gt 0)
+    $hostText | Where-Object { $_ -match '^(PASS|FAIL|METRIC|LAN)' } | ForEach-Object { Write-Host "    host   $_" }
+    $guestText | Where-Object { $_ -match '^(PASS|FAIL|METRIC|LAN)' } | ForEach-Object { Write-Host "    guest  $_" }
     Add-Result -Name $name -Passed $passed -Seconds $sw.Elapsed.TotalSeconds -Log $logDir
 }
 
@@ -136,7 +145,8 @@ Write-Host "Logs  : $logDir`n"
 $checks = @(
     @{ Name = "shore_water_zones_check"; Script = "res://tests/shore_water_zones_check.gd" },
     @{ Name = "shore_ecology_check"; Script = "res://tests/shore_ecology_check.gd" },
-    @{ Name = "shore_firearm_check"; Script = "res://tests/shore_firearm_check.gd" }
+    @{ Name = "shore_firearm_check"; Script = "res://tests/shore_firearm_check.gd" },
+    @{ Name = "shore_camp_check"; Script = "res://tests/shore_camp_check.gd" }
 )
 if (-not $SkipAudit) {
     $checks += @{ Name = "asset_audit_check"; Script = "res://tests/asset_audit_check.gd" }
