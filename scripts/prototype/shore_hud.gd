@@ -9,6 +9,7 @@ signal game_id_submitted(game_id: String)
 const Cooking := preload("res://scripts/prototype/crab_cooking.gd")
 const Hotbar := preload("res://scripts/prototype/shore_hotbar.gd")
 const PlayerPanel := preload("res://scripts/prototype/shore_player_panel.gd")
+const CampPanel := preload("res://scripts/prototype/shore_camp_panel.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const INK := Color("#eef9ed")
 const MINT := Color("#9ce8d3")
@@ -87,8 +88,15 @@ class SniperScopeOverlay extends Control:
 
 var menu: PanelContainer
 var player_panel := PlayerPanel.new()
+var camp_panel := CampPanel.new()
+var _cutscene_banner: PanelContainer
+var _cutscene_title: Label
+var _cutscene_hint: Label
+var _cutscene_active := false
+var _camp_level := 0
 var _room: Label
 var _room_status: Label
+var _camp_badge: Label
 var _points: Label
 var _objective: Label
 var _prompt: Label
@@ -134,6 +142,8 @@ func _ready() -> void:
 	_objective = _label("到木杆架钓蟹，或转身沿路牌前往近战练习区", 18)
 	_objective.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_objective)
+	_camp_badge = _label("0 级篝火营地", 16, MINT)
+	header.add_child(_camp_badge)
 	_points = _label("营地点数  0", 20, GOLD)
 	header.add_child(_points)
 	_build_roast_panel(ui)
@@ -224,6 +234,8 @@ func _ready() -> void:
 	_build_menu(ui)
 	ui.add_child(player_panel)
 	player_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(camp_panel)
+	_build_cutscene_banner(ui)
 	_build_game_entry()
 	_gameplay_ui.hide()
 
@@ -268,7 +280,11 @@ func _build_game_entry() -> void:
 
 
 func show_inventory(items: PackedInt32Array, active: int, points: int, objective: String,
-		bait: PackedInt32Array, counts: PackedInt32Array, active_bait: int) -> void:
+		bait: PackedInt32Array, counts: PackedInt32Array, active_bait: int, camp_level: int = -1) -> void:
+	if camp_level >= 0:
+		_camp_level = camp_level
+	if _camp_badge != null:
+		_camp_badge.text = "1 级钓鱼小屋" if _camp_level >= 1 else "0 级篝火营地"
 	_points.text = "营地点数  %d" % points
 	_objective.text = objective
 	_hotbar.update_items(items, active)
@@ -282,10 +298,11 @@ func show_inventory(items: PackedInt32Array, active: int, points: int, objective
 func show_prompt(action: String, notice: String) -> void:
 	_prompt.text = action
 	_notice.text = notice
-	_prompt.visible = not action.is_empty()
-	_notice.visible = not notice.is_empty()
+	_prompt.visible = not action.is_empty() and not _cutscene_active
+	_notice.visible = not notice.is_empty() and not _cutscene_active
 	_feedback.visible = _prompt.visible or _notice.visible
 	player_panel.show_notice(notice)
+	camp_panel.show_notice(notice)
 
 
 func show_melee_hit() -> void:
@@ -371,7 +388,7 @@ func update_firearm_hud(
 ) -> void:
 	_firearm_active = active
 	_rowing_hidden = rowing
-	var ui_blocked := menu.visible or player_panel.visible or rowing
+	var ui_blocked := menu.visible or player_panel.visible or camp_panel.visible or _cutscene_active or rowing
 	var show_gun := active and not ui_blocked
 	_scope_overlay.visible = show_gun and scope_active
 	if _scope_overlay.visible:
@@ -407,7 +424,7 @@ func show_firearm_hit(is_headshot: bool, is_instant_scope := false) -> void:
 
 func set_menu_open(open: bool) -> void:
 	menu.visible = open
-	var ui_blocked := open or player_panel.visible or _rowing_hidden
+	var ui_blocked := open or player_panel.visible or camp_panel.visible or _cutscene_active or _rowing_hidden
 	_reticle.visible = not ui_blocked and not _firearm_active
 	_crosshair.visible = not ui_blocked and _firearm_active and not _scope_overlay.visible
 	if open:
@@ -419,12 +436,56 @@ func set_menu_open(open: bool) -> void:
 
 func set_player_panel_open(open: bool, avatar: DockhandAvatar, game_id: String) -> void:
 	player_panel.set_open(open, avatar, game_id)
-	var ui_blocked := open or menu.visible or _rowing_hidden
+	var ui_blocked := open or menu.visible or camp_panel.visible or _cutscene_active or _rowing_hidden
 	_reticle.visible = not ui_blocked and not _firearm_active
 	_crosshair.visible = not ui_blocked and _firearm_active and not _scope_overlay.visible
 	if open:
 		_scope_overlay.hide()
 		_ammo_panel.hide()
+
+
+func set_camp_panel_open(tab_mode: int) -> void:
+	if tab_mode == CampPanel.TabMode.SHOP:
+		camp_panel.open_shop()
+	elif tab_mode == CampPanel.TabMode.GUIDE:
+		camp_panel.open_guide()
+	else:
+		camp_panel.close_panel()
+	var open := camp_panel.visible
+	var ui_blocked := open or menu.visible or player_panel.visible or _cutscene_active or _rowing_hidden
+	_reticle.visible = not ui_blocked and not _firearm_active
+	_crosshair.visible = not ui_blocked and _firearm_active and not _scope_overlay.visible
+	if open:
+		_scope_overlay.hide()
+		_ammo_panel.hide()
+
+
+func show_camp_cutscene(active: bool, title: String = "", hint: String = "") -> void:
+	_cutscene_active = active
+	if _cutscene_banner != null:
+		_cutscene_banner.visible = active
+		if active:
+			_cutscene_title.text = title
+			_cutscene_hint.text = hint
+	var ui_blocked := active or menu.visible or player_panel.visible or camp_panel.visible or _rowing_hidden
+	_reticle.visible = not ui_blocked and not _firearm_active
+	_crosshair.visible = not ui_blocked and _firearm_active and not _scope_overlay.visible
+	if active:
+		_scope_overlay.hide()
+		_ammo_panel.hide()
+		_feedback.hide()
+
+
+func _build_cutscene_banner(ui: Control) -> void:
+	var body := _dock(ui, Control.PRESET_CENTER_BOTTOM, Vector4(-260, -138, 260, -48))
+	_cutscene_banner = body.get_parent() as PanelContainer
+	_cutscene_title = _label("", 22, GOLD)
+	_cutscene_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cutscene_hint = _label("", 14, MINT)
+	_cutscene_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(_cutscene_title)
+	body.add_child(_cutscene_hint)
+	_cutscene_banner.hide()
 
 
 func update_room(title: String, detail: String, offline: bool) -> void:

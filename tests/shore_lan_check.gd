@@ -7,6 +7,7 @@ const Items := preload("res://scripts/prototype/shore_items.gd")
 const Fishing := preload("res://scripts/prototype/fishing_phases.gd")
 const Cooking := preload("res://scripts/prototype/crab_cooking.gd")
 const Bait := preload("res://scripts/prototype/shore_bait.gd")
+const CampDefs := preload("res://scripts/prototype/camp_defs.gd")
 const Item := Items.Id
 const HOST_GAME_ID := "船长_A"
 const GUEST_GAME_ID := "岛民-2"
@@ -714,6 +715,7 @@ func _rejoin() -> void:
 	await _until("rejoined guest can pick the recovered key up in the cabin",
 			func(): return _items(_guest_id).count(Item.CAMP_KEY) == 1 and _loose_token(Item.CAMP_KEY) == 0)
 	await _meet(&"recovered_key")
+	await _check_camp_shop_and_boss()
 	if _host:
 		await _pause(0.35)
 		_coast._hud.leave_requested.emit()
@@ -721,6 +723,172 @@ func _rejoin() -> void:
 	else:
 		await _until("host shutdown returns guest to offline", func(): return _coast._mode == _coast.Mode.OFFLINE)
 		_check(_coast._remote_players.is_empty(), "guest has no ghost actors after shutdown")
+
+
+func _check_camp_shop_and_boss() -> void:
+	# T-39 & T-40 联机验收：占座、0→1 升营同步+弹开+过场、双端领手枪、重连防重领、商店越代/差额/去重、Boss 召唤与双人团灭免费重试
+	_check(_coast.get_camp_level() == 0 and not _coast.is_camp_feature_unlocked(&"surfboard"),
+			"T-39 LAN both peers see camp_level 0 before upgrade")
+
+	# 1. 升营前越代买冲浪板 & 提前领手枪均被房主拒绝
+	if not _host:
+		_coast._send_camp_buy(&"surfboard")
+		await _near_prop(&"pistol_crate")
+		_coast._send_action(&"pistol_crate")
+	await _pause(0.25)
+	_check(_points() == 20 and not _items(_guest_id).has(Item.PISTOL)
+			and not _coast.get_player_purchased(GUEST_GAME_ID).has("surfboard"),
+			"T-39/T-40 LAN blocks lv1 pistol claim and surfboard purchase at camp level 0")
+
+	# 2. 房主先离开木舟划桨位并坐上营地枕木，访客试图叠坐被拒；随后访客手持钥匙升级 0→1，房主被安全弹开且双端收到过场 RPC
+	if _host and _coast._canoe.rower_id == 1:
+		_coast._send_action(&"boat_stand")
+	await _until("T-39 LAN host leaves canoe rowing seat before camp check",
+			func(): return _coast._canoe.rower_id == 0)
+	await _pause(0.35)
+	if _host:
+		await _near_prop(&"camp_seat")
+		_coast._send_action(&"camp_seat")
+	await _until("T-39 LAN host occupies camp log seat", func():
+		return (_coast._camp_seat_occupant == 1) if _host else (int(_coast._client_camp_state.get("seat_occupant", 0)) == 1))
+	if not _host:
+		await _near_prop(&"camp_seat")
+		_coast._send_action(&"camp_seat")
+	await _pause(0.2)
+	if _host:
+		_check(_coast._camp_seat_occupant == 1, "T-39 LAN second player cannot stack onto occupied camp seat")
+	await _meet(&"camp_seat_checked")
+
+	if not _host and int(_state(_guest_id).get("held", Item.EMPTY)) != Item.CAMP_KEY:
+		var key_slot := _items(_guest_id).find(Item.CAMP_KEY)
+		_coast._send_action(&"select", key_slot)
+	await _until("T-39 LAN guest holds camp_key", func(): return _state(_guest_id).get("held") == Item.CAMP_KEY)
+	if not _host:
+		await _near_prop(&"camp_upgrade")
+		_coast._send_action(&"camp_upgrade")
+	await _until("T-39 LAN both peers sync camp_level == 1 and key consumed", func():
+		return (_coast.get_camp_level() == 1 and _items(_guest_id).count(Item.CAMP_KEY) == 0))
+	_check(_coast.is_camp_feature_unlocked(&"surfboard")
+			and _coast.is_camp_feature_unlocked(&"formal_rod")
+			and _coast.is_camp_feature_unlocked(&"simple_kitchen"),
+			"T-39 LAN level-1 unlocks replicated on both peers")
+	_check(_coast._cutscene_seen_count >= 1 and _coast._props._level1_hut.visible,
+			"T-39 LAN camp upgrade cutscene RPC and level-1 hut replicated")
+	if _host:
+		var camp_pos: Vector3 = _coast._props.camp_world_position()
+		var hdist := Vector2(_player.global_position.x - camp_pos.x, _player.global_position.z - camp_pos.z).length()
+		_check(_coast._camp_seat_occupant == 0 and hdist > CampDefs.EVICT_RADIUS
+				and _coast._anglers[1].health == _coast.TEST_PLAYER_HP,
+				"T-39 LAN seated host safely evicted outside camp zone with 0 damage")
+	await _meet(&"camp_upgraded")
+
+	# 3. 等待弹开冷却结束，双端各自免费领 1 把手枪，访客重复领取被拒
+	await _pause(0.35)
+	await _near_prop(&"pistol_crate")
+	_coast._send_action(&"pistol_crate")
+	await _until("T-39 LAN both host and guest receive 1 free pistol each", func():
+		return (_items(1).count(Item.PISTOL) == 1 and _items(_guest_id).count(Item.PISTOL) == 1))
+	if not _host:
+		_coast._send_action(&"pistol_crate")
+		_coast._send_action(&"claim_pistol")
+	await _pause(0.2)
+	_check(_items(_guest_id).count(Item.PISTOL) == 1 and _points() == 20,
+			"T-39 LAN duplicate pistol claim blocked and 0 points charged")
+	await _meet(&"pistols_claimed")
+
+	# 4. 访客断线用相同 game_id 重连（新 peer_id）→ 仍看到 1 级营地且禁止重复领枪
+	var pre_rejoin_gid := _guest_id
+	if _host:
+		_barrier.arrive.rpc_id(_peer_id, &"leave_for_pistol_check")
+		await _until("T-39 LAN host sees guest disconnect", func(): return _coast._snapshot.size() == 1)
+	else:
+		await _until("T-39 LAN wait disconnect cue", func():
+			return _barrier.arrivals.has(&"leave_for_pistol_check"))
+		_coast._hud.leave_requested.emit()
+		await _pause(0.55)
+		_coast._hud.join_requested.emit(_address)
+	await _until("T-39 LAN rejoined guest syncs camp_level 1 and pistol_claimed flag", func():
+		return (_coast._snapshot.size() == 2 and _coast.get_camp_level() == 1 and _coast.is_pistol_claimed(GUEST_GAME_ID)))
+	_guest_id = int(_coast._snapshot.keys().filter(func(id): return id != 1)[0])
+	_peer_id = _guest_id if _host else 1
+	_check(_guest_id != pre_rejoin_gid, "T-39 LAN guest rejoined with new peer_id")
+	if not _host:
+		await _near_prop(&"pistol_crate")
+		_coast._send_action(&"pistol_crate")
+	await _pause(0.25)
+	_check(_items(_guest_id).count(Item.PISTOL) == 0,
+			"T-39 LAN reconnected guest with same game_id cannot claim a second free pistol")
+	await _meet(&"pistol_rejoin_checked")
+
+	# 5. T-40 商店权威购买（点数不足差额提示 + 合法扣点 + 重复购买不扣点）与兔子向导免伤
+	var guide: Node3D = _coast._props.targets.get(&"rabbit_guide")
+	_check(guide != null and bool(guide.get_meta(&"invulnerable_npc", false)),
+			"T-40 LAN rabbit guide exists and is invulnerable on both peers")
+	if not _host:
+		_coast._send_camp_buy(&"surfboard")
+	await _pause(0.2)
+	_check(_points() == 20 and not _coast.get_player_purchased(GUEST_GAME_ID).has("surfboard"),
+			"T-40 LAN insufficient points surfboard buy rejected")
+	await _meet(&"surfboard_rejected")
+	if not _host:
+		_coast._send_camp_buy(&"field_knife")
+	await _until("T-40 LAN guest buys field_knife (20 -> 10 pts)", func():
+		return (_points() == 10 and _items(_guest_id).has(Item.FIELD_KNIFE)))
+	if not _host:
+		_coast._send_camp_buy(&"field_knife")
+		_coast._send_camp_buy(&"field_knife")
+	await _pause(0.2)
+	_check(_points() == 10 and _items(_guest_id).count(Item.FIELD_KNIFE) == 1,
+			"T-40 LAN double purchase blocked without extra deduction")
+	await _meet(&"shop_checked")
+
+	# 6. T-40 Boss 蜜獾召唤 → 防双 Boss → 双人全灭 FREE_RETRY → 免费再战（仅扣 1 份召唤物）
+	if _host:
+		_coast._points = 20
+		_coast._publish()
+	await _until("T-40 LAN points ready for lure exchange", func(): return _points() == 20)
+	if not _host:
+		_coast._send_action(&"exchange_lure")
+	await _until("T-40 LAN guest exchanges 1 badger lure (20 -> 0 pts)", func():
+		return (_points() == 0 and _coast.get_badger_lures() == 1))
+	if not _host:
+		await _near_prop(&"boss_summon")
+		_coast._send_action(&"boss_summon")
+	await _until("T-40 LAN boss summoned (ACTIVE, 0 lures left)", func():
+		return (_coast.get_boss_state() == CampDefs.BossState.ACTIVE and _coast.get_badger_lures() == 0 and _coast._wildlife.count_active_bosses() == 1))
+	if not _host:
+		_coast._send_action(&"boss_summon")
+	await _pause(0.18)
+	_check(_coast._wildlife.count_active_bosses() == 1 and _coast.get_badger_lures() == 0,
+			"T-40 LAN duplicate summon blocked (strictly 1 boss)")
+	await _meet(&"dup_summon_checked")
+
+	# 仅访客倒下不算团灭；双方均倒下 → 全员团灭切 FREE_RETRY
+	if _host:
+		_coast._on_creature_attack("Boss蜜獾", _guest_id, Vector3.ZERO, _coast.TEST_PLAYER_HP)
+		_coast._publish()
+	await _until("T-40 LAN guest defeated while host alive",
+			func(): return bool(_state(_guest_id).get("drowned", false)))
+	_check(_coast.get_boss_state() == CampDefs.BossState.ACTIVE,
+			"T-40 LAN single player down does NOT trigger party wipe")
+	await _meet(&"single_down_checked")
+	if _host:
+		_coast._on_creature_attack("Boss蜜獾", 1, Vector3.ZERO, _coast.TEST_PLAYER_HP)
+		_coast._publish()
+	await _until("T-40 LAN full party wipe transitions ACTIVE -> FREE_RETRY", func():
+		return (_coast.get_boss_state() == CampDefs.BossState.FREE_RETRY and _coast._wildlife.count_active_bosses() == 0))
+	if _host:
+		_coast._anglers[1].respawn_remaining = 0.05
+		_coast._anglers[_guest_id].respawn_remaining = 0.05
+	await _until("T-40 LAN both players respawn after wipe", func():
+		return (not bool(_state(1).get("drowned", true)) and not bool(_state(_guest_id).get("drowned", true))))
+	await _pause(0.45)
+	if not _host:
+		await _near_prop(&"boss_summon")
+		_coast._send_action(&"boss_summon")
+	await _until("T-40 LAN FREE_RETRY re-summons boss with 0 lures spent", func():
+		return (_coast.get_boss_state() == CampDefs.BossState.ACTIVE and _coast.get_badger_lures() == 0 and _coast._wildlife.count_active_bosses() == 1))
+	await _meet(&"boss_retry_checked")
 
 
 func _check_game_ids() -> void:

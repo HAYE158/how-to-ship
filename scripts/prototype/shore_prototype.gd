@@ -3,9 +3,11 @@ extends Node3D
 signal player_drowned(peer_id: int, position: Vector3)
 
 enum Mode { OFFLINE, HOST, CONNECTING, CLIENT }
-enum Transfer { REPOSITION, BOARD, ASHORE, RESPAWN }
+enum Transfer { REPOSITION, BOARD, ASHORE, RESPAWN, CAMP_EVICT, CAMP_SEAT }
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Item := Items.Id
+const CampDefs := preload("res://scripts/prototype/camp_defs.gd")
+const CampPanel := preload("res://scripts/prototype/shore_camp_panel.gd")
 const Bait := preload("res://scripts/prototype/shore_bait.gd")
 const PLAYER_SCENE := preload("res://assets/角色/player.tscn")
 const Fishing := preload("res://scripts/prototype/fishing_phases.gd")
@@ -126,6 +128,23 @@ var _weapons_in_use := 0
 var _spawn := Vector3.ZERO
 var _points := 0
 var _rabbit_quest_count := 0
+var rabbit_guide_quest_progress: Dictionary = CampDefs.new_rabbit_quest_progress()
+var _camp_level := 0
+var _camp_tx_id := 0
+var _camp_seat_occupant := 0
+var _pistol_granted: Dictionary[String, bool] = {}
+var _purchased_by_player: Dictionary[String, Array] = {}
+var _badger_lures := 0
+var _boss_state: int = CampDefs.BossState.IDLE
+var _boss_first_cleared := false
+var _boss_summon_count := 0
+var _last_combat_ms := -100000
+var _client_camp_state: Dictionary = {}
+var _last_cutscene_tx_id := 0
+var _cutscene_seen_count := 0
+var _cutscene_active := false
+var _cutscene_cam: Camera3D
+var _cutscene_tween: Tween
 var _highest_bait_island := 1
 var _fishing_rng := RandomNumberGenerator.new()
 var _firearm_rng := RandomNumberGenerator.new()
@@ -163,6 +182,10 @@ func _ready() -> void:
 	_hud.player_panel.bait_chosen.connect(func(index: int) -> void: _send_action(&"choose_bait", index))
 	_hud.player_panel.bait_moved.connect(_send_bait_move)
 	_hud.player_panel.bait_purchased.connect(func(item: int) -> void: _send_action(&"buy_bait", item))
+	_hud.camp_panel.closed.connect(_show_camp_panel.bind(CampPanel.TabMode.NONE))
+	_hud.camp_panel.buy_requested.connect(_send_camp_buy)
+	_hud.camp_panel.claim_pistol_requested.connect(func() -> void: _send_action(&"claim_pistol"))
+	_hud.camp_panel.exchange_lure_requested.connect(func() -> void: _send_action(&"exchange_lure"))
 	multiplayer.connected_to_server.connect(_ask_to_join)
 	multiplayer.connection_failed.connect(_connection_failed)
 	multiplayer.server_disconnected.connect(_server_disconnected)
@@ -192,6 +215,8 @@ func _ready() -> void:
 			PackedVector3Array([layout.get_node("Camp").global_position, _cabin_spawn.global_position]),
 			get_node_or_null("../IslandAndSeabed/PalmGrove"))
 	_wildlife.creature_attack.connect(_on_creature_attack)
+	_boss_state = CampDefs.BossState.ACTIVE if _wildlife.is_boss_alive() else CampDefs.BossState.IDLE
+	_props.update_camp_visuals(_camp_level, _boss_state, false)
 	var profile := ConfigFile.new()
 	if profile.load(_game_id_path) == OK:
 		var saved_id: String = str(profile.get_value("player", "game_id", ""))
@@ -230,11 +255,19 @@ func _enter_game(value: String) -> void:
 
 func _input(event: InputEvent) -> void:
 	if _ready_to_play and event is InputEventKey and event.pressed and not event.echo:
+		if _cutscene_active:
+			if event.physical_keycode in [KEY_SPACE, KEY_E, KEY_ENTER, KEY_ESCAPE] or event.is_action_pressed(&"ui_cancel"):
+				skip_camp_cutscene()
+				get_viewport().set_input_as_handled()
+			return
 		if event.physical_keycode == KEY_F1:
 			_show_menu(not _hud.menu.visible)
 			get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_B and not _hud.menu.visible:
 			_show_player_panel(not _hud.player_panel.visible)
+			get_viewport().set_input_as_handled()
+		elif (event.is_action_pressed(&"ui_cancel") or event.physical_keycode == KEY_E) and _hud.camp_panel.visible:
+			_show_camp_panel(CampPanel.TabMode.NONE)
 			get_viewport().set_input_as_handled()
 		elif event.is_action_pressed(&"ui_cancel") and _hud.player_panel.visible:
 			_show_player_panel(false)
@@ -286,7 +319,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 					focus = &"fish"
 				if focus == &"":
 					return
-				_send_action(focus)
+				if focus == &"camp_shop":
+					_show_camp_panel(CampPanel.TabMode.SHOP)
+				elif focus == &"rabbit_guide":
+					_show_camp_panel(CampPanel.TabMode.GUIDE)
+				else:
+					_send_action(focus)
 		get_viewport().set_input_as_handled()
 
 
@@ -331,7 +369,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _can_play() -> bool:
 	return _ready_to_play and _player.controls_enabled and _player.pointer_captured \
-			and not _player.drowned and _mode != Mode.CONNECTING
+			and not _player.drowned and not _cutscene_active and not _hud.camp_panel.visible \
+			and _mode != Mode.CONNECTING
 
 
 func _physics_process(delta: float) -> void:
@@ -349,7 +388,10 @@ func _physics_process(delta: float) -> void:
 		var damaged := _tick_melee(now)
 		var reloaded := _tick_firearms(delta, now)
 		var respawned := _wildlife.tick(now, delta, _creature_targets(), _canoe)
-		if water_changed or damaged or reloaded or respawned or Cooking.stage(_roast_elapsed(now)) != _roast_stage:
+		var boss_changed := _tick_boss_encounter()
+		var seat_changed := _tick_camp_seat()
+		if water_changed or damaged or reloaded or respawned or boss_changed or seat_changed \
+				or Cooking.stage(_roast_elapsed(now)) != _roast_stage:
 			_publish()
 
 	_time_to_pose -= delta
@@ -438,10 +480,25 @@ func _handle_action(id: int, action: StringName, slot: int, aim: Vector3) -> voi
 	elif action == &"melee":
 		_start_melee(id, angler, aim)
 		return
+	elif action == &"camp_buy":
+		_buy_camp_product_index(angler, slot)
+	elif action == &"claim_pistol":
+		_claim_free_pistol(angler)
+	elif action == &"exchange_lure":
+		_exchange_badger_lure(angler)
 	elif _props.targets.has(action) and _in_range(angler.position, action):
 		match action:
 			&"rack": _take_rod(angler)
-			&"camp": _use_camp(angler)
+			&"camp":
+				if angler.selected() == Item.CAMP_KEY:
+					_try_upgrade_camp(id, angler, now)
+				else:
+					_use_camp(angler)
+			&"camp_upgrade": _try_upgrade_camp(id, angler, now)
+			&"camp_seat": _toggle_camp_seat(id, angler, now)
+			&"pistol_crate": _claim_free_pistol(angler)
+			&"boss_summon": _try_summon_boss(angler, now)
+			&"camp_shop", &"rabbit_guide": return
 			_: _use_weapon_display(angler, Items.KEYS.find(action))
 	else:
 		return
@@ -614,6 +671,7 @@ func _on_creature_attack(source: String, target_id: int, _position: Vector3, dam
 	var angler: Angler = _anglers.get(target_id)
 	if angler == null or angler.is_drowned():
 		return
+	_last_combat_ms = Time.get_ticks_msec()
 	angler.health = maxi(0, angler.health - damage)
 	angler.tell("被%s咬中 · 生命 %d/%d" % [source, angler.health, TEST_PLAYER_HP])
 	if angler.health == 0:
@@ -1244,7 +1302,7 @@ func _pickup_loot(id: int, angler: Angler, token: int) -> void:
 	if rod >= 0:
 		angler.rod = rod
 	if _wildlife.is_player_killed_rabbit_loot(token):
-		_rabbit_quest_count += 1
+		record_rabbit_guide_kill(1)
 	_wildlife.claim(token, Time.get_ticks_msec())
 	angler.tell("已拾取%s" % Wildlife.describe(group))
 
@@ -1543,7 +1601,17 @@ func _update_prompt(now: int) -> void:
 			var focused := _focus()
 			match focused:
 				&"rack": prompt = "[E] 拾取木杆"
-				&"camp": prompt = _camp_prompt(own)
+				&"camp":
+					if int(own.get("held", Item.EMPTY)) == Item.CAMP_KEY:
+						prompt = "[E] 使用营地钥匙升至 1 级" if get_camp_level() == 0 else "营地已是 1 级（钥匙不消耗）"
+					else:
+						prompt = _camp_prompt(own)
+				&"camp_upgrade": prompt = _upgrade_prompt(own)
+				&"camp_seat": prompt = _seat_prompt()
+				&"pistol_crate": prompt = _pistol_crate_prompt()
+				&"camp_shop": prompt = "[E] 打开营地商店"
+				&"rabbit_guide": prompt = "[E] 与兔子向导对话 / 兑换召唤物"
+				&"boss_summon": prompt = _boss_summon_prompt()
 				_:
 					if Items.is_display_weapon(focused):
 						prompt = _weapon_prompt(own, Items.KEYS.find(focused))
@@ -1643,14 +1711,16 @@ func _publish() -> void:
 	var drops := _wildlife.drop_snapshot()
 	var catches := _wildlife.catch_snapshot()
 	var boat := _canoe.snapshot()
-	_receive_state(players, _points, rods, roast_time, weapons, wildlife, drops, catches, boat, _highest_bait_island)
+	var camp_state := _build_camp_state()
+	_receive_state(players, _points, rods, roast_time, weapons, wildlife, drops, catches, boat, _highest_bait_island, camp_state)
 	if _mode == Mode.HOST and _anglers.size() > 1:
-		_receive_state.rpc(players, _points, rods, roast_time, weapons, wildlife, drops, catches, boat, _highest_bait_island)
+		_receive_state.rpc(players, _points, rods, roast_time, weapons, wildlife, drops, catches, boat, _highest_bait_island, camp_state)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int, weapons: int,
-		wildlife: Array, drops: Dictionary, catches: Dictionary, boat: Array, shop_island: int) -> void:
+		wildlife: Array, drops: Dictionary, catches: Dictionary, boat: Array, shop_island: int,
+		camp_state: Dictionary = {}) -> void:
 	var self_id := multiplayer.get_unique_id()
 	if not players.has(self_id):
 		return
@@ -1711,6 +1781,10 @@ func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int
 		objective = "把烤蟹带回篝火打包"
 	elif items.has(Item.CRAB):
 		objective = "把螃蟹带回篝火烤制"
+	elif items.has(Item.CAMP_KEY) and int(camp_state.get("camp_level", _camp_level)) == 0:
+		objective = "手持营地钥匙回篝火【升营桩】按 E 升至 1 级"
+	elif int(camp_state.get("camp_level", _camp_level)) >= 1 and not bool((camp_state.get("pistol_granted", {}) as Dictionary).get(_game_id, false)):
+		objective = "营地已升至 1 级 · 前往【手枪箱】或商店免费领取手枪"
 	elif own["packed"]:
 		objective = "营地已完成出餐 · 可继续钓蟹"
 	elif Items.MELEE_SCENES.has(Items.KEYS[own["held"]]):
@@ -1720,8 +1794,9 @@ func _receive_state(players: Dictionary, points: int, rods: int, roast_time: int
 	if own["notice_index"] != _last_notice:
 		_last_notice = own["notice_index"]
 		_notice_until = Time.get_ticks_msec() + 3800
-	_hud.show_inventory(items, own["active"], points, objective, own["bait"], own["bait_counts"], own["active_bait"])
+	_hud.show_inventory(items, own["active"], points, objective, own["bait"], own["bait_counts"], own["active_bait"], int(camp_state.get("camp_level", _camp_level)))
 	_hud.player_panel.show_bait_shop(shop_island, points)
+	_apply_camp_state(camp_state, points, items)
 
 
 func _remote_actor(id: int) -> Player:
@@ -1792,15 +1867,32 @@ func _new_angler(game_id: String) -> Angler:
 func _show_menu(open: bool) -> void:
 	if open and _hud.player_panel.visible:
 		_hud.set_player_panel_open(false, _player.avatar, _game_id)
+	if open and _hud.camp_panel.visible:
+		_hud.set_camp_panel_open(CampPanel.TabMode.NONE)
 	_hud.set_menu_open(open)
-	_player.controls_enabled = not open
-	_player.set_pointer_captured(not open)
+	_player.controls_enabled = not open and not _cutscene_active
+	_player.set_pointer_captured(not open and not _cutscene_active)
 
 
 func _show_player_panel(open: bool) -> void:
+	if open and _hud.camp_panel.visible:
+		_hud.set_camp_panel_open(CampPanel.TabMode.NONE)
 	_hud.set_player_panel_open(open, _player.avatar, _game_id)
-	_player.controls_enabled = not open
-	_player.set_pointer_captured(not open)
+	_player.controls_enabled = not open and not _cutscene_active
+	_player.set_pointer_captured(not open and not _cutscene_active)
+
+
+func _show_camp_panel(tab_mode: int) -> void:
+	var open := tab_mode != CampPanel.TabMode.NONE
+	if open and _hud.menu.visible:
+		_hud.set_menu_open(false)
+	if open and _hud.player_panel.visible:
+		_hud.set_player_panel_open(false, _player.avatar, _game_id)
+	_hud.set_camp_panel_open(tab_mode)
+	if open:
+		_refresh_camp_panel_ui()
+	_player.controls_enabled = not open and not _cutscene_active
+	_player.set_pointer_captured(not open and not _cutscene_active)
 
 
 func _host() -> void:
@@ -1874,6 +1966,8 @@ func _remove_angler(id: int) -> void:
 	_anglers.erase(id)
 	if _canoe.rower_id == id:
 		_canoe.set_rower(0)
+	if _camp_seat_occupant == id:
+		_camp_seat_occupant = 0
 	if departing.items.has(Item.CAMP_KEY):
 		# 首杀资格属于房间。持钥匙的访客离开时，小屋仍可取回这把钥匙。
 		_wildlife.drop_item(Item.CAMP_KEY, -1, _cabin_spawn.global_transform)
@@ -1913,8 +2007,23 @@ func _close_connection(message: String) -> void:
 	if reset_world:
 		_points = 0
 		_rabbit_quest_count = 0
+		rabbit_guide_quest_progress = CampDefs.new_rabbit_quest_progress()
+		_camp_level = 0
+		_camp_tx_id = 0
+		_camp_seat_occupant = 0
+		_pistol_granted.clear()
+		_purchased_by_player.clear()
+		_badger_lures = 0
+		_boss_first_cleared = false
+		_boss_summon_count = 0
+		_last_combat_ms = -100000
+		_client_camp_state.clear()
+		_last_cutscene_tx_id = 0
+		skip_camp_cutscene()
 		_roast_started = -1
 		_wildlife.reset()
+		_boss_state = CampDefs.BossState.ACTIVE if _wildlife.is_boss_alive() else CampDefs.BossState.IDLE
+		_props.update_camp_visuals(0, _boss_state, false)
 		_wildlife.set_replica(false)
 		_canoe.set_replica(false)
 		_canoe.reset()
@@ -1925,3 +2034,454 @@ func _close_connection(message: String) -> void:
 	_publish()
 	_hud.update_room("单人", message, true)
 	_show_menu(true)
+
+
+# ==============================================================================
+# T-39 & T-40：营地升营（0→1）、占座弹开、2.5s 灰盒过场、免费手枪、营地商店、
+# 兔子向导与 Boss 蜜獾召唤 / 团灭免费重试（全部房主权威）
+# ==============================================================================
+
+func get_camp_level() -> int:
+	return _camp_level if _mode != Mode.CLIENT else int(_client_camp_state.get("camp_level", 0))
+
+
+func get_camp_unlocks() -> Dictionary:
+	var src: Dictionary = CampDefs.default_unlocks(_camp_level) if _mode != Mode.CLIENT \
+			else _client_camp_state.get("unlocks", CampDefs.default_unlocks(0))
+	return src.duplicate(true)
+
+
+func is_camp_feature_unlocked(feature: StringName) -> bool:
+	var unlocks := get_camp_unlocks()
+	return bool(unlocks.get(String(feature), false))
+
+
+func is_pistol_claimed(game_id: String = "") -> bool:
+	var key := _game_id if game_id.is_empty() else game_id
+	if _mode != Mode.CLIENT:
+		return bool(_pistol_granted.get(key, false))
+	var granted: Dictionary = _client_camp_state.get("pistol_granted", {})
+	return bool(granted.get(key, false))
+
+
+func get_boss_state() -> int:
+	return _boss_state if _mode != Mode.CLIENT else int(_client_camp_state.get("boss_state", CampDefs.BossState.IDLE))
+
+
+func get_badger_lures() -> int:
+	return _badger_lures if _mode != Mode.CLIENT else int(_client_camp_state.get("badger_lures", 0))
+
+
+func get_player_purchased(game_id: String = "") -> Array:
+	var key := _game_id if game_id.is_empty() else game_id
+	if _mode != Mode.CLIENT:
+		return (_purchased_by_player.get(key, []) as Array).duplicate()
+	var table: Dictionary = _client_camp_state.get("purchased_by_player", {})
+	return (table.get(key, []) as Array).duplicate()
+
+
+## 兔子向导隐藏任务计数入口（接口预留，本期不发奖励；仅统计玩家直接击杀并拾取的普通野兔）。
+func record_rabbit_guide_kill(amount: int = 1) -> Dictionary:
+	if amount > 0:
+		var next_count := int(rabbit_guide_quest_progress.get("count", 0)) + amount
+		var target := int(rabbit_guide_quest_progress.get("target", CampDefs.RABBIT_QUEST_TARGET))
+		rabbit_guide_quest_progress["count"] = next_count
+		rabbit_guide_quest_progress["completed"] = next_count >= target
+		_rabbit_quest_count = next_count
+	return rabbit_guide_quest_progress.duplicate(true)
+
+
+func get_rabbit_guide_quest_progress() -> Dictionary:
+	if _mode != Mode.CLIENT:
+		return rabbit_guide_quest_progress.duplicate(true)
+	var synced: Dictionary = _client_camp_state.get("rabbit_quest", CampDefs.new_rabbit_quest_progress())
+	return synced.duplicate(true)
+
+
+## 将 Boss 蜜獾重置为 IDLE 待召唤态（用于新档流程/测试从零验证召唤→团灭→免费重试闭环）。
+func reset_boss_encounter_to_idle() -> void:
+	if _mode == Mode.CLIENT:
+		return
+	_wildlife.despawn_boss()
+	_boss_state = CampDefs.BossState.IDLE
+	_publish()
+
+
+func _send_camp_buy(product_id: StringName) -> void:
+	for i in range(CampDefs.SHOP_CATALOG.size()):
+		if CampDefs.SHOP_CATALOG[i]["id"] == product_id:
+			_send_action(&"camp_buy", i)
+			return
+
+
+func _build_camp_state() -> Dictionary:
+	var granted_copy := {}
+	for k: String in _pistol_granted:
+		granted_copy[k] = _pistol_granted[k]
+	var purchased_copy := {}
+	for k: String in _purchased_by_player:
+		purchased_copy[k] = (_purchased_by_player[k] as Array).duplicate()
+	return {
+		"camp_level": _camp_level,
+		"unlocks": CampDefs.default_unlocks(_camp_level),
+		"pistol_granted": granted_copy,
+		"purchased_by_player": purchased_copy,
+		"seat_occupant": _camp_seat_occupant,
+		"badger_lures": _badger_lures,
+		"boss_state": _boss_state,
+		"boss_first_cleared": _boss_first_cleared,
+		"rabbit_quest": rabbit_guide_quest_progress.duplicate(true),
+		"camp_tx_id": _camp_tx_id,
+		"points": _points,
+	}
+
+
+func _apply_camp_state(camp_state: Dictionary, points: int, own_items: PackedInt32Array) -> void:
+	if camp_state.is_empty():
+		return
+	_client_camp_state = camp_state.duplicate(true)
+	_client_camp_state["points"] = points
+	var lv := int(camp_state.get("camp_level", 0))
+	var bstate := int(camp_state.get("boss_state", CampDefs.BossState.IDLE))
+	var tx_id := int(camp_state.get("camp_tx_id", 0))
+	if not _cutscene_active:
+		_props.update_camp_visuals(lv, bstate, false)
+	if tx_id > _last_cutscene_tx_id and _mode == Mode.CLIENT and lv >= 1:
+		# 中途加入 / 重连客户端直接同步为 1 级外观，不补播过期过场。
+		_last_cutscene_tx_id = tx_id
+	_refresh_camp_panel_ui(points, own_items)
+
+
+func _refresh_camp_panel_ui(override_points: int = -1, override_items: PackedInt32Array = PackedInt32Array()) -> void:
+	var own := _own_state()
+	var items: PackedInt32Array = override_items if not override_items.is_empty() else own.get("items", PackedInt32Array())
+	var pts := override_points if override_points >= 0 else (_points if _mode != Mode.CLIENT else int(_client_camp_state.get("points", 0)))
+	var owned := get_player_purchased(_game_id)
+	var held_item := int(own.get("held", Item.EMPTY))
+	for entry: Dictionary in CampDefs.SHOP_CATALOG:
+		var item_id := int(entry["item_id"])
+		var pid_str := String(entry["id"])
+		if item_id >= 0 and not bool(entry["free_claim"]):
+			if (items.has(item_id) or held_item == item_id) and not owned.has(pid_str):
+				owned.append(pid_str)
+	var has_key := items.has(Item.CAMP_KEY) or held_item == Item.CAMP_KEY
+	_hud.camp_panel.refresh(
+		get_camp_level(),
+		pts,
+		owned,
+		is_pistol_claimed(_game_id),
+		get_badger_lures(),
+		get_boss_state(),
+		has_key,
+		get_rabbit_guide_quest_progress()
+	)
+
+
+func _is_combat_active(now: int) -> bool:
+	if now - _last_combat_ms < CampDefs.COMBAT_COOLDOWN_MS:
+		return true
+	var positions := PackedVector3Array()
+	for angler in _anglers.values():
+		if not angler.is_drowned():
+			positions.append(angler.position)
+	return _wildlife.has_active_combat(_props.camp_world_position(), positions)
+
+
+func _try_upgrade_camp(id: int, angler: Angler, now: int) -> void:
+	var holds_key := angler.selected() == Item.CAMP_KEY
+	var owns_key := holds_key or angler.items.has(Item.CAMP_KEY)
+	if _camp_level >= CampDefs.MAX_CAMP_LEVEL:
+		if owns_key:
+			angler.tell("营地已是 1 级，无需重复升级（钥匙未消耗）。")
+		else:
+			angler.tell("营地已是 1 级钓鱼小屋。")
+		return
+	if not holds_key:
+		if owns_key:
+			angler.tell("请先按对应数字键手持营地钥匙，再按 E 升至 1 级。")
+		else:
+			angler.tell("缺少营地钥匙：击败内陆 Boss 蜜獾首杀即可获得。")
+		return
+	if _is_combat_active(now):
+		angler.tell("当前处于战斗状态，脱离战斗后再升级营地。")
+		return
+
+	# 房主权威原子扣钥匙并升级
+	angler.remove_selected()
+	_camp_level = 1
+	_camp_tx_id += 1
+
+	# 占座与营地范围安全弹开（无伤，不把玩家埋进新小屋模型）
+	var camp_pos := _props.camp_world_position()
+	var space := get_world_3d().direct_space_state
+	var seated_id := _camp_seat_occupant
+	_camp_seat_occupant = 0
+	var evict_slot := 0
+	for peer_id in _anglers:
+		if _canoe.rower_id == peer_id:
+			continue
+		var target := _anglers[peer_id]
+		var offset := target.position - camp_pos
+		var in_zone := Vector2(offset.x, offset.z).length() <= CampDefs.EVICT_RADIUS
+		if peer_id == seated_id or in_zone:
+			var safe_pos := _props.safe_camp_evict_position(space, evict_slot)
+			evict_slot += 1
+			_relocate_player(peer_id, target, safe_pos, now, Transfer.CAMP_EVICT)
+			target.tell("营地正在升至 1 级，已将你安全弹开至外侧。")
+
+	angler.tell("营地已升至 1 级钓鱼小屋！已解锁免费手枪、正式鱼竿、简易厨房与冲浪板。")
+	_receive_camp_cutscene(_camp_tx_id, _camp_level)
+	if _mode == Mode.HOST and _anglers.size() > 1:
+		_receive_camp_cutscene.rpc(_camp_tx_id, _camp_level)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _receive_camp_cutscene(tx_id: int, level: int) -> void:
+	if tx_id <= _last_cutscene_tx_id:
+		return
+	_last_cutscene_tx_id = tx_id
+	_cutscene_seen_count += 1
+	var bstate := get_boss_state()
+	if DisplayServer.get_name() == "headless":
+		_props.update_camp_visuals(level, bstate, false)
+		return
+	_props.update_camp_visuals(level, bstate, true)
+	if _hud.camp_panel.visible:
+		_hud.set_camp_panel_open(CampPanel.TabMode.NONE)
+	if _hud.player_panel.visible:
+		_hud.set_player_panel_open(false, _player.avatar, _game_id)
+	_cutscene_active = true
+	_player.controls_enabled = false
+	_hud.show_camp_cutscene(
+		true,
+		"营地升级 · 0 级 → %d 级钓鱼小屋" % level,
+		"[空格 / E / Esc] 跳过过场 · 已解锁免费手枪、正式鱼竿、简易厨房与冲浪板"
+	)
+	var camp_pos := _props.camp_world_position()
+	if _cutscene_cam == null:
+		_cutscene_cam = Camera3D.new()
+		_cutscene_cam.fov = 52.0
+		add_child(_cutscene_cam)
+	var look_target := camp_pos + Vector3(0.2, 1.15, 1.35)
+	_cutscene_cam.look_at_from_position(camp_pos + Vector3(6.8, 4.4, -5.6), look_target, Vector3.UP)
+	_cutscene_cam.current = true
+	if _cutscene_tween != null and _cutscene_tween.is_running():
+		_cutscene_tween.kill()
+	_cutscene_tween = create_tween()
+	var end_pos := camp_pos + Vector3(4.1, 2.6, -3.1)
+	var end_xf := Transform3D(Basis.IDENTITY, end_pos).looking_at(look_target, Vector3.UP)
+	_cutscene_tween.tween_property(_cutscene_cam, "global_transform", end_xf, CampDefs.CUTSCENE_DURATION_SEC) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_cutscene_tween.tween_callback(skip_camp_cutscene)
+
+
+func skip_camp_cutscene() -> void:
+	if _cutscene_tween != null and _cutscene_tween.is_running():
+		_cutscene_tween.kill()
+	_cutscene_tween = null
+	if _cutscene_cam != null:
+		_cutscene_cam.current = false
+	if _player != null and _player.camera != null:
+		_player.camera.current = true
+	if _cutscene_active:
+		_cutscene_active = false
+		_props.update_camp_visuals(get_camp_level(), get_boss_state(), false)
+		_hud.show_camp_cutscene(false)
+		var ui_open := _hud.menu.visible or _hud.player_panel.visible or _hud.camp_panel.visible
+		_player.controls_enabled = not ui_open
+		_player.set_pointer_captured(not ui_open)
+
+
+func _toggle_camp_seat(id: int, angler: Angler, now: int) -> void:
+	if _camp_seat_occupant == id:
+		_camp_seat_occupant = 0
+		var stand_pos := _props.camp_seat_world_position() + Vector3(0.85, 0.05, -0.55)
+		var grounded := _props.ground_point(get_world_3d().direct_space_state, stand_pos, stand_pos.y)
+		_relocate_player(id, angler, grounded + Vector3.UP * 0.05, now, Transfer.CAMP_SEAT)
+		angler.tell("已从营地枕木起身。")
+		return
+	if _camp_seat_occupant != 0 and _anglers.has(_camp_seat_occupant):
+		angler.tell("营地枕木已被其他玩家占用，无法叠加坐下。")
+		return
+	_camp_seat_occupant = id
+	_relocate_player(id, angler, _props.camp_seat_world_position(), now, Transfer.CAMP_SEAT)
+	angler.tell("已坐在营地枕木上 · 按 E 或走开即可起身。")
+
+
+func _tick_camp_seat() -> bool:
+	if _camp_seat_occupant == 0:
+		return false
+	if not _anglers.has(_camp_seat_occupant):
+		_camp_seat_occupant = 0
+		return true
+	var occupant := _anglers[_camp_seat_occupant]
+	if occupant.is_drowned() or occupant.position.distance_to(_props.camp_seat_world_position()) > 1.25:
+		_camp_seat_occupant = 0
+		return true
+	return false
+
+
+func _claim_free_pistol(angler: Angler) -> void:
+	if _camp_level < 1:
+		angler.tell("需先升至 1 级营地后才能免费领取手枪。")
+		return
+	var gid := angler.game_id
+	if bool(_pistol_granted.get(gid, false)):
+		angler.tell("你已领取过免费手枪（每人限领一把）。")
+		return
+	if not _give_item(angler, Item.PISTOL):
+		return
+	_pistol_granted[gid] = true
+	angler.ammo[&"pistol"] = 12
+	angler.tell("已免费领取手枪！（按游戏 ID 记领，每人限领 1 把）")
+
+
+func _player_owns_product(angler: Angler, entry: Dictionary) -> bool:
+	var pid_str := String(entry["id"])
+	var owned_list: Array = _purchased_by_player.get(angler.game_id, [])
+	if owned_list.has(pid_str):
+		return true
+	var item_id := int(entry["item_id"])
+	return item_id >= 0 and (angler.items.has(item_id) or angler.overflow == item_id)
+
+
+func _record_player_purchase(game_id: String, pid_str: String) -> void:
+	if not _purchased_by_player.has(game_id):
+		_purchased_by_player[game_id] = []
+	var owned_list: Array = _purchased_by_player[game_id]
+	if not owned_list.has(pid_str):
+		owned_list.append(pid_str)
+
+
+func _buy_camp_product_index(angler: Angler, index: int) -> void:
+	if index < 0 or index >= CampDefs.SHOP_CATALOG.size():
+		return
+	var entry: Dictionary = CampDefs.SHOP_CATALOG[index]
+	if bool(entry.get("free_claim", false)):
+		_claim_free_pistol(angler)
+		return
+	var pid_str := String(entry["id"])
+	var label := str(entry["label"])
+	var min_lv := int(entry["min_camp_level"])
+	var price := int(entry["price"])
+	if _camp_level < min_lv:
+		angler.tell("未解锁：%s需先将营地升至 %d 级。" % [label, min_lv])
+		return
+	if _player_owns_product(angler, entry):
+		angler.tell("已拥有%s，无需重复购买。" % label)
+		return
+	if _points < price:
+		angler.tell("点数不足：购买%s还差 %d 点（需 %d / 当前 %d）。" % [label, price - _points, price, _points])
+		return
+	var item_id := int(entry["item_id"])
+	if item_id >= 0 and not _give_item(angler, item_id):
+		return
+	_points = maxi(0, _points - price)
+	_record_player_purchase(angler.game_id, pid_str)
+	if entry["id"] == &"formal_rod" and not angler.items.has(Item.ROD) and angler.overflow != Item.ROD:
+		_give_item(angler, Item.ROD)
+	angler.tell("已购买%s（-%d 点，剩余 %d 点）。" % [label, price, _points])
+
+
+func _exchange_badger_lure(angler: Angler) -> void:
+	if _boss_state == CampDefs.BossState.FREE_RETRY:
+		angler.tell("当前已有免费重试资格，可直接去召唤石免费挑战，无需兑换。")
+		return
+	var price := CampDefs.LURE_PRICE
+	if _points < price:
+		angler.tell("点数不足：兑换蜜獾召唤物还差 %d 点（需 %d / 当前 %d）。" % [price - _points, price, _points])
+		return
+	_points = maxi(0, _points - price)
+	_badger_lures += 1
+	angler.tell("已兑换「蜜獾召唤物」×1（-%d 点，当前持有 %d）。" % [price, _badger_lures])
+
+
+func _try_summon_boss(angler: Angler, now: int) -> void:
+	if _boss_state == CampDefs.BossState.ACTIVE or _wildlife.is_boss_alive():
+		angler.tell("场上已有 Boss 蜜獾，无法重复召唤（未消耗召唤物）。")
+		return
+	if _boss_state == CampDefs.BossState.FREE_RETRY:
+		if _wildlife.summon_boss(now):
+			_boss_state = CampDefs.BossState.ACTIVE
+			_boss_summon_count += 1
+			_broadcast_notice("使用免费重试资格！Boss 蜜獾已在内陆现身（未消耗召唤物）。")
+		return
+	if _badger_lures <= 0:
+		angler.tell("缺少蜜獾召唤物：请向营地兔子向导用 %d 点兑换。" % CampDefs.LURE_PRICE)
+		return
+	if _wildlife.summon_boss(now):
+		_badger_lures -= 1
+		_boss_state = CampDefs.BossState.ACTIVE
+		_boss_summon_count += 1
+		_broadcast_notice("消耗 1 份召唤物，Boss 蜜獾已在内陆现身！（剩余召唤物 %d）" % _badger_lures)
+
+
+func _all_players_down() -> bool:
+	if _anglers.is_empty():
+		return false
+	for angler in _anglers.values():
+		if not angler.is_drowned():
+			return false
+	return true
+
+
+func _tick_boss_encounter() -> bool:
+	if _boss_state != CampDefs.BossState.ACTIVE:
+		return false
+	if not _wildlife.is_boss_alive():
+		_boss_state = CampDefs.BossState.IDLE
+		_boss_first_cleared = _wildlife.is_boss_key_issued()
+		_broadcast_notice("Boss 蜜獾已被击败！拾取营地钥匙后回营地升级。" if _boss_first_cleared else "Boss 蜜獾已被击败！")
+		return true
+	if _all_players_down():
+		_wildlife.despawn_boss()
+		_boss_state = CampDefs.BossState.FREE_RETRY
+		_broadcast_notice("全员阵亡，Boss 蜜獾已撤离。已保留免费重试资格，可再次前往召唤石免费再战！")
+		return true
+	return false
+
+
+func _broadcast_notice(message: String) -> void:
+	for angler in _anglers.values():
+		angler.tell(message)
+
+
+func _upgrade_prompt(own: Dictionary) -> String:
+	if get_camp_level() >= CampDefs.MAX_CAMP_LEVEL:
+		return "营地已是 1 级钓鱼小屋（再次使用钥匙不消耗）"
+	var held := int(own.get("held", Item.EMPTY))
+	var items: PackedInt32Array = own.get("items", PackedInt32Array())
+	if held == Item.CAMP_KEY:
+		return "[E] 使用营地钥匙 · 升至 1 级钓鱼小屋"
+	if items.has(Item.CAMP_KEY):
+		return "先拿出营地钥匙，再按 [E] 升营"
+	return "[E] 升营桩（缺少营地钥匙）"
+
+
+func _seat_prompt() -> String:
+	var occ := _camp_seat_occupant if _mode != Mode.CLIENT else int(_client_camp_state.get("seat_occupant", 0))
+	if occ == multiplayer.get_unique_id():
+		return "[E] 从营地枕木起身"
+	if occ != 0:
+		return "营地枕木已被占用"
+	return "[E] 坐上营地枕木"
+
+
+func _pistol_crate_prompt() -> String:
+	if get_camp_level() < 1:
+		return "[E] 手枪箱（需先升至 1 级营地）"
+	if is_pistol_claimed(_game_id):
+		return "已领取免费手枪（每人限领 1 把）"
+	return "[E] 免费领取手枪（每人限 1 把）"
+
+
+func _boss_summon_prompt() -> String:
+	match get_boss_state():
+		CampDefs.BossState.ACTIVE:
+			return "Boss 蜜獾正在场上（不可重复召唤）"
+		CampDefs.BossState.FREE_RETRY:
+			return "[E] 免费重试 · 再次召唤 Boss 蜜獾"
+		_:
+			var lures := get_badger_lures()
+			return "[E] 消耗召唤物召唤 Boss 蜜獾（持有 %d）" % lures if lures > 0 \
+					else "[E] 蜜獾召唤石（需向兔子向导兑换召唤物）"

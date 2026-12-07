@@ -78,6 +78,7 @@ class Site:
 	var pose_target := Transform3D.IDENTITY
 	var habitat: Habitat
 	var home := Vector3.ZERO
+	var initial_transform := Transform3D.IDENTITY
 	var generation := 0
 	var received_generation := -1
 	var aggressor := 0
@@ -299,6 +300,7 @@ func build(markers: Node3D, water_depth: Callable, camp_points: PackedVector3Arr
 
 func _add_spawn_site(marker: SpawnPoint, habitat: Habitat) -> void:
 	var site := _new_site(marker)
+	site.initial_transform = marker.global_transform
 	site.habitat = habitat
 	if habitat != null:
 		site.respawn_delay_ms = roundi(habitat.respawn_seconds * 1000.0)
@@ -314,7 +316,100 @@ func reset() -> void:
 		_remove_catch(token)
 	_boss_key_issued = false
 	for site in _sites:
+		if site.habitat == null and site.initial_transform != Transform3D.IDENTITY:
+			site.root.global_transform = site.initial_transform
 		_spawn_site(site, Time.get_ticks_msec())
+
+
+func boss_site() -> Site:
+	for site in _sites:
+		if site.boss:
+			return site
+	return null
+
+
+func is_boss_alive() -> bool:
+	var site := boss_site()
+	return site != null and site.health > 0
+
+
+func count_active_bosses() -> int:
+	var total := 0
+	for site in _sites:
+		if site.boss and site.health > 0:
+			total += 1
+	return total
+
+
+func is_boss_key_issued() -> bool:
+	return _boss_key_issued
+
+
+func boss_home_position() -> Vector3:
+	var site := boss_site()
+	if site == null:
+		return Vector3.ZERO
+	return site.initial_transform.origin if site.initial_transform != Transform3D.IDENTITY else site.home
+
+
+## 团灭撤离或重置为待召唤态：安全移除场上 Boss，不掉落物品、不消耗首杀钥匙资格。
+func despawn_boss() -> bool:
+	var site := boss_site()
+	if site == null or site.health <= 0:
+		return false
+	site.health = 0
+	site.aggressor = 0
+	site.respawn_at = -1
+	site.motion = Motion.IDLE
+	site.move_speed = 0.0
+	site.speed = 0.0
+	site.angular_velocity = 0.0
+	site.generation += 1
+	if site.model != null:
+		site.model.visible = false
+	if site.health_label != null:
+		site.health_label.visible = false
+	if site.hurtbox != null:
+		site.hurtbox.monitoring = false
+		site.hurtbox.monitorable = false
+	if site.brace_body != null:
+		site.brace_body.collision_layer = 0
+	return true
+
+
+## 召唤 Boss 蜜獾：同一时间严格仅允许 1 只存活。
+func summon_boss(now: int) -> bool:
+	var site := boss_site()
+	if site == null or site.health > 0:
+		return false
+	if site.initial_transform != Transform3D.IDENTITY:
+		site.root.global_transform = site.initial_transform
+	_spawn_site(site, now)
+	if site.model != null:
+		site.model.visible = true
+	if site.hurtbox != null:
+		site.hurtbox.monitoring = true
+		site.hurtbox.monitorable = true
+	if site.brace_body != null:
+		site.brace_body.collision_layer = BODY_LAYER
+	return true
+
+
+## 检查是否处于战斗状态（用于营地升营安全校验）。
+func has_active_combat(camp_pos: Vector3, player_positions: PackedVector3Array) -> bool:
+	for site in _sites:
+		if site.health <= 0:
+			continue
+		if site.aggressor != 0:
+			return true
+		if site.boss:
+			for p in player_positions:
+				if p.distance_to(site.root.global_position) <= 6.5:
+					return true
+	for site in _catches.values():
+		if site.hostile and site.health > 0 and site.root.global_position.distance_to(camp_pos) <= 12.0:
+			return true
+	return false
 
 
 func _spawn_site(site: Site, now: int) -> void:
@@ -378,7 +473,11 @@ func _pick_spawn_point(site: Site) -> bool:
 				break
 		if not occupied:
 			site.root.global_position = point
-			snap_facing(site, _rng.randf_range(-PI, PI))
+			var init_heading := _rng.randf_range(-PI, PI)
+			if site.item == Item.JELLYFISH:
+				var clock := Time.get_ticks_msec() * 0.00042 + point.z
+				init_heading = _heading_of(Vector3(cos(clock), 0.0, sin(clock)))
+			snap_facing(site, init_heading)
 			return true
 	return false
 
@@ -1330,7 +1429,7 @@ func claim(token: int, now: int) -> void:
 	site.token = 0
 	site.loot = PackedInt32Array()
 	site.player_killed = false
-	if site.hurtbox != null or site.habitat != null:
+	if (site.hurtbox != null or site.habitat != null) and not site.boss:
 		site.respawn_at = now + site.respawn_delay_ms
 
 
