@@ -76,7 +76,13 @@ var _remote_pose := Transform3D()
 var _remote_platform: Node3D
 var _remote_position := Vector3.ZERO
 var _remote_speed := 0.0
+var _remote_prev_y := 0.0
+var _remote_vy := 0.0
+var _remote_air_time := 0.0
 var _has_remote_pose := false
+var _airborne_time := 0.0
+var _was_on_floor := true
+var _pre_land_vy := 0.0
 var _game_id_label: Label3D
 var _view_item: Node3D
 var _hand_item: Node3D
@@ -92,7 +98,24 @@ var _carry_lift := 0.0
 var _carry_step := 0.0
 var _folding_left_hand := 0.0
 var _attack_elapsed := -1.0
+var _attack_visual_elapsed := -1.0
 var _attack_aim := Vector3.FORWARD
+var _melee_hitstop := 0.0
+var _melee_cam_kick := Vector3.ZERO
+var _camera_shake := 0.0
+var _shake_phase := 0.0
+var _trail_node: MeshInstance3D
+var _trail_mesh: ImmediateMesh
+var _trail_samples: Array[Dictionary] = []
+var _trail_color := Color(0.95, 0.98, 1.0, 0.42)
+var _breath_phase := 0.0
+var _bob_phase := 0.0
+var _sway_input := Vector2.ZERO
+var _sway_smooth := Vector2.ZERO
+var _land_dip := 0.0
+var _land_dip_vel := 0.0
+var _view_motion_offset := Vector3.ZERO
+var _view_motion_rot := Vector3.ZERO
 var _body_shadow_modes: Dictionary[GeometryInstance3D, int] = {}
 var _fishing_aim := Vector3.ZERO
 var _world_arms := FishingArms.new()
@@ -145,13 +168,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		if pointer_captured:
 			var motion := event as InputEventMouseMotion
-			camera_rig.rotate_y(-motion.relative.x * mouse_sensitivity)
-			var pitch := pitch_pivot.rotation.x - motion.relative.y * mouse_sensitivity
+			var dx := motion.relative.x * mouse_sensitivity
+			var dy := motion.relative.y * mouse_sensitivity
+			camera_rig.rotate_y(-dx)
+			var pitch := pitch_pivot.rotation.x - dy
 			pitch_pivot.rotation.x = clampf(
 				pitch,
 				deg_to_rad(pitch_min_degrees),
 				deg_to_rad(pitch_max_degrees)
 			)
+			_sway_input.x = clampf(_sway_input.x + dx, -0.18, 0.18)
+			_sway_input.y = clampf(_sway_input.y + dy, -0.14, 0.14)
 		return
 
 	if event.is_action_pressed(&"toggle_view"):
@@ -178,19 +205,33 @@ func _physics_process(delta: float) -> void:
 		_rowing_yaw = yaw
 		avatar.rotation.y = yaw
 		velocity = Vector3.ZERO
+		var boat := _rowing_seat.get_parent() as Canoe
+		if boat != null:
+			_rowing_pose.set_stroke(boat.rowing_motion())
 		return
 	if not local_controlled:
 		if _has_remote_pose:
 			var blend := 1.0 - exp(-16.0 * delta)
 			_remote_position = _remote_position.lerp(_remote_pose.origin, blend)
-			global_position = _remote_platform.to_global(_remote_position) if is_instance_valid(_remote_platform) else _remote_position
+			var next_pos := _remote_platform.to_global(_remote_position) if is_instance_valid(_remote_platform) else _remote_position
+			var inst_vy := (next_pos.y - _remote_prev_y) / maxf(delta, 0.001)
+			_remote_vy = lerpf(_remote_vy, inst_vy, 1.0 - exp(-12.0 * delta))
+			_remote_prev_y = next_pos.y
+			global_position = next_pos
 			avatar.rotation.y = lerp_angle(avatar.rotation.y, _remote_pose.basis.get_euler().y, blend)
-			_update_locomotion_animation(_remote_speed)
+			swimming = not drowned and _remote_platform == null and water_depth_at.is_valid() \
+					and float(water_depth_at.call(global_position)) > SWIM_ENTRY_DEPTH
+			if not swimming and not drowned and _remote_platform == null and absf(_remote_vy) > 1.35:
+				_remote_air_time += delta
+			elif absf(_remote_vy) < 0.45 or swimming or drowned or _remote_platform != null:
+				_remote_air_time = 0.0
+			_update_locomotion_animation(_remote_speed, _remote_vy, _remote_air_time <= 0.10)
 		return
 
 	if drowned:
 		velocity = Vector3.DOWN * 0.8
 		move_and_slide()
+		_update_locomotion_animation(0.0, velocity.y, false)
 		return
 	var accepts_input := controls_enabled and pointer_captured
 	var jump_pressed := accepts_input and Input.is_action_just_pressed(&"jump")
@@ -212,10 +253,24 @@ func _physics_process(delta: float) -> void:
 	velocity.x = lerpf(velocity.x, direction.x * speed, blend)
 	velocity.z = lerpf(velocity.z, direction.z * speed, blend)
 
+	var vy_before_slide := velocity.y
 	move_and_slide()
 
+	var grounded := is_on_floor()
+	if grounded and not _was_on_floor and not swimming and _pre_land_vy < -1.8:
+		var impact := clampf(-_pre_land_vy * 0.015, 0.022, 0.088)
+		_land_dip_vel = minf(_land_dip_vel - impact * 11.0, -impact * 9.0)
+	if grounded or swimming:
+		_airborne_time = 0.0
+		_pre_land_vy = 0.0
+	else:
+		_airborne_time += delta
+		_pre_land_vy = minf(_pre_land_vy, vy_before_slide)
+	_was_on_floor = grounded
+
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
-	_update_locomotion_animation(planar_speed)
+	var anim_grounded := grounded or (not swimming and velocity.y <= 0.85 and _airborne_time < 0.12)
+	_update_locomotion_animation(planar_speed, velocity.y, anim_grounded)
 	_update_avatar_facing(direction, delta)
 
 
@@ -279,9 +334,15 @@ func _try_brace_jump(depth: float) -> bool:
 
 
 func _process(delta: float) -> void:
+	if _view_arms != null:
+		_view_arms.set_palette(avatar.skin_color, avatar.outfit_color)
+	_update_view_feel(delta)
+	_update_melee_trail(delta, false)
 	if drowned:
+		_apply_camera_feel(delta, Vector3.ZERO)
 		return
 	if _rowing_seat != null:
+		_apply_camera_feel(delta, Vector3.ZERO)
 		_world_arms.right_grip = _rowing_right.global_position
 		_world_arms.left_grip = _rowing_left.global_position
 		if local_controlled and first_person and _view_arms != null:
@@ -292,6 +353,7 @@ func _process(delta: float) -> void:
 				_view_arms.pose(right, left)
 		return
 	if not Items.MELEE_SCENES.has(_held_item):
+		_apply_camera_feel(delta, Vector3.ZERO)
 		if Items.is_firearm_key(_held_item):
 			_pose_firearm(delta)
 		elif _held_item != &"" and _held_item != &"rod":
@@ -300,22 +362,35 @@ func _process(delta: float) -> void:
 			camera.fov = lerpf(camera.fov, _base_fov, clampf(delta * 14.0, 0.0, 1.0))
 		return
 	if _attack_elapsed >= 0.0:
+		var dur := MeleeAttack.duration(_held_item)
 		_attack_elapsed += delta
-		var attack_progress := _attack_elapsed / MeleeAttack.duration(_held_item)
+		# 视觉微顿帧（35-50ms）仅冻结武器/镜头表现相位，不改变攻击时长与网络/物理时钟。
+		if _melee_hitstop > 0.0:
+			_melee_hitstop = maxf(0.0, _melee_hitstop - delta)
+		else:
+			_attack_visual_elapsed = move_toward(_attack_visual_elapsed + delta, _attack_elapsed, delta * 0.85)
+		var attack_progress := _attack_elapsed / dur
+		var visual_progress := clampf(_attack_visual_elapsed / dur, 0.0, 1.0)
 		if attack_progress < 1.0:
-			_pose_melee_attack(attack_progress)
+			_apply_camera_feel(delta, MeleeAttack.camera_kick(_held_item, visual_progress))
+			_pose_melee_attack(visual_progress)
+			var trail_window := Vector2(0.26, 0.72) if Items.is_long_weapon(_held_item) else Vector2(0.18, 0.56)
+			if visual_progress >= trail_window.x and visual_progress <= trail_window.y and _melee_hitstop <= 0.0:
+				_update_melee_trail(0.0, true)
 			return
 		_attack_elapsed = -1.0
+		_attack_visual_elapsed = -1.0
+		_melee_hitstop = 0.0
 		_pose_melee()
+	_apply_camera_feel(delta, Vector3.ZERO)
 	var drawing := _held_item == _requested_item
 	var target := 1.0 if drawing else 0.0
 	var progress := move_toward(_melee_draw, target, delta / _melee_transition_seconds(drawing))
 	if not drawing and progress <= 0.0:
 		_replace_held_item(_requested_item)
 		return
-	if progress != _melee_draw:
-		_melee_draw = progress
-		_pose_melee()
+	_melee_draw = progress
+	_pose_melee()
 	_update_melee_grip()
 
 
@@ -327,6 +402,10 @@ func apply_view_mode() -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY \
 				if first_person else _body_shadow_modes[part]
 	_update_held_visibility()
+	_clear_melee_trail()
+	if not first_person and camera != null:
+		camera.rotation = Vector3.ZERO
+		camera.position = Vector3.ZERO
 	view_changed.emit(first_person)
 
 
@@ -338,7 +417,11 @@ func set_remote_pose(pos: Vector3, yaw: float, speed: float, platform: Node3D = 
 	_remote_speed = speed
 	if not _has_remote_pose:
 		_remote_position = pos
-		global_position = platform.to_global(pos) if platform != null else pos
+		var world_pos := platform.to_global(pos) if platform != null else pos
+		global_position = world_pos
+		_remote_prev_y = world_pos.y
+		_remote_vy = 0.0
+		_remote_air_time = 0.0
 		avatar.rotation.y = yaw
 		_has_remote_pose = true
 
@@ -376,6 +459,9 @@ func set_rowing(seat: Marker3D, right: Marker3D = null, left: Marker3D = null) -
 	if seat != null:
 		_update_locomotion_animation(0.0)
 		_attack_elapsed = -1.0
+		_attack_visual_elapsed = -1.0
+		_melee_hitstop = 0.0
+		_clear_melee_trail()
 		_world_arms.use_left_hand = true
 		_world_arms.use_right_socket = false
 		_world_arms.active = true
@@ -385,6 +471,7 @@ func set_rowing(seat: Marker3D, right: Marker3D = null, left: Marker3D = null) -
 			camera_rig.rotation.y = _rowing_yaw
 			_ensure_view_arms()
 	else:
+		_rowing_pose.reset_stroke()
 		_replace_held_item(_requested_item)
 	apply_view_mode()
 
@@ -408,9 +495,14 @@ func set_drowned(value: bool) -> void:
 		swimming = false
 		if _attack_elapsed >= 0.0:
 			_attack_elapsed = -1.0
+			_attack_visual_elapsed = -1.0
+			_melee_hitstop = 0.0
 			_pose_melee()
+		_clear_melee_trail()
 		_fishing_aim = Vector3.ZERO
-		_update_locomotion_animation(0.0)
+		_update_locomotion_animation(0.0, 0.0, false)
+	else:
+		_update_locomotion_animation(0.0, 0.0, true)
 
 
 func is_holding(item: StringName) -> bool:
@@ -421,6 +513,9 @@ func show_held_item(item: StringName, release_now := false) -> void:
 	if release_now:
 		_requested_item = item
 		_attack_elapsed = -1.0
+		_attack_visual_elapsed = -1.0
+		_melee_hitstop = 0.0
+		_clear_melee_trail()
 		_replace_held_item(item)
 		return
 	if _requested_item == item:
@@ -428,6 +523,9 @@ func show_held_item(item: StringName, release_now := false) -> void:
 	_requested_item = item
 	if _attack_elapsed >= 0.0:
 		_attack_elapsed = -1.0
+		_attack_visual_elapsed = -1.0
+		_melee_hitstop = 0.0
+		_clear_melee_trail()
 		_pose_melee()
 	if not Items.MELEE_SCENES.has(_held_item):
 		_replace_held_item(item)
@@ -436,6 +534,8 @@ func show_held_item(item: StringName, release_now := false) -> void:
 func _replace_held_item(item: StringName) -> void:
 	_held_item = item
 	_melee_draw = 0.0
+	_melee_hitstop = 0.0
+	_clear_melee_trail()
 	_fishing_aim = Vector3.ZERO
 	_world_arms.active = false
 	_world_arms.use_right_socket = false
@@ -495,7 +595,7 @@ func _ensure_view_arms() -> void:
 	if _view_arms == null:
 		_view_arms = FishingViewmodel.new()
 		camera.add_child(_view_arms)
-		_view_arms.build(avatar.skin_color)
+		_view_arms.build(avatar.skin_color, avatar.outfit_color)
 
 
 func _equip_right_hand(scene: PackedScene) -> Marker3D:
@@ -537,8 +637,9 @@ func _pose_carried_item(delta: float) -> void:
 	_world_arms.right_grip = avatar.to_global(hold + sway)
 	_world_arms.right_socket_basis = avatar.global_basis * CARRY_PALM_BASIS
 	if _view_item != null:
-		var palm := Vector3(0.56, -0.89, -0.57).lerp(Vector3(0.38, -0.32, -0.78), lift) + sway
-		_view_item.transform = _carry_model_pose.translated(palm)
+		var palm := Vector3(0.56, -0.89, -0.57).lerp(Vector3(0.38, -0.32, -0.78), lift) + sway + _view_motion_offset * 0.9
+		var view_rot := Basis.from_euler(_view_motion_rot * 0.85)
+		_view_item.transform = Transform3D(view_rot * _carry_model_pose.basis, palm + view_rot * _carry_model_pose.origin)
 		_view_arms.pose_carry(palm)
 
 
@@ -596,12 +697,12 @@ func _pose_melee() -> void:
 	if _view_item == null:
 		return
 	var lowered := Vector3(0.62, -1.37 if long_weapon else -1.03, -0.55)
-	var grip := lowered.lerp(_melee_ready_view_grip(long_weapon), lift) + hand_swing
+	var grip := lowered.lerp(_melee_ready_view_grip(long_weapon), lift) + hand_swing + _view_motion_offset
 	if butterfly or folding:
 		# 展开时把刀提到快捷栏上方，让转轴和刀柄在第一人称里看得清。
 		var presentation := sin(PI * smoothstep(0.15, 1.0, _melee_draw))
 		grip += Vector3(-0.16, 0.25, 0.025) * presentation
-	var view_basis := Basis.from_euler(wrist * (PI / 180.0)) * ready_basis
+	var view_basis := Basis.from_euler(wrist * (PI / 180.0) + _view_motion_rot) * ready_basis
 	_pose_melee_model(_view_item, Transform3D(view_basis, grip), deploy)
 	_view_arms.pose_right(grip, view_basis.y)
 	if _folding_left_hand > 0.0:
@@ -655,7 +756,19 @@ func play_melee_attack(item: StringName, aim: Vector3) -> void:
 	_pose_melee()
 	_attack_aim = aim
 	_attack_elapsed = 0.0
+	_attack_visual_elapsed = 0.0
+	_melee_hitstop = 0.0
+	_trail_color = Color(1.0, 0.93, 0.78, 0.36) if Items.is_long_weapon(item) else Color(0.94, 0.98, 1.0, 0.44)
+	_clear_melee_trail()
 	_pose_melee_attack(0.0)
+
+
+## 近战命中时触发 35-50ms 纯视觉微顿帧与轻度镜头微震（不阻塞物理或网络同步）。
+func trigger_melee_hitstop(heavy: bool = false) -> void:
+	if not local_controlled or drowned or _rowing_seat != null:
+		return
+	_melee_hitstop = maxf(_melee_hitstop, 0.046 if heavy else 0.038)
+	_camera_shake = maxf(_camera_shake, 1.0 if heavy else 0.62)
 
 
 func _pose_melee_attack(progress: float) -> void:
@@ -790,13 +903,14 @@ func _pose_firearm(delta: float) -> void:
 		return
 	var hip_pos := Vector3(0.23, -0.22, -0.48) if long_gun else Vector3(0.24, -0.21, -0.44)
 	var ads_pos := Vector3(0.0, -0.145, -0.42) if long_gun else Vector3(0.0, -0.135, -0.38)
-	var pos := hip_pos.lerp(ads_pos, _firearm_ads_blend) + sway
+	var feel_weight := 1.0 - _firearm_ads_blend
+	var pos := hip_pos.lerp(ads_pos, _firearm_ads_blend) + sway + _view_motion_offset * (0.55 * feel_weight)
 	pos += Vector3(0.0, -0.11 * reload_dip + 0.015 * _firearm_recoil_kick, 0.055 * _firearm_recoil_kick)
 	var rot := Vector3(
 		0.11 * _firearm_recoil_kick - 0.38 * reload_dip,
 		0.0,
 		0.42 * reload_dip
-	)
+	) + _view_motion_rot * (0.55 * feel_weight)
 	_view_item.transform = Transform3D(Basis.from_euler(rot), pos)
 	_animate_firearm_parts(_view_item, bolt_phase)
 
@@ -905,8 +1019,9 @@ func _set_rod_pose(phase: int, progress: float, target: Vector3, pull: float) ->
 	_world_arms.left_grip = _hand_item.to_global(Vector3(-0.061, -0.14, 0.036))
 	_world_arms.active = true
 	if _view_item != null:
-		_view_item.position = Vector3(0.30, -0.51 + lift, -0.69 - reach)
-		_view_item.rotation = angles
+		var rod_feel := 1.0 if phase == Fishing.IDLE or phase == Fishing.WAITING else 0.38
+		_view_item.position = Vector3(0.30, -0.51 + lift, -0.69 - reach) + _view_motion_offset * rod_feel
+		_view_item.rotation = angles + _view_motion_rot * (0.75 * rod_feel)
 		_set_rod_flex(_view_item, line_cast, flex)
 		_view_arms.pose(_view_item.transform * Vector3(0.027, 0.015, 0.045),
 				_view_item.transform * Vector3(-0.061, -0.14, 0.036))
@@ -919,15 +1034,206 @@ func _set_rod_flex(rod: Node3D, active: bool, bend: float) -> void:
 	tip.get_node("Float").visible = not active
 
 
-func _update_locomotion_animation(planar_speed: float) -> void:
-	var target: StringName = &"walk" if planar_speed > 0.15 else &"idle"
+func _update_locomotion_animation(planar_speed: float, vertical_speed: float = 0.0,
+		on_floor: bool = true) -> void:
+	var target: StringName = &"idle"
+	var blend := 0.16
+	var speed_scale := 1.0
+	if _rowing_seat != null:
+		target = &"idle"
+		blend = 0.14
+	elif drowned:
+		target = &"drown"
+		blend = 0.12
+	elif swimming:
+		target = &"swim"
+		blend = 0.22
+		speed_scale = clampf(0.58 + (planar_speed / SWIM_SPEED) * 0.72, 0.58, 1.40)
+	elif not on_floor:
+		if vertical_speed > 0.65:
+			target = &"jump"
+			blend = 0.08
+		else:
+			target = &"fall"
+			blend = 0.16
+	elif planar_speed > walk_speed * 1.28:
+		target = &"sprint"
+		blend = 0.14
+		speed_scale = clampf(planar_speed / sprint_speed, 0.80, 1.35)
+	elif planar_speed > 0.15:
+		target = &"walk"
+		blend = 0.16
+		speed_scale = clampf(planar_speed / walk_speed, 0.60, 1.45)
+	else:
+		target = &"idle"
+		blend = 0.18
 	if target != _playing_action:
-		if not avatar.play_action(target):
+		if not avatar.play_action(target, blend):
 			return
 		_playing_action = target
-	avatar.animations.speed_scale = 1.0
-	if target == &"walk":
-		avatar.animations.speed_scale = clampf(planar_speed / walk_speed, 0.6, 1.8)
+	avatar.animations.speed_scale = speed_scale
+
+
+func _update_view_feel(delta: float) -> void:
+	if not local_controlled or not first_person or _rowing_seat != null or drowned:
+		_view_motion_offset = Vector3.ZERO
+		_view_motion_rot = Vector3.ZERO
+		_sway_input = Vector2.ZERO
+		_sway_smooth = Vector2.ZERO
+		_land_dip = 0.0
+		_land_dip_vel = 0.0
+		return
+	var dt := minf(delta, 0.05)
+	_breath_phase = fposmod(_breath_phase + dt * 2.1, TAU)
+	var planar := Vector2(velocity.x, velocity.z).length()
+	var grounded_or_swim := is_on_floor() or swimming
+	var move_ratio := clampf(planar / sprint_speed, 0.0, 1.0) if grounded_or_swim else 0.0
+	var bob_freq := lerpf(6.8, 11.2, move_ratio)
+	_bob_phase = fposmod(_bob_phase + dt * bob_freq * maxf(move_ratio, 0.15), TAU)
+
+	# 转向惯性 sway（低幅度、快收敛，防 3D 眩晕）
+	var sway_target := Vector2(
+		clampf(-_sway_input.x * 0.42, -0.022, 0.022),
+		clampf(_sway_input.y * 0.34, -0.016, 0.016)
+	)
+	_sway_input = _sway_input.lerp(Vector2.ZERO, 1.0 - exp(-18.0 * dt))
+	_sway_smooth = _sway_smooth.lerp(sway_target, 1.0 - exp(-11.0 * dt))
+
+	# 落地轻度下沉与临界阻尼回弹
+	var spring_acc := -110.0 * _land_dip - 19.0 * _land_dip_vel
+	_land_dip_vel += spring_acc * dt
+	_land_dip = clampf(_land_dip + _land_dip_vel * dt, -0.068, 0.022)
+
+	var breath_y := 0.0042 * sin(_breath_phase)
+	var breath_x := 0.0018 * cos(_breath_phase * 0.5)
+	var bob_x := 0.010 * sin(_bob_phase) * move_ratio
+	var bob_y := 0.012 * absf(cos(_bob_phase)) * move_ratio - 0.006 * move_ratio
+	_view_motion_offset = Vector3(
+		breath_x + bob_x + _sway_smooth.x,
+		breath_y + bob_y + _sway_smooth.y + _land_dip,
+		0.004 * sin(_bob_phase) * move_ratio
+	)
+	_view_motion_rot = Vector3(
+		0.006 * sin(_breath_phase) - _sway_smooth.y * 1.15 + _land_dip * 0.65,
+		_sway_smooth.x * 1.05,
+		-0.011 * sin(_bob_phase) * move_ratio - _sway_smooth.x * 0.90
+	)
+
+
+func _apply_camera_feel(delta: float, target_kick: Vector3) -> void:
+	if not local_controlled or camera == null:
+		return
+	var dt := minf(delta, 0.05)
+	if not first_person or drowned or _rowing_seat != null:
+		_melee_cam_kick = Vector3.ZERO
+		_camera_shake = 0.0
+		camera.rotation = Vector3.ZERO
+		camera.position = Vector3.ZERO
+		return
+	_melee_cam_kick = _melee_cam_kick.lerp(target_kick, 1.0 - exp(-22.0 * dt))
+	_camera_shake = maxf(0.0, _camera_shake - dt * 7.5)
+	var shake_rot := Vector3.ZERO
+	var shake_pos := Vector3.ZERO
+	if _camera_shake > 0.001:
+		_shake_phase += dt * 78.0
+		var amp := _camera_shake * _camera_shake
+		shake_rot = Vector3(
+			sin(_shake_phase * 1.13) * 0.011 * amp,
+			cos(_shake_phase * 0.89) * 0.008 * amp,
+			sin(_shake_phase * 1.47) * 0.013 * amp
+		)
+		shake_pos = Vector3(
+			cos(_shake_phase * 1.31) * 0.008 * amp,
+			sin(_shake_phase * 1.71) * 0.007 * amp,
+			0.0
+		)
+	camera.rotation = _melee_cam_kick + shake_rot
+	camera.position = shake_pos
+
+
+func _ensure_melee_trail() -> void:
+	if _trail_node != null:
+		return
+	_trail_mesh = ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_trail_node = MeshInstance3D.new()
+	_trail_node.name = "MeleeArcTrail"
+	_trail_node.top_level = true
+	_trail_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail_node.mesh = _trail_mesh
+	_trail_node.material_override = mat
+	add_child(_trail_node)
+
+
+func _clear_melee_trail() -> void:
+	_trail_samples.clear()
+	if _trail_mesh != null:
+		_trail_mesh.clear_surfaces()
+
+
+func _update_melee_trail(delta: float, emit_sample: bool) -> void:
+	var max_life := 0.17 if Items.is_long_weapon(_held_item) else 0.13
+	if delta > 0.0 and not _trail_samples.is_empty():
+		var kept: Array[Dictionary] = []
+		for sample: Dictionary in _trail_samples:
+			var age: float = float(sample["age"]) + delta
+			if age < max_life:
+				sample["age"] = age
+				kept.append(sample)
+		_trail_samples = kept
+	if emit_sample:
+		var shown := _view_item if (local_controlled and first_person and _view_item != null and _view_item.visible) else _hand_item
+		if shown != null and shown.is_inside_tree():
+			var inner := Vector3.ZERO
+			var outer := Vector3.ZERO
+			var edge_start := shown.get_node_or_null(^"BladePivot/EdgeStart") as Node3D
+			var edge_tip := shown.get_node_or_null(^"BladePivot/EdgeTip") as Node3D
+			if edge_start != null and edge_tip != null:
+				inner = edge_start.global_position
+				outer = edge_tip.global_position
+			else:
+				var span := MeleeAttack.damage_span(_held_item)
+				if span.y > span.x:
+					inner = shown.to_global(Vector3(0.0, span.x, 0.0))
+					outer = shown.to_global(Vector3(0.0, span.y, 0.0))
+			if outer.distance_squared_to(inner) > 0.0004:
+				var should_add := _trail_samples.is_empty()
+				if not should_add:
+					var last_outer: Vector3 = _trail_samples[_trail_samples.size() - 1]["outer"]
+					should_add = last_outer.distance_squared_to(outer) > 0.00025
+				if should_add:
+					_ensure_melee_trail()
+					_trail_samples.append({"inner": inner, "outer": outer, "age": 0.0})
+					if _trail_samples.size() > 18:
+						_trail_samples.remove_at(0)
+	if _trail_mesh == null:
+		return
+	_trail_mesh.clear_surfaces()
+	var count := _trail_samples.size()
+	if count < 2:
+		return
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in range(count):
+		var sample := _trail_samples[i]
+		var age: float = float(sample["age"])
+		var life := clampf(1.0 - age / max_life, 0.0, 1.0)
+		var u := float(i) / float(count - 1)
+		var alpha := _trail_color.a * life * life * smoothstep(0.0, 0.28, u)
+		var inner_pt: Vector3 = sample["inner"]
+		var outer_pt: Vector3 = sample["outer"]
+		var pinch := outer_pt.lerp(inner_pt, 0.35 + 0.65 * life)
+		var c_inner := Color(_trail_color.r, _trail_color.g, _trail_color.b, alpha * 0.12)
+		var c_outer := Color(_trail_color.r, _trail_color.g, _trail_color.b, alpha)
+		_trail_mesh.surface_set_color(c_inner)
+		_trail_mesh.surface_add_vertex(pinch)
+		_trail_mesh.surface_set_color(c_outer)
+		_trail_mesh.surface_add_vertex(outer_pt)
+	_trail_mesh.surface_end()
 
 
 func _update_avatar_facing(direction: Vector3, delta: float) -> void:

@@ -86,6 +86,10 @@ func is_stopped() -> bool:
 	return Vector2(motion.x, motion.z).length_squared() < 0.49 and absf(drive.x) < 0.15
 
 
+func rowing_motion() -> Vector3:
+	return Vector3(_phase, _left_stroke, _right_stroke)
+
+
 func is_over_deck(feet: Vector3) -> bool:
 	var point := to_local(feet)
 	return (

@@ -922,6 +922,7 @@ func _receive_melee_hit(id: int, target: int, source: Vector3, heavy: bool) -> v
 		_props.practice.show_hit(target, source, heavy)
 	if id == multiplayer.get_unique_id():
 		_hud.show_melee_hit()
+		_player.trigger_melee_hitstop(heavy)
 
 
 func _effective_firearm_def(angler: Angler, weapon_id: StringName) -> FirearmDefs.FirearmDef:
@@ -1727,6 +1728,7 @@ func _remote_actor(id: int) -> Player:
 	if not _remote_players.has(id):
 		var actor := PLAYER_SCENE.instantiate() as Player
 		actor.local_controlled = false
+		actor.water_depth_at = _props.water_depth_at
 		actor.position = to_local(_spawn + Vector3(0, 0, 0.8))
 		add_child(actor)
 		_remote_players[id] = actor

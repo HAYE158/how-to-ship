@@ -48,6 +48,23 @@ static func world_pose(item: StringName, feet: Vector3, aim: Vector3, progress: 
 	return frame * _swing(progress) if Items.is_long_weapon(item) else frame * _stab(progress)
 
 
+## 第一人称挥击时的轻微镜头俯仰/滚转跟随（弧度），仅用于表现，不改变准星与判定方向。
+static func camera_kick(item: StringName, progress: float) -> Vector3:
+	var p := clampf(progress, 0.0, 1.0)
+	if Items.is_long_weapon(item):
+		# 过肩蓄力微仰 + 下砸瞬间果断前压与轻滚转 + 收招平滑回正
+		var wind := smoothstep(0.0, SWING_WINDUP_END, p) * (1.0 - smoothstep(SWING_WINDUP_END, SWING_CONTACT, p))
+		var slam := smoothstep(SWING_WINDUP_END, SWING_CONTACT, p) * (1.0 - smoothstep(SWING_CONTACT, 0.88, p))
+		var pitch := 0.026 * wind - 0.044 * slam
+		var yaw := -0.014 * wind + 0.022 * slam
+		var roll := -0.018 * wind + 0.026 * slam
+		return Vector3(pitch, yaw, roll)
+	# 刀类快刺：轻蓄微收 + 刺出瞬间小幅前探与轻挑
+	var draw := smoothstep(0.0, 0.18, p) * (1.0 - smoothstep(0.18, 0.34, p))
+	var thrust := smoothstep(0.16, 0.34, p) * (1.0 - smoothstep(0.36, 0.78, p))
+	return Vector3(-0.008 * draw + 0.016 * thrust, 0.010 * thrust, 0.012 * thrust)
+
+
 ## 武器模型都以本地 +Y 指向刀尖或棍头。
 static func weapon_basis(axis: Vector3, roll: float = 0.0) -> Basis:
 	var up := axis.normalized()
