@@ -1,0 +1,6 @@
+# 3D 模型检查与清洗脚本依赖（tools/inspect_glb.py、tools/glb_clean.py）
+# 无需 trimesh / pygltflib：脚本基于 Python 标准库 (struct/json/io/argparse/pathlib) 直接解析与写回 GLB v2。
+# 安装命令：pip install -r tools/requirements.txt
+
+numpy>=1.24.0
+Pillow>=10.0.0
