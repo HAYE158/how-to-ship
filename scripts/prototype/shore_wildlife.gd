@@ -17,6 +17,23 @@ const GROUND_LAYER := 1
 const BOAT_LAYER := 1 << 7
 const ESCAPE_DEPTH := 0.38
 const POUNCE_DURATION_MS := 680
+## L-21 转向与起停测试常量（试玩调优后迁入 SpeciesDef.behavior_params）。
+const REPLICA_INTERP_RATE := 24.0
+const AVOID_HYSTERESIS_MS := 420
+const TURN_FULL_SPEED_RAD := 0.34906585 # 20 deg
+const TURN_SLOW_SPEED_RAD := 1.04719755 # 60 deg
+const STEER_KP := 12.0
+const STEER_PARAMS := {
+	Item.RABBIT: {"turn_rate_max": 6.5, "turn_accel": 40.0, "turn_decel": 44.0, "speed_accel": 8.0, "speed_decel": 11.5, "turn_in_place": true},
+	Item.SQUIRREL: {"turn_rate_max": 7.5, "turn_accel": 48.0, "turn_decel": 52.0, "speed_accel": 9.0, "speed_decel": 12.5, "turn_in_place": true},
+	Item.FOX_MEAT: {"turn_rate_max": 4.5, "turn_accel": 26.0, "turn_decel": 28.0, "speed_accel": 6.0, "speed_decel": 8.8, "turn_in_place": true},
+	Item.RACCOON_MEAT: {"turn_rate_max": 3.8, "turn_accel": 22.0, "turn_decel": 24.0, "speed_accel": 5.0, "speed_decel": 7.2, "turn_in_place": true},
+	Item.BADGER_MEAT: {"turn_rate_max": 2.6, "turn_accel": 12.0, "turn_decel": 14.0, "speed_accel": 3.5, "speed_decel": 5.2, "turn_in_place": false},
+	Item.LOBSTER: {"turn_rate_max": 3.2, "turn_accel": 16.0, "turn_decel": 18.0, "speed_accel": 4.0, "speed_decel": 6.0, "turn_in_place": true},
+	Item.CRAB: {"turn_rate_max": 2.6, "turn_accel": 12.0, "turn_decel": 14.0, "speed_accel": 3.0, "speed_decel": 5.0, "turn_in_place": true},
+}
+const BOSS_BADGER_STEER := {"turn_rate_max": 2.2, "turn_accel": 10.0, "turn_decel": 12.0, "speed_accel": 3.2, "speed_decel": 4.8, "turn_in_place": false}
+const DEFAULT_STEER := {"turn_rate_max": 2.0, "turn_accel": 8.0, "turn_decel": 10.0, "speed_accel": 2.0, "speed_decel": 3.2, "turn_in_place": true}
 
 enum Motion { IDLE, WANDER, FLEE, CHASE, STALK, POUNCE, CARRY }
 
@@ -67,6 +84,17 @@ class Site:
 	var stolen_item := Item.EMPTY
 	var motion := Motion.IDLE
 	var move_speed := 0.0
+	var heading := 0.0
+	var angular_velocity := 0.0
+	var speed := 0.0
+	var turn_rate_norm := 0.0
+	var alignment := 0.0
+	var remote_omega := 0.0
+	var pose_age := 0.0
+	var crab_side := 1.0
+	var avoid_side := 0
+	var avoid_until_ms := 0
+	var turn_tie_sign := 1.0
 	var wander_goal := Vector3.ZERO
 	var wander_pause_until := 0
 	var wander_retarget_at := 0
@@ -100,6 +128,124 @@ var _key_glow := _highlight_material(Color("#ffd25c"), 0.018)
 
 static func are_fox_radii_valid(alert_radius: float, prey_radius: float) -> bool:
 	return alert_radius > prey_radius
+
+
+static func steer_config(item_id: int, is_boss := false) -> Dictionary:
+	if item_id == Item.BADGER_MEAT and is_boss:
+		return BOSS_BADGER_STEER
+	return STEER_PARAMS.get(item_id, DEFAULT_STEER)
+
+
+static func _visual_yaw_offset(site: Site) -> float:
+	return site.crab_side * PI * 0.5 if site.item == Item.CRAB else 0.0
+
+
+static func _heading_of(direction: Vector3) -> float:
+	if direction.length_squared() <= 1e-6:
+		return 0.0
+	return wrapf(atan2(-direction.x, -direction.z), -PI, PI)
+
+
+## 白名单瞬切朝向：仅限生成、传送、复活、狐狸 POUNCE 落地与挂接调用。
+func snap_facing(site: Site, heading_yaw: float, reset_motion := true) -> void:
+	site.heading = wrapf(heading_yaw, -PI, PI)
+	site.angular_velocity = 0.0
+	site.turn_rate_norm = 0.0
+	site.alignment = 0.0
+	site.avoid_side = 0
+	site.avoid_until_ms = 0
+	if reset_motion:
+		site.speed = 0.0
+		site.move_speed = 0.0
+	site.root.rotation.y = wrapf(site.heading + _visual_yaw_offset(site), -PI, PI)
+
+
+## L-21 可复用渐变速转向与起停控制器。
+## 维护 site.heading、site.angular_velocity、site.speed，返回当前实际移动单位方向。
+func steer_toward(site: Site, desired_heading: float, target_speed: float, dt: float,
+		burst_accel_mult := 1.0) -> Vector3:
+	if dt <= 0.0:
+		return Vector3(-sin(site.heading), 0.0, -cos(site.heading))
+	var cfg := steer_config(site.item, site.boss)
+	var turn_rate_max := float(cfg["turn_rate_max"])
+	var turn_accel := float(cfg["turn_accel"])
+	var turn_decel := float(cfg["turn_decel"])
+	var speed_accel := float(cfg["speed_accel"]) * maxf(burst_accel_mult, 1.0)
+	var speed_decel := float(cfg["speed_decel"])
+	var turn_in_place := bool(cfg["turn_in_place"])
+
+	var wrapped_target := wrapf(desired_heading, -PI, PI)
+	var delta := wrapf(wrapped_target - site.heading, -PI, PI)
+	var abs_delta := absf(delta)
+	var delta_sign := 1.0
+	if absf(abs_delta - PI) < 0.005:
+		delta_sign = float(site.avoid_side) if site.avoid_side != 0 else site.turn_tie_sign
+	elif abs_delta > 1e-5:
+		delta_sign = 1.0 if delta > 0.0 else -1.0
+		if abs_delta > 0.08:
+			site.turn_tie_sign = delta_sign
+
+	var brake_omega := sqrt(2.0 * turn_decel * abs_delta)
+	var desired_mag := minf(turn_rate_max, minf(abs_delta * STEER_KP, brake_omega))
+	var target_omega := delta_sign * desired_mag
+	var same_dir := (site.angular_velocity * target_omega) >= 0.0
+	var omega_rate := turn_accel if (same_dir and absf(target_omega) >= absf(site.angular_velocity)) else turn_decel
+	site.angular_velocity = clampf(
+			move_toward(site.angular_velocity, target_omega, omega_rate * dt),
+			-turn_rate_max, turn_rate_max)
+	site.heading = wrapf(site.heading + site.angular_velocity * dt, -PI, PI)
+
+	var post_delta := wrapf(wrapped_target - site.heading, -PI, PI)
+	var abs_post := absf(post_delta)
+	if abs_post < 0.004 and absf(site.angular_velocity) < 0.08:
+		site.heading = wrapped_target
+		site.angular_velocity = 0.0
+		abs_post = 0.0
+
+	# 转向—位移耦合：|delta| > 60° 压低目标速度或原地转身；|delta| < 20° 恢复满速。
+	var min_scale := 0.0 if turn_in_place else 0.28
+	var speed_scale := 1.0
+	if abs_post >= TURN_SLOW_SPEED_RAD:
+		speed_scale = min_scale
+	elif abs_post > TURN_FULL_SPEED_RAD:
+		var t := (abs_post - TURN_FULL_SPEED_RAD) / (TURN_SLOW_SPEED_RAD - TURN_FULL_SPEED_RAD)
+		speed_scale = lerpf(1.0, min_scale, t)
+	var coupled_target := maxf(0.0, target_speed) * speed_scale
+
+	var accel_rate := speed_accel if coupled_target >= site.speed else speed_decel
+	site.speed = maxf(0.0, move_toward(site.speed, coupled_target, accel_rate * dt))
+	site.alignment = abs_post
+	site.turn_rate_norm = clampf(site.angular_velocity / maxf(turn_rate_max, 0.01), -1.0, 1.0)
+	site.root.rotation.y = wrapf(site.heading + _visual_yaw_offset(site), -PI, PI)
+	return Vector3(-sin(site.heading), 0.0, -cos(site.heading))
+
+
+## 驻足减速：先把速度与角速度平滑归零，避免急刹滑步。
+func _decelerate_site(site: Site, dt: float) -> void:
+	if dt <= 0.0:
+		return
+	var cfg := steer_config(site.item, site.boss)
+	var turn_rate_max := float(cfg["turn_rate_max"])
+	site.angular_velocity = move_toward(site.angular_velocity, 0.0, float(cfg["turn_decel"]) * dt)
+	if absf(site.angular_velocity) > 1e-4:
+		site.heading = wrapf(site.heading + site.angular_velocity * dt, -PI, PI)
+		site.root.rotation.y = wrapf(site.heading + _visual_yaw_offset(site), -PI, PI)
+	site.turn_rate_norm = clampf(site.angular_velocity / maxf(turn_rate_max, 0.01), -1.0, 1.0)
+	site.alignment = 0.0
+	site.speed = maxf(0.0, move_toward(site.speed, 0.0, float(cfg["speed_decel"]) * dt))
+	if site.speed > 0.03 and site.habitat != null:
+		var position := site.root.global_position
+		var forward := Vector3(-sin(site.heading), 0.0, -cos(site.heading))
+		var margin := 0.12 if site.small else 0.25
+		var next := position + forward * site.speed * dt
+		if site.habitat.contains(next) and not _near_camp(next) and _move_path_clear(position, next, margin):
+			var floor := _floor_at(next, GROUND_LAYER, position.y)
+			if not floor.is_empty() and floor.normal.y >= 0.65 and absf(floor.position.y - position.y) <= 0.22:
+				next.y = floor.position.y
+				if float(_water_depth.call(next)) <= -0.08:
+					site.root.global_position = next
+					return
+		site.speed = 0.0
 
 
 func validate_fox_params() -> bool:
@@ -193,6 +339,13 @@ func _spawn_site(site: Site, now: int) -> void:
 	site.home = site.root.global_position
 	site.motion = Motion.IDLE
 	site.move_speed = 0.0
+	site.speed = 0.0
+	site.angular_velocity = 0.0
+	site.turn_rate_norm = 0.0
+	site.alignment = 0.0
+	site.avoid_side = 0
+	site.avoid_until_ms = 0
+	site.heading = wrapf(site.root.rotation.y - _visual_yaw_offset(site), -PI, PI)
 	site.wander_goal = site.home
 	site.wander_retarget_at = 0
 	site.wander_pause_until = now + _rng.randi_range(350, 950)
@@ -225,7 +378,7 @@ func _pick_spawn_point(site: Site) -> bool:
 				break
 		if not occupied:
 			site.root.global_position = point
-			site.root.rotation.y = _rng.randf_range(-PI, PI)
+			snap_facing(site, _rng.randf_range(-PI, PI))
 			return true
 	return false
 
@@ -281,8 +434,12 @@ func spawn_catch(item: int, owner_id: int, hostile: bool, feet: Vector3, landing
 		point.y = floor.position.y
 	var id := _next_token
 	_next_token += 1
+	var escape_dir := _nearest_water_direction(point, direction)
 	var site := _create_catch(id, item, owner_id, hostile, Transform3D(Basis.IDENTITY, point))
-	site.escape_direction = _nearest_water_direction(point, direction)
+	site.escape_direction = escape_dir
+	# 白名单瞬切：渔获生成瞬间对齐逃逸/追击初始朝向（螃蟹保留侧身 +90° 偏置）。
+	snap_facing(site, _heading_of(escape_dir if not hostile else direction), true)
+	site.pose_target = site.root.global_transform
 	site.escape_ready_at = now + 1500
 	site.expires_at = now + (45000 if hostile else 28000)
 	site.attack_ready_at = now + 1100
@@ -295,6 +452,8 @@ func _create_catch(id: int, item: int, owner_id: int, hostile: bool, pose: Trans
 	add_child(site.root)
 	site.root.global_transform = pose
 	site.pose_target = pose
+	site.item = item
+	site.heading = wrapf(pose.basis.get_euler().y - _visual_yaw_offset(site), -PI, PI)
 	site.catch_id = id
 	site.owner_id = owner_id
 	site.hostile = hostile
@@ -363,7 +522,7 @@ func motion_snapshot() -> Array:
 		var site := _sites[index]
 		if site.habitat != null and site.health > 0:
 			wildlife[index] = [site.generation, site.root.global_transform, site.motion,
-					site.move_speed, site.pounce_progress]
+					site.move_speed, site.pounce_progress, site.angular_velocity]
 	return [catches, wildlife]
 
 
@@ -376,19 +535,24 @@ func apply_motion(state: Array) -> void:
 				_catches[id].pose_target = c_rec[0]
 				_catches[id].motion = c_rec[1]
 				_catches[id].move_speed = c_rec[2]
+				_catches[id].pose_age = 0.0
 			else:
 				_catches[id].pose_target = c_rec
+				_catches[id].pose_age = 0.0
 	var wildlife: Dictionary = state[1]
 	for index in wildlife:
 		var site := _sites[index]
 		var w_rec: Array = wildlife[index]
 		if site.health > 0 and site.received_generation == w_rec[0]:
 			site.pose_target = w_rec[1]
+			site.pose_age = 0.0
 			if w_rec.size() >= 4:
 				site.motion = w_rec[2]
 				site.move_speed = w_rec[3]
 			if w_rec.size() >= 5:
 				site.pounce_progress = w_rec[4]
+			if w_rec.size() >= 6:
+				site.remote_omega = float(w_rec[5])
 
 
 func set_replica(value: bool) -> void:
@@ -419,20 +583,23 @@ func _tick_fleeing_catch(site: Site, delta: float, now: int) -> bool:
 	var position := site.root.global_position
 	if now >= site.escape_ready_at and float(_water_depth.call(position)) > ESCAPE_DEPTH:
 		return true
-	var speed := 0.85 if site.item == Item.CRAB else 1.15
-	var next := position + site.escape_direction * speed * delta
+	var target_speed := 0.85 if site.item == Item.CRAB else 1.15
+	var desired_heading := _heading_of(site.escape_direction)
+	var move_dir := steer_toward(site, desired_heading, target_speed, delta)
+	var next := position + move_dir * site.speed * delta
 	var floor := _floor_at(next, GROUND_LAYER | BOAT_LAYER, position.y)
 	if not floor.is_empty():
 		next.y = floor.position.y
 		if next.y - position.y > 0.27:
+			site.speed = 0.0
 			site.motion = Motion.IDLE
 			site.move_speed = 0.0
 			return false
 	elif float(_water_depth.call(next)) != -INF:
 		next.y += float(_water_depth.call(next)) - ESCAPE_DEPTH - 0.02
-	_orient_and_place(site, next, site.escape_direction, PI * 0.5 if site.item == Item.CRAB else 0.0)
+	site.root.global_position = next
 	site.motion = Motion.FLEE
-	site.move_speed = speed
+	site.move_speed = site.speed
 	return now >= site.escape_ready_at and float(_water_depth.call(next)) > ESCAPE_DEPTH
 
 
@@ -440,8 +607,9 @@ func _tick_hostile_catch(site: Site, delta: float, now: int, players: Dictionary
 	var position := site.root.global_position
 	var target_id := _nearest_player(position, players, 20.0)
 	if target_id == 0:
+		_decelerate_site(site, delta)
 		site.motion = Motion.IDLE
-		site.move_speed = 0.0
+		site.move_speed = site.speed
 		return false
 	var record: Array = players[target_id]
 	var target: Vector3 = record[0]
@@ -451,28 +619,32 @@ func _tick_hostile_catch(site: Site, delta: float, now: int, players: Dictionary
 		target_id = 0
 	var reach := 1.6 if target_id == 0 else 0.8
 	var direction := _flat_direction(position, target)
+	var desired_heading := _heading_of(direction)
 	if _flat_distance_squared(position, target) <= reach * reach and absf(position.y - target.y) < 1.85:
+		steer_toward(site, desired_heading, 0.0, delta)
 		site.motion = Motion.IDLE
-		site.move_speed = 0.0
+		site.move_speed = site.speed
 		if now >= site.attack_ready_at:
 			site.attack_ready_at = now + 1250
 			creature_attack.emit(site.name, target_id, target, 2)
 			return true
 		return false
-	var next := position + direction * delta * 2.2
+	var move_dir := steer_toward(site, desired_heading, 2.2, delta)
+	var next := position + move_dir * site.speed * delta
 	var floor := _floor_at(next, GROUND_LAYER, position.y)
 	var depth: float = _water_depth.call(next)
 	if not floor.is_empty() and (depth == -INF or floor.position.y > next.y + depth - 0.14):
 		if floor.position.y - position.y > 0.4:
+			site.speed = 0.0
 			site.motion = Motion.IDLE
 			site.move_speed = 0.0
 			return false
 		next.y = floor.position.y
 	elif depth != -INF:
 		next.y += depth + 0.05
-	_orient_and_place(site, next, direction)
+	site.root.global_position = next
 	site.motion = Motion.CHASE
-	site.move_speed = 2.2
+	site.move_speed = site.speed
 	return false
 
 
@@ -487,7 +659,7 @@ func _tick_animal(site: Site, now: int, delta: float, players: Dictionary) -> bo
 				var away := _flat_direction(threat, position)
 				site.wander_retarget_at = 0
 				site.motion = Motion.FLEE
-				_step_land(site, away, 2.65 if site.item == Item.RABBIT else 2.35, delta)
+				_step_land(site, away, 2.65 if site.item == Item.RABBIT else 2.35, delta, now, 1.55)
 			else:
 				_tick_wander(site, now, delta, 0.95 if site.item == Item.RABBIT else 1.05)
 		Item.FOX_MEAT:
@@ -511,11 +683,12 @@ func _tick_animal(site: Site, now: int, delta: float, players: Dictionary) -> bo
 			var drift := site.home + Vector3(cos(clock) * 1.35, 0, sin(clock) * 1.35)
 			if _flat_distance_squared(position, drift) > 0.04:
 				site.motion = Motion.WANDER
-				_step_land(site, _flat_direction(position, drift), 0.45, delta)
+				_step_land(site, _flat_direction(position, drift), 0.45, delta, now)
 			else:
+				_decelerate_site(site, delta)
 				site.motion = Motion.IDLE
 	site.move_speed = sqrt(_flat_distance_squared(position, site.root.global_position)) / maxf(delta, 0.0001)
-	if site.move_speed < 0.02 and site.motion in [Motion.WANDER, Motion.FLEE]:
+	if site.move_speed < 0.02 and absf(site.angular_velocity) < 0.06 and site.motion in [Motion.WANDER, Motion.FLEE]:
 		site.motion = Motion.IDLE
 	return changed
 
@@ -523,26 +696,30 @@ func _tick_animal(site: Site, now: int, delta: float, players: Dictionary) -> bo
 func _tick_wander(site: Site, now: int, delta: float, speed: float, home_leash := 0.0) -> void:
 	var position := site.root.global_position
 	if now < site.wander_pause_until:
-		site.motion = Motion.IDLE
+		_decelerate_site(site, delta)
+		site.motion = Motion.WANDER if site.speed > 0.08 else Motion.IDLE
 		return
 	if site.wander_retarget_at > 0 and (now >= site.wander_retarget_at
 			or _flat_distance_squared(position, site.wander_goal) <= 0.18):
 		site.wander_retarget_at = 0
 		site.wander_pause_until = now + _rng.randi_range(850, 1800)
-		site.motion = Motion.IDLE
+		_decelerate_site(site, delta)
+		site.motion = Motion.WANDER if site.speed > 0.08 else Motion.IDLE
 		return
 	if site.wander_retarget_at == 0:
 		if not _pick_wander_goal(site, home_leash):
 			site.wander_pause_until = now + 600
+			_decelerate_site(site, delta)
 			site.motion = Motion.IDLE
 			return
 		site.wander_retarget_at = now + _rng.randi_range(2600, 4800)
-	_step_land(site, _flat_direction(position, site.wander_goal), speed, delta)
-	if _flat_distance_squared(position, site.root.global_position) > 1e-6:
+	var steered := _step_land(site, _flat_direction(position, site.wander_goal), speed, delta, now)
+	if steered or _flat_distance_squared(position, site.root.global_position) > 1e-6:
 		site.motion = Motion.WANDER
 	else:
 		site.wander_retarget_at = 0
 		site.wander_pause_until = now + _rng.randi_range(400, 800)
+		_decelerate_site(site, delta)
 		site.motion = Motion.IDLE
 
 
@@ -583,12 +760,14 @@ func _hunt(site: Site, target_id: int, target: Vector3, speed: float, damage_val
 		now: int, delta: float) -> bool:
 	var position := site.root.global_position
 	if _flat_distance_squared(position, target) < 0.92 and absf(target.y - position.y) < 0.9:
+		steer_toward(site, _heading_of(_flat_direction(position, target)), 0.0, delta)
 		if now >= site.attack_ready_at and _move_path_clear(position, target, 0.08):
 			site.attack_ready_at = now + 1300
 			creature_attack.emit(site.name, target_id, target, damage_value)
 			return true
 	else:
-		_step_land(site, _flat_direction(position, target), speed, delta)
+		var burst := 1.35 if site.item == Item.FOX_MEAT else 1.0
+		_step_land(site, _flat_direction(position, target), speed, delta, now, burst)
 	return false
 
 
@@ -631,17 +810,20 @@ func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 		site.motion = Motion.POUNCE
 		site.pounce_progress = progress
 		if progress < 0.24:
-			_orient_and_place(site, position, _flat_direction(position, site.pounce_to))
+			steer_toward(site, _heading_of(_flat_direction(position, site.pounce_to)), 0.0, delta)
 		else:
 			var air := (progress - 0.24) / 0.76
 			var next := site.pounce_from.lerp(site.pounce_to, air)
 			var floor := _floor_at(next, GROUND_LAYER, position.y)
 			if not floor.is_empty():
 				next.y = floor.position.y
-			_orient_and_place(site, next, _flat_direction(site.pounce_from, site.pounce_to))
+			site.root.global_position = next
+			steer_toward(site, _heading_of(_flat_direction(site.pounce_from, site.pounce_to)), 0.0, delta)
 		if now >= site.pounce_until:
 			site.pounce_until = 0
 			site.pounce_progress = 0.0
+			# 白名单瞬切：狐狸 POUNCE 落地对齐扑杀方向。
+			snap_facing(site, _heading_of(_flat_direction(site.pounce_from, site.pounce_to)), true)
 			if prey != null and prey.health > 0 \
 					and _flat_distance_squared(site.root.global_position, prey.root.global_position) <= 1.85:
 				prey.health = 0
@@ -684,7 +866,7 @@ func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 			return true
 		var was_stalk_before_snatch := site.motion == Motion.STALK
 		site.motion = Motion.CHASE
-		_step_land(site, _flat_direction(position, goal), 2.55, delta)
+		_step_land(site, _flat_direction(position, goal), 2.55, delta, now, 1.35)
 		return changed or was_stalk_before_snatch
 
 	var alert_player := _nearest_player(position, players, fox_player_alert_radius)
@@ -694,7 +876,7 @@ func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 		site.motion = Motion.STALK
 		var watch_idx := _nearest_live_rabbit(site, fox_player_alert_radius)
 		var watch_pos: Vector3 = _sites[watch_idx].root.global_position if watch_idx >= 0 else players[alert_player][0]
-		_orient_and_place(site, position, _flat_direction(position, watch_pos))
+		steer_toward(site, _heading_of(_flat_direction(position, watch_pos)), 0.0, delta)
 		return changed or not was_stalk
 
 	if now >= site.attack_ready_at:
@@ -711,10 +893,10 @@ func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 				site.pounce_prey_index = prey_idx
 				site.pounce_progress = 0.0
 				site.motion = Motion.POUNCE
-				_orient_and_place(site, position, _flat_direction(position, prey_pos))
+				steer_toward(site, _heading_of(_flat_direction(position, prey_pos)), 0.0, delta)
 				return true
 			site.motion = Motion.CHASE
-			_step_land(site, _flat_direction(position, prey_pos), 2.15, delta)
+			_step_land(site, _flat_direction(position, prey_pos), 2.15, delta, now, 1.35)
 			return changed
 
 	var exited_special := site.motion in [Motion.STALK, Motion.POUNCE]
@@ -769,8 +951,9 @@ func _tick_raccoon(site: Site, now: int, delta: float) -> bool:
 		if _flat_distance_squared(position, site.home) > 0.30:
 			site.wander_retarget_at = 0
 			site.motion = Motion.CARRY
-			_step_land(site, _flat_direction(position, site.home), 2.0, delta)
+			_step_land(site, _flat_direction(position, site.home), 2.0, delta, now)
 		else:
+			_decelerate_site(site, delta)
 			site.motion = Motion.IDLE
 		return false
 	if now >= site.attack_ready_at:
@@ -793,7 +976,7 @@ func _tick_raccoon(site: Site, now: int, delta: float) -> bool:
 				_remove_drop(target.token)
 				return true
 			site.motion = Motion.CHASE
-			_step_land(site, _flat_direction(position, goal), 1.8, delta)
+			_step_land(site, _flat_direction(position, goal), 1.8, delta, now)
 			return false
 	_tick_wander(site, now, delta, 0.92)
 	return false
@@ -814,24 +997,83 @@ static func _edible_drop(item: int) -> bool:
 	]
 
 
-func _step_land(site: Site, toward: Vector3, speed: float, delta: float) -> void:
+## 校验单步地面落点是否合法，合法时返回修正 y 后的落点字典 {"ok": true, "pos": Vector3}。
+func _probe_land_step(site: Site, position: Vector3, direction: Vector3, step_dist: float,
+		look_dist: float, margin: float) -> Dictionary:
+	var lookahead := position + direction * look_dist
+	if not site.habitat.contains(lookahead) or _near_camp(lookahead) \
+			or not _move_path_clear(position, lookahead, margin):
+		return {"ok": false}
+	var next := position + direction * step_dist
+	var floor := _floor_at(next, GROUND_LAYER, position.y)
+	if floor.is_empty() or floor.normal.y < 0.65 or absf(floor.position.y - position.y) > 0.22:
+		return {"ok": false}
+	next.y = floor.position.y
+	if float(_water_depth.call(next)) > -0.08:
+		return {"ok": false}
+	return {"ok": true, "pos": next}
+
+
+## 选期望方向（七方向 + 0.42s 同侧迟滞）并通过 steer_toward 平滑推进。
+## 返回 true 表示找到了可行方向（包括正在原地平滑转向）。
+func _step_land(site: Site, toward: Vector3, target_speed: float, delta: float,
+		now := -1, burst_accel_mult := 1.0) -> bool:
+	var tick_ms := now if now >= 0 else Time.get_ticks_msec()
 	var position := site.root.global_position
 	var margin := 0.12 if site.small else 0.25
-	for turn: float in [0.0, 0.62, -0.62, 1.22, -1.22, 2.05, -2.05]:
+	var look_dist := maxf(0.32, target_speed * delta * 3.0)
+	var probe_step := maxf(0.06, target_speed * delta)
+
+	var in_hysteresis := site.avoid_side != 0 and tick_ms < site.avoid_until_ms
+	var pref_sign := float(site.avoid_side) if site.avoid_side != 0 else 1.0
+	var candidates: Array[float] = []
+	if in_hysteresis:
+		# 迟滞期内仅当直行前瞻有明显额外余量时才提前回正，否则优先沿上次同侧绕行防摆头。
+		var wide_clear := _probe_land_step(site, position, toward, probe_step,
+				maxf(0.68, look_dist * 1.8), margin + 0.18)
+		if bool(wide_clear["ok"]):
+			candidates = [0.0, pref_sign * 0.62, pref_sign * 1.22, pref_sign * 2.05,
+					-pref_sign * 0.62, -pref_sign * 1.22, -pref_sign * 2.05]
+		else:
+			candidates = [pref_sign * 0.62, pref_sign * 1.22, pref_sign * 2.05, 0.0,
+					-pref_sign * 0.62, -pref_sign * 1.22, -pref_sign * 2.05]
+	else:
+		candidates = [0.0, pref_sign * 0.62, -pref_sign * 0.62, pref_sign * 1.22,
+				-pref_sign * 1.22, pref_sign * 2.05, -pref_sign * 2.05]
+
+	var chosen_dir := Vector3.ZERO
+	var chosen_turn := 0.0
+	var found := false
+	for turn: float in candidates:
 		var direction := toward.rotated(Vector3.UP, turn)
-		var lookahead := position + direction * maxf(0.25, speed * delta)
-		if not site.habitat.contains(lookahead) or _near_camp(lookahead) \
-				or not _move_path_clear(position, lookahead, margin):
-			continue
-		var next := position + direction * speed * delta
-		var floor := _floor_at(next, GROUND_LAYER, position.y)
-		if floor.is_empty() or floor.normal.y < 0.65 or absf(floor.position.y - position.y) > 0.22:
-			continue
-		next.y = floor.position.y
-		if float(_water_depth.call(next)) > -0.08:
-			continue
-		_orient_and_place(site, next, direction)
-		return
+		var res := _probe_land_step(site, position, direction, probe_step, look_dist, margin)
+		if bool(res["ok"]):
+			chosen_dir = direction
+			chosen_turn = turn
+			found = true
+			break
+	if not found:
+		_decelerate_site(site, delta)
+		return false
+
+	if absf(chosen_turn) > 0.01:
+		site.avoid_side = 1 if chosen_turn > 0.0 else -1
+		site.avoid_until_ms = tick_ms + AVOID_HYSTERESIS_MS
+	elif tick_ms >= site.avoid_until_ms:
+		site.avoid_side = 0
+
+	var move_dir := steer_toward(site, _heading_of(chosen_dir), target_speed, delta, burst_accel_mult)
+	var step_len := site.speed * delta
+	if step_len <= 1e-5:
+		return true
+	var actual := _probe_land_step(site, position, move_dir, step_len, maxf(0.24, step_len), margin)
+	if bool(actual["ok"]):
+		site.root.global_position = actual["pos"]
+	else:
+		# 转向弧线上前方临时受阻时柔和减速，保持角速度继续转向安全方向，不穿模不硬切。
+		var cfg := steer_config(site.item, site.boss)
+		site.speed = maxf(0.0, move_toward(site.speed, 0.0, float(cfg["speed_decel"]) * 1.6 * delta))
+	return true
 
 
 func _move_path_clear(from: Vector3, to: Vector3, margin: float) -> bool:
@@ -893,10 +1135,15 @@ func _nearest_player(position: Vector3, players: Dictionary, radius: float) -> i
 	return nearest
 
 
+## 兼容包装：若外部需要瞬移落点，请走白名单 snap_facing；常规移动一律走 steer_toward。
 func _orient_and_place(site: Site, position: Vector3, direction: Vector3, turn := 0.0) -> void:
 	site.root.global_position = position
 	if direction.length_squared() > 0.01:
-		site.root.rotation.y = atan2(-direction.x, -direction.z) + turn
+		var yaw := wrapf(atan2(-direction.x, -direction.z) + turn, -PI, PI)
+		site.heading = wrapf(yaw - _visual_yaw_offset(site), -PI, PI)
+		site.angular_velocity = 0.0
+		site.turn_rate_norm = 0.0
+		site.root.rotation.y = yaw
 
 
 static func _flat_direction(from: Vector3, to: Vector3) -> Vector3:
@@ -929,6 +1176,12 @@ func apply_snapshot(state: Array) -> void:
 			site.received_generation = record[3]
 			site.root.global_transform = record[4]
 			site.pose_target = record[4]
+			var snapped_yaw := (record[4] as Transform3D).basis.get_euler().y
+			site.heading = wrapf(snapped_yaw - _visual_yaw_offset(site), -PI, PI)
+			site.angular_velocity = 0.0
+			site.remote_omega = 0.0
+			site.pose_age = 0.0
+			site.turn_rate_norm = 0.0
 		site.aggressor = record[5]
 		site.stolen_item = record[6]
 		if record.size() >= 8:
@@ -1105,7 +1358,8 @@ func _build_animal(site: Site, scene: PackedScene) -> void:
 	var bounds := SpawnPoint.add_grounded_model(site.model, scene, site.scale)
 	site.living_bounds = bounds
 	site.animator = MotionRig.new()
-	site.animator.bind(site.model, site.item, site.look_seed)
+	site.animator.bind(site.model, site.item, site.look_seed, site.boss)
+	site.heading = wrapf(site.root.rotation.y - _visual_yaw_offset(site), -PI, PI)
 	site.brace_body = StaticBody3D.new()
 	site.brace_body.name = "WildlifeBody"
 	site.brace_body.collision_mask = 0
@@ -1284,21 +1538,50 @@ func _clear_outline(site: Site) -> void:
 		mesh.material_overlay = _key_glow if site.key_model != null and site.key_model.is_ancestor_of(mesh) else null
 
 
+func _interpolate_replica(site: Site, delta: float) -> void:
+	site.pose_age = minf(site.pose_age + delta, 0.12)
+	var pos_lead := minf(site.pose_age, 0.075)
+	# 补偿姿态包间隔与一阶指数插值(1/k)对匀速转向的稳态斜坡滞后；停稳(remote_omega=0)时自动归零无过冲。
+	var yaw_lead := pos_lead + (0.038 if absf(site.remote_omega) > 0.15 else 0.0)
+	var alpha := 1.0 - exp(-REPLICA_INTERP_RATE * delta)
+	var base_yaw := site.pose_target.basis.get_euler().y
+	var target_yaw := wrapf(base_yaw + site.remote_omega * yaw_lead, -PI, PI)
+	var target_pos := site.pose_target.origin
+	if site.move_speed > 0.05 and site.motion not in [Motion.IDLE, Motion.STALK, Motion.POUNCE]:
+		var move_yaw := wrapf(base_yaw - _visual_yaw_offset(site) + site.remote_omega * pos_lead * 0.5, -PI, PI)
+		target_pos += Vector3(-sin(move_yaw), 0.0, -cos(move_yaw)) * (site.move_speed * pos_lead)
+	site.root.global_position = site.root.global_position.lerp(target_pos, alpha)
+	var prev_yaw := site.root.rotation.y
+	var max_rate := float(steer_config(site.item, site.boss)["turn_rate_max"])
+	var blended_yaw := lerp_angle(prev_yaw, target_yaw, alpha)
+	var dyaw := angle_difference(prev_yaw, blended_yaw)
+	var max_step := max_rate * maxf(delta, 0.001) * 1.8
+	var next_yaw := wrapf(prev_yaw + clampf(dyaw, -max_step, max_step), -PI, PI)
+	site.root.rotation.y = next_yaw
+	site.heading = wrapf(next_yaw - _visual_yaw_offset(site), -PI, PI)
+	var est_omega := site.remote_omega if absf(site.remote_omega) > 0.01 \
+			else angle_difference(prev_yaw, next_yaw) / maxf(delta, 0.001)
+	site.angular_velocity = clampf(est_omega, -max_rate, max_rate)
+	site.turn_rate_norm = clampf(site.angular_velocity / maxf(max_rate, 0.01), -1.0, 1.0)
+	site.alignment = absf(angle_difference(next_yaw, target_yaw))
+
+
 func _process(delta: float) -> void:
 	var clock_sec := Time.get_ticks_msec() * 0.001
 	for site in _sites:
 		if site.health > 0:
 			if _replica and site.habitat != null:
-				site.root.global_transform = site.root.global_transform.interpolate_with(site.pose_target,
-						1.0 - exp(-16.0 * delta))
+				_interpolate_replica(site, delta)
 			if site.animator != null:
-				site.animator.step(delta, site.motion, site.move_speed, site.pounce_progress, clock_sec)
+				site.animator.step(delta, site.motion, site.move_speed, site.pounce_progress,
+						clock_sec, site.turn_rate_norm, site.alignment)
 			_refresh_health_label(site)
 	for site in _catches.values():
 		if _replica:
-			site.root.global_transform = site.root.global_transform.interpolate_with(site.pose_target, 1.0 - exp(-16.0 * delta))
+			_interpolate_replica(site, delta)
 		if site.animator != null:
-			site.animator.step(delta, site.motion, site.move_speed, 0.0, clock_sec)
+			site.animator.step(delta, site.motion, site.move_speed, 0.0,
+					clock_sec, site.turn_rate_norm, site.alignment)
 	for key in _floating_keys:
 		key.rotate_y(delta * 2.0)
 		key.position.y = 0.71 + 0.078 * sin(key.rotation.y * 1.5)

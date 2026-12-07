@@ -13,10 +13,15 @@ const GUEST_GAME_ID := "岛民-2"
 
 class Barrier extends Node:
 	var arrivals: Dictionary[StringName, bool] = {}
+	var poses: Dictionary[StringName, Array] = {}
 
 	@rpc("any_peer", "call_remote", "reliable")
 	func arrive(stage: StringName) -> void:
 		arrivals[stage] = true
+
+	@rpc("any_peer", "call_remote", "reliable")
+	func report_pose(stage: StringName, pos: Vector3, yaw: float) -> void:
+		poses[stage] = [pos, yaw]
 
 var _host: bool
 var _address := "127.0.0.1"
@@ -89,6 +94,7 @@ func _run() -> void:
 	await _check_deep_fish()
 	await _kill_and_loot()
 	await _check_fox()
+	await _check_steering_sync()
 	await _check_firearms()
 	await _race_for_drop()
 	await _share_canoe()
@@ -434,6 +440,73 @@ func _check_fox() -> void:
 	if _host:
 		_coast._wildlife.fox_digest_seconds = 15.0
 	await _meet(&"fox_snatch_done")
+
+
+func _check_steering_sync() -> void:
+	# L-21 LAN: 转身期间双端位置差 < 0.15m、朝向差 < 10° 且无单帧大跳
+	var fox = _site_of(Item.FOX_MEAT)
+	var rab = _site_of(Item.RABBIT)
+	var badger = _site_of(Item.BADGER_MEAT)
+	var anchor := Vector3(11.0, 2.9, 1.8)
+	if _host:
+		_coast._wildlife._spawn_site(fox, Time.get_ticks_msec())
+		fox.root.global_position = anchor
+		_coast._wildlife.snap_facing(fox, 0.0, true) # 朝 -Z
+		fox.wander_pause_until = Time.get_ticks_msec() + 5000
+		fox.generation += 1
+		if rab != null:
+			rab.root.global_position = Vector3(4.0, 2.9, -6.5)
+			rab.health = 0
+			rab.token = 0
+			rab.respawn_at = Time.get_ticks_msec() + 15000
+		if badger != null:
+			badger.wander_pause_until = Time.get_ticks_msec() + 5000
+		_coast._publish()
+	if _host:
+		await _place(Vector3(34.5, 1.18, 0.4))
+	else:
+		# 先站在 -Z 方向，等两端同步到初始朝向
+		await _place(Vector3(11.0, 2.9, -2.2))
+	await _until("L-21 both peers align initial fox pose", func():
+		return (fox.root.global_position.distance_to(anchor) < 0.12
+				and absf(angle_difference(fox.root.rotation.y, 0.0)) < deg_to_rad(5.0)))
+	await _meet(&"steer_sync_start")
+
+	# Guest 移到狐狸正后方 (+Z)，触发 STALK 180° 平滑原地转身
+	if not _host:
+		await _place(Vector3(11.0, 2.9, 5.2))
+	await _meet(&"steer_turn_begun")
+
+	var max_pos_err := 0.0
+	var max_yaw_err_deg := 0.0
+	var max_guest_jump_deg := 0.0
+	var prev_yaw: float = fox.root.rotation.y
+	for i in range(6):
+		for _f in range(5):
+			await physics_frame
+			var step_deg := rad_to_deg(absf(angle_difference(prev_yaw, fox.root.rotation.y)))
+			max_guest_jump_deg = maxf(max_guest_jump_deg, step_deg)
+			prev_yaw = fox.root.rotation.y
+		var my_pos: Vector3 = fox.root.global_position
+		var my_yaw: float = fox.root.rotation.y
+		var tag := StringName("steer_s%d" % i)
+		_barrier.report_pose.rpc_id(_peer_id, tag, my_pos, my_yaw)
+		await _until("steer pose sample %d" % i, func(): return _barrier.poses.has(tag))
+		var peer_rec: Array = _barrier.poses[tag]
+		var p_err: float = my_pos.distance_to(peer_rec[0])
+		var y_err_deg := rad_to_deg(absf(angle_difference(my_yaw, float(peer_rec[1]))))
+		max_pos_err = maxf(max_pos_err, p_err)
+		max_yaw_err_deg = maxf(max_yaw_err_deg, y_err_deg)
+		prev_yaw = fox.root.rotation.y
+		await _meet(StringName("steer_done_%d" % i))
+		prev_yaw = fox.root.rotation.y
+	print("METRIC L21 LAN ", "HOST" if _host else "GUEST",
+			": max_pos_err=", snappedf(max_pos_err, 0.001), "m max_yaw_err=",
+			snappedf(max_yaw_err_deg, 0.01), "deg max_frame_jump=", snappedf(max_guest_jump_deg, 0.01), "deg")
+	_check(max_pos_err < 0.15, "L-21 LAN turning position diff (%.3fm) < 0.15m" % max_pos_err)
+	_check(max_yaw_err_deg < 10.0, "L-21 LAN turning yaw diff (%.2fdeg) < 10.0deg" % max_yaw_err_deg)
+	_check(max_guest_jump_deg < 18.0, "L-21 LAN no single-frame yaw snap during turn (%.2fdeg)" % max_guest_jump_deg)
+	await _meet(&"steer_sync_verified")
 
 
 func _check_firearms() -> void:

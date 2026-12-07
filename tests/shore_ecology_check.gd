@@ -39,6 +39,7 @@ func _run() -> void:
 			and not _wildlife.are_fox_radii_valid(8.0, 10.0),
 			"T-32 fox default digest is 15s and alert radius exceeds prey radius")
 	await _wild_animals()
+	await _l21_l22_steering_and_badger()
 	await _fox_predation_and_templates()
 	await _fish_round_trip()
 	print("T28/T33 SINGLEPLAYER: ", "PASS" if _failures == 0 else "FAIL")
@@ -84,28 +85,30 @@ func _wild_animals() -> void:
 		prey.root.global_position = Vector3(10.0, 2.9, 5.0)
 		var start: Vector3 = prey.root.global_position
 		_player.place_on_foot(start - Vector3(1.4, 0, 0))
-		await _pause(0.52)
+		await _pause(0.95)
 		_check(prey.root.global_position.x > start.x + 0.55, "small animal flees a nearby player")
 
 	var rabbit = _site(Item.RABBIT)
 	rabbit.root.global_position = Vector3(10, 2.9, 5)
+	_wildlife.snap_facing(rabbit, _wildlife._heading_of(Vector3.RIGHT), true)
 	var trunk := Vector3(10.8, 2.9, 5)
 	var palms: PackedVector3Array = _wildlife._palms.duplicate()
 	_wildlife._palms.append(trunk)
 	_player.place_on_foot(Vector3(8.6, 2.9, 5))
-	await _pause(0.8)
+	await _pause(1.0)
 	_check(absf(rabbit.root.global_position.z - trunk.z) > 0.3
 			and rabbit.root.global_position.distance_to(trunk) > 0.38, "rabbit steers around a trunk")
 	_wildlife._palms = palms
 
 	var fox = _site(Item.FOX_MEAT)
 	fox.root.global_position = Vector3(11, 2.9, 2.0)
+	_wildlife.snap_facing(fox, _wildlife._heading_of(Vector3.RIGHT), true)
 	var start: Vector3 = fox.root.global_position
 	_player.place_on_foot(start + Vector3(1.9, 0.0, 0.0))
 	await _pause(0.52)
 	_check(fox.aggressor == 0 and fox.root.global_position.is_equal_approx(start), "fox starts neutral")
 	_wildlife.damage(_wildlife._sites.find(fox), 1, 1)
-	await _pause(0.65)
+	await _pause(0.80)
 	_check(fox.aggressor == 1 and fox.root.global_position.x > start.x + 0.6, "nonlethal strike triggers sustained chase")
 	_player.place_on_foot(_coast._props.targets[&"camp"].global_position + Vector3.UP * 0.1)
 	await _pause(0.24)
@@ -129,6 +132,169 @@ func _wild_animals() -> void:
 	_player.place_on_foot(badger.home + Vector3(0.6, 0, 0))
 	await _pause(0.25)
 	_check(_angler.health < health, "ordinary badger responds inside its territory")
+
+
+func _l21_l22_steering_and_badger() -> void:
+	_wildlife.reset()
+	_coast._publish()
+	var dt := 1.0 / 60.0
+
+	# 1. L-21 单帧 yaw 跳变 <= turn_rate_max * dt * 1.25 + 180° 原地转身耗时（对照长期优化计划 §2）
+	var turn_specs := [
+		[Item.RABBIT, "rabbit", 0.45, 0.70],
+		[Item.FOX_MEAT, "fox", 0.70, 1.00],
+		[Item.RACCOON_MEAT, "raccoon", 0.80, 1.10],
+		[Item.BADGER_MEAT, "badger", 1.10, 1.60],
+	]
+	for spec: Array in turn_specs:
+		var item_id: int = spec[0]
+		var label: String = spec[1]
+		var min_t: float = spec[2]
+		var max_t: float = spec[3]
+		var s = _site(item_id)
+		var cfg: Dictionary = _wildlife.steer_config(item_id, false)
+		var max_rate: float = float(cfg["turn_rate_max"])
+		_wildlife.snap_facing(s, 0.0, true)
+		var max_step_yaw := 0.0
+		var elapsed := 0.0
+		var turn_time := -1.0
+		for _step in range(180):
+			var prev_yaw: float = s.root.rotation.y
+			_wildlife.steer_toward(s, PI, 0.0, dt)
+			elapsed += dt
+			var dyaw := absf(angle_difference(prev_yaw, s.root.rotation.y))
+			max_step_yaw = maxf(max_step_yaw, dyaw)
+			if turn_time < 0.0 and absf(wrapf(PI - s.heading, -PI, PI)) <= 0.09:
+				turn_time = elapsed
+		var yaw_limit: float = max_rate * dt * 1.25
+		print("METRIC L21 turn180 ", label, ": time=", snappedf(turn_time, 0.001),
+				"s max_dyaw=", snappedf(max_step_yaw, 0.0001), " limit=", snappedf(yaw_limit, 0.0001))
+		_check(max_step_yaw <= yaw_limit + 1e-5,
+				"L-21 %s max single-frame yaw <= turn_rate_max * dt * 1.25" % label)
+		_check(turn_time >= min_t and turn_time <= max_t,
+				"L-21 %s 180-deg turn time (%.3fs) within [%.2f, %.2f]s" % [label, turn_time, min_t, max_t])
+
+	# 2. L-21 起步到 90% 速度耗时（兔 <= 0.2s, 狐 <= 0.3s, 蜜獾 <= 0.5s；游荡与追逃双检）
+	var accel_specs := [
+		[Item.RABBIT, "rabbit_wander", 0.95, 1.0, 0.20],
+		[Item.RABBIT, "rabbit_flee", 2.65, 1.55, 0.20],
+		[Item.FOX_MEAT, "fox_wander", 1.08, 1.0, 0.30],
+		[Item.FOX_MEAT, "fox_chase", 2.45, 1.35, 0.30],
+		[Item.BADGER_MEAT, "badger_wander", 0.85, 1.0, 0.50],
+		[Item.BADGER_MEAT, "badger_chase", 1.65, 1.0, 0.50],
+	]
+	for spec: Array in accel_specs:
+		var item_id: int = spec[0]
+		var label: String = spec[1]
+		var target_spd: float = spec[2]
+		var burst: float = spec[3]
+		var max_t: float = spec[4]
+		var s = _site(item_id)
+		_wildlife.snap_facing(s, 0.0, true)
+		var elapsed := 0.0
+		var reach_90 := -1.0
+		for _step in range(90):
+			_wildlife.steer_toward(s, 0.0, target_spd, dt, burst)
+			elapsed += dt
+			if reach_90 < 0.0 and s.speed >= target_spd * 0.90:
+				reach_90 = elapsed
+				break
+		print("METRIC L21 accel90 ", label, ": time=", snappedf(reach_90, 0.001), "s limit=", max_t)
+		_check(reach_90 > 0.0 and reach_90 <= max_t + 0.002,
+				"L-21 %s accel to 90%% speed (%.3fs) <= %.2fs" % [label, reach_90, max_t])
+
+	# 3. L-21 转向—位移耦合：|delta| > 60° 压低速度/原地转身；|delta| < 20° 满速
+	var badger = _site(Item.BADGER_MEAT)
+	_wildlife.snap_facing(badger, 0.0, true)
+	badger.speed = 1.65
+	for _step in range(18):
+		_wildlife.steer_toward(badger, deg_to_rad(100.0), 1.65, dt)
+	_check(badger.speed < 1.0 and badger.speed > 0.15,
+			"L-21 badger slows to arc-turn when |delta| > 60 deg")
+	var rab = _site(Item.RABBIT)
+	_wildlife.snap_facing(rab, 0.0, true)
+	_wildlife.steer_toward(rab, PI, 2.65, dt)
+	_check(rab.speed < 0.05, "L-21 rabbit turns in place when |delta| > 60 deg")
+
+	# 4. L-21 绕障 1 秒内 yaw 方向反转 <= 2 次 + 无超限单帧 yaw
+	_player.place_on_foot(SHORE)
+	rab.root.global_position = Vector3(10.0, 2.9, 5.0)
+	_wildlife.snap_facing(rab, _wildlife._heading_of(Vector3.RIGHT), true)
+	var trunk := Vector3(10.75, 2.9, 5.0)
+	var palms: PackedVector3Array = _wildlife._palms.duplicate()
+	_wildlife._palms.append(trunk)
+	_player.place_on_foot(Vector3(8.5, 2.9, 5.0))
+	var prev_yaw: float = rab.root.rotation.y
+	var prev_sign := 0
+	var reversals := 0
+	var max_live_dyaw := 0.0
+	var rab_max_rate: float = float(_wildlife.steer_config(Item.RABBIT, false)["turn_rate_max"])
+	for _frame in range(60):
+		await physics_frame
+		var cur_yaw: float = rab.root.rotation.y
+		var dyaw := angle_difference(prev_yaw, cur_yaw)
+		max_live_dyaw = maxf(max_live_dyaw, absf(dyaw))
+		if absf(dyaw) > 0.008:
+			var cur_sign := 1 if dyaw > 0.0 else -1
+			if prev_sign != 0 and cur_sign != prev_sign:
+				reversals += 1
+			prev_sign = cur_sign
+		prev_yaw = cur_yaw
+	_wildlife._palms = palms
+	print("METRIC L21 obstacle_avoid_1s: reversals=", reversals, " max_dyaw=", snappedf(max_live_dyaw, 0.0001))
+	_check(reversals <= 2, "L-21 obstacle avoidance yaw reversals in 1s (%d) <= 2" % reversals)
+	_check(max_live_dyaw <= rab_max_rate * dt * 1.25 + 1e-4,
+			"L-21 live obstacle avoidance single-frame yaw within limit")
+
+	# 5. L-21 动画收步落定（0.15-0.25s 平滑归位，禁止相位冻结）与转身 roll / 头部预转
+	var fox = _site(Item.FOX_MEAT)
+	fox.animator.reset_pose()
+	fox.animator.step(0.016, _wildlife.Motion.CHASE, 2.2, 0.0, 1.0, 0.9, 0.2)
+	var fox_roll: float = absf(fox.animator.species_root.rotation.z - fox.animator._rest_rot[fox.animator.species_root].z)
+	_check(fox_roll > 0.005 and fox_roll <= 0.12, "L-21 turning torso roll (%.4f rad) <= 0.12 rad" % fox_roll)
+	fox.animator.phase = 1.15
+	fox.animator.stride = 0.85
+	var phase_before_stop: float = fox.animator.phase
+	for _s in range(15):
+		fox.animator.step(0.016, _wildlife.Motion.IDLE, 0.0, 0.0, 1.5, 0.0, 0.0)
+	_check(not is_equal_approx(fox.animator.phase, phase_before_stop) and fox.animator.stride <= 0.02,
+			"L-21 stopping settles gait phase instead of freezing mid-step")
+
+	# 6. L-22 蜜獾髋枢轴重组 + 普通 / Boss 专属步态区分
+	var boss_badger = null
+	for s in _wildlife._sites:
+		if s.item == Item.BADGER_MEAT and s.boss:
+			boss_badger = s
+			break
+	_check(badger.animator != null and badger.animator.has_badger_hips()
+			and boss_badger != null and boss_badger.animator != null and boss_badger.animator.has_badger_hips(),
+			"L-22 honey_badger.tscn has FrontLeft/FrontRight/HindLeft/HindRight hip pivots")
+	badger.animator.reset_pose()
+	boss_badger.animator.reset_pose()
+	for _s in range(18):
+		badger.animator.step(0.02, _wildlife.Motion.CHASE, 1.65, 0.0, 2.0, 0.8, 0.1)
+		boss_badger.animator.step(0.02, _wildlife.Motion.CHASE, 1.65, 0.0, 2.0, 0.8, 0.1)
+	var fl_hip: Node3D = badger.animator._badger_hips[&"FrontLeftHip"]
+	var fr_hip: Node3D = badger.animator._badger_hips[&"FrontRightHip"]
+	var normal_body: Node3D = badger.animator._badger_body
+	var boss_body: Node3D = boss_badger.animator._badger_body
+	var badger_head: Node3D = badger.animator._badger_head
+	var hip_diff := absf(fl_hip.rotation.x - fr_hip.rotation.x)
+	var normal_pitch: float = normal_body.rotation.x - badger.animator._rest_rot[normal_body].x
+	var boss_pitch: float = boss_body.rotation.x - boss_badger.animator._rest_rot[boss_body].x
+	var head_yaw: float = badger_head.rotation.y - badger.animator._rest_rot[badger_head].y
+	print("METRIC L22 badger: hip_diff=", snappedf(hip_diff, 0.001),
+			" normal_pitch=", snappedf(normal_pitch, 0.001),
+			" boss_pitch=", snappedf(boss_pitch, 0.001),
+			" head_preturn=", snappedf(head_yaw, 0.001))
+	_check(hip_diff > 0.12, "L-22 badger hip pivots swing legs and paws alternately")
+	_check(boss_pitch < normal_pitch - 0.02, "L-22 Boss badger leans forward heavier than ordinary badger")
+	_check(head_yaw > 0.06 and head_yaw <= 0.22, "L-22 badger head pre-turns into turn direction")
+	_check(badger.animator.species_root.position.is_equal_approx(
+			badger.animator._rest_pos[badger.animator.species_root]),
+			"L-22 badger uses dedicated gait instead of generic land root bounce")
+	_wildlife.reset()
+	_coast._publish()
 
 
 func _fox_predation_and_templates() -> void:
