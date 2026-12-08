@@ -1,0 +1,4015 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>叙事档案：《如何开船》剧情研讨与《浮士德》神话解构</title>
+    <meta
+      name="description"
+      content="《如何开船》轻文本剧情选型、开船玩法与难度流派 TTK 交互沙盒、方案 A 船长驾校与大师鸥魔导科技深潜，以及歌德《浮士德》与十六部中外经典名著叙事档案。"
+    />
+    <meta property="og:title" content="叙事档案：《如何开船》剧情研讨与《浮士德》神话解构" />
+    <meta
+      property="og:description"
+      content="《如何开船》轻文本剧情选型、TTK 交互沙盒、方案 A 深潜与十六部中外经典名著叙事参照。"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Serif+SC:wght@600;700&family=Playfair+Display:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+/* ==========================================================================
+   《如何开船》叙事档案 — Bright Maritime Editorial Design System
+   Performance-first · Zero backdrop blur · Compositor progress · WCAG AA
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #FCFDFE;
+  --bg-surface: #F2F7FB;
+  --bg-elevated: #FFFFFF;
+  --bg-subtle: #E7F0F8;
+  --border-hairline: #DDE7F1;
+  --border-strong: #B8CBE0;
+
+  --ink-primary: #132233;
+  --ink-secondary: #3A4F66;
+  --ink-muted: #586E86;
+
+  --accent: #0A66C2;
+  --accent-hover: #084F96;
+  --accent-soft: #EBF4FE;
+  --accent-warm: #A85206;
+  --accent-warm-soft: #FEF5EB;
+
+  --status-ok: #0C7552;
+  --status-ok-soft: #EBF9F3;
+  --status-danger: #C23526;
+  --status-danger-soft: #FDF0EE;
+
+  --topbar-bg: rgba(252, 253, 254, 0.97);
+  --shadow-subtle: 0 1px 2px rgba(19, 34, 51, 0.04), 0 4px 12px rgba(19, 34, 51, 0.03);
+
+  --font-sans: 'DM Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Playfair Display', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --body-size: 16.5px;
+  --body-leading: 1.85;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --container-max: 1120px;
+}
+
+html.dark {
+  --bg-canvas: #0E1722;
+  --bg-surface: #152130;
+  --bg-elevated: #1A283A;
+  --bg-subtle: #213247;
+  --border-hairline: #273A52;
+  --border-strong: #3E5877;
+
+  --ink-primary: #F1F6FB;
+  --ink-secondary: #CBD7E4;
+  --ink-muted: #93A8BE;
+
+  --accent: #60B3FF;
+  --accent-hover: #8CC8FF;
+  --accent-soft: rgba(96, 179, 255, 0.14);
+  --accent-warm: #F5AD55;
+  --accent-warm-soft: rgba(245, 173, 85, 0.14);
+
+  --status-ok: #3AD49D;
+  --status-ok-soft: rgba(58, 212, 157, 0.14);
+  --status-danger: #F87171;
+  --status-danger-soft: rgba(248, 113, 113, 0.14);
+
+  --topbar-bg: rgba(14, 23, 34, 0.97);
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+html.reading-large {
+  --body-size: 18.5px;
+  --body-leading: 1.92;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: var(--body-size);
+  line-height: var(--body-leading);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button, input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Compositor-only Reading Progress Bar ---------- */
+.progress-track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  z-index: 120;
+  pointer-events: none;
+  background: transparent;
+}
+
+.progress-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  will-change: transform;
+}
+
+/* ---------- Sticky 3-Zone Top Navigation ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.topbar-inner {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 0 24px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand-btn {
+  border: 0;
+  background: transparent;
+  padding: 6px 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-align: left;
+}
+
+.brand-title {
+  font-family: var(--font-serif);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: 0.01em;
+}
+
+.brand-sub {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chapter-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chapter-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.nav-tab {
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 9px 13px;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  position: relative;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.nav-tab:hover {
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+}
+
+.nav-tab.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.theme-btn {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-size: 0.84rem;
+  font-weight: 500;
+  padding: 0 14px;
+  min-height: 40px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.theme-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* ---------- Main Container & Chapter Utility Strip ---------- */
+.page-shell {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+  min-height: calc(100vh - 140px);
+}
+
+.chapter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-bottom: 18px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.jump-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+
+.jump-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.jump-link {
+  color: var(--ink-secondary);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 4px 0;
+  border-bottom: 1px solid transparent;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.jump-link:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.reader-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-btn {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 6px 12px;
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+
+.tool-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.tool-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---------- Typography & Editorial Primitives ---------- */
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 10px;
+}
+
+.kicker-warm {
+  color: var(--accent-warm);
+}
+
+.page-title {
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 3.8vw, 3rem);
+  line-height: 1.18;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+  margin: 0 0 16px;
+  max-width: 24ch;
+}
+
+.page-lead {
+  font-size: 1.08rem;
+  line-height: 1.8;
+  color: var(--ink-secondary);
+  max-width: 66ch;
+  margin: 0;
+}
+
+.section-block {
+  margin-top: 56px;
+  scroll-margin-top: 84px;
+}
+
+.section-block:first-of-type {
+  margin-top: 0;
+}
+
+.section-head {
+  margin-bottom: 24px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.section-title {
+  font-family: var(--font-serif);
+  font-size: clamp(1.45rem, 2.4vw, 1.9rem);
+  line-height: 1.28;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin: 0 0 8px;
+}
+
+.section-intro {
+  color: var(--ink-secondary);
+  max-width: 68ch;
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.meta-line {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  letter-spacing: 0.03em;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.meta-sep {
+  color: var(--border-strong);
+}
+
+.prose {
+  max-width: 66ch;
+}
+
+.prose p {
+  margin: 0 0 1.25em;
+  color: var(--ink-primary);
+}
+
+.prose p:last-child {
+  margin-bottom: 0;
+}
+
+.dropcap::first-letter {
+  font-family: var(--font-serif);
+  float: left;
+  font-size: 3.1rem;
+  line-height: 0.88;
+  padding: 4px 10px 0 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* ---------- Pull Quote (No thick left border — classic horizontal hairlines) ---------- */
+.pull-quote {
+  margin: 36px 0;
+  padding: 26px 28px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.pull-quote blockquote {
+  margin: 0 0 12px;
+  font-family: var(--font-serif);
+  font-size: clamp(1.18rem, 2vw, 1.42rem);
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.pull-quote figcaption {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+/* ---------- Hero Overview Masthead ---------- */
+.hero-masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 0.75fr);
+  gap: 32px;
+  align-items: center;
+  padding: 32px;
+  background: linear-gradient(135deg, var(--bg-surface) 0%, var(--bg-elevated) 100%);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+}
+
+.hero-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px 32px;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric-val {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.metric-lbl {
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+}
+
+.hero-figure {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 18px;
+}
+
+.hero-figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hero-caption {
+  margin: 10px 0 0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* ---------- Chapter Shortcut Cards ---------- */
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.shortcut-card {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.shortcut-card:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.shortcut-idx {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--accent);
+  letter-spacing: 0.08em;
+}
+
+.shortcut-title {
+  font-family: var(--font-serif);
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.shortcut-desc {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+/* ---------- Segmented Controls & Filter Bars ---------- */
+.seg-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.seg-btn {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-size: 0.88rem;
+  font-weight: 500;
+  padding: 9px 16px;
+  min-height: 42px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.seg-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.seg-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+html.dark .seg-btn.is-active {
+  color: #08131E;
+}
+
+/* ---------- Editorial Detail Panel (Single-level elevation) ---------- */
+.panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 28px;
+  box-shadow: var(--shadow-subtle);
+}
+
+.panel-tint {
+  background: var(--bg-surface);
+  box-shadow: none;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.panel-title {
+  font-family: var(--font-serif);
+  font-size: 1.38rem;
+  line-height: 1.3;
+  font-weight: 700;
+  margin: 4px 0 0;
+  color: var(--ink-primary);
+}
+
+.panel-sub {
+  margin: 6px 0 0;
+  font-size: 0.94rem;
+  color: var(--ink-secondary);
+  max-width: 64ch;
+}
+
+.split-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.split-asymmetric {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 20px 22px;
+}
+
+.card-surface {
+  background: var(--bg-surface);
+}
+
+.card-title {
+  font-family: var(--font-serif);
+  font-size: 1.08rem;
+  line-height: 1.35;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin: 6px 0 8px;
+}
+
+.card-body {
+  font-size: 0.94rem;
+  line-height: 1.75;
+  color: var(--ink-secondary);
+  margin: 0;
+}
+
+.kv-list {
+  display: grid;
+  gap: 16px;
+}
+
+.kv-block {
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.kv-block:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.kv-label {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin: 0 0 6px;
+}
+
+.kv-text {
+  margin: 0;
+  color: var(--ink-primary);
+  font-size: 0.96rem;
+  line-height: 1.78;
+}
+
+.clean-list {
+  margin: 0;
+  padding-left: 1.25em;
+  display: grid;
+  gap: 8px;
+  color: var(--ink-secondary);
+  font-size: 0.95rem;
+  line-height: 1.72;
+}
+
+.clean-list strong {
+  color: var(--ink-primary);
+}
+
+/* ---------- Data Tables ---------- */
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.data-table th {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  background: var(--bg-surface);
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--ink-secondary);
+  vertical-align: top;
+}
+
+.data-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.data-table td:first-child {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.data-table tr.is-highlighted td {
+  background: var(--accent-soft);
+  color: var(--ink-primary);
+}
+
+.data-table tr.is-clickable {
+  cursor: pointer;
+}
+
+.data-table tr.is-clickable:hover td {
+  background: var(--bg-surface);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Status Text Labels (Text + contrast, never hue-only) ---------- */
+.status-ok {
+  color: var(--status-ok);
+  font-weight: 600;
+}
+
+.status-warn {
+  color: var(--accent-warm);
+  font-weight: 600;
+}
+
+.status-danger {
+  color: var(--status-danger);
+  font-weight: 600;
+}
+
+/* ---------- Interactive TTK Sandbox ---------- */
+.sandbox-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 0.95fr) minmax(0, 1.35fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.control-group {
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.control-group:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+
+.control-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.control-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.control-value {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.slider-input {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 24px;
+  cursor: pointer;
+}
+
+.slider-hint {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin: 4px 0 0;
+}
+
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.kpi-cell {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+}
+
+.kpi-lbl {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.kpi-num {
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ttk-list {
+  display: grid;
+  gap: 16px;
+}
+
+.ttk-row {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.ttk-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.ttk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+}
+
+.ttk-name {
+  font-weight: 600;
+  font-size: 0.94rem;
+  color: var(--ink-primary);
+}
+
+.ttk-meta {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ttk-track {
+  position: relative;
+  height: 14px;
+  background: var(--bg-subtle);
+  border-radius: 3px;
+  overflow: visible;
+}
+
+.ttk-bar {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.18s ease;
+}
+
+.ttk-bar-ok {
+  background: var(--status-ok);
+}
+
+.ttk-bar-accent {
+  background: var(--accent);
+}
+
+.ttk-bar-warn {
+  background: var(--accent-warm);
+}
+
+.ttk-bar-danger {
+  background: var(--status-danger);
+}
+
+.ttk-marker {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  background: var(--ink-muted);
+}
+
+.ttk-marker-danger {
+  background: var(--status-danger);
+}
+
+.ttk-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 12px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.diagnosis-box {
+  margin-top: 20px;
+  padding: 16px 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  line-height: 1.72;
+  color: var(--ink-primary);
+}
+
+/* ---------- Dual-Tone 7:3 Matrix ---------- */
+.tone-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.tone-col-comedy {
+  padding-top: 12px;
+  border-top: 2px solid var(--accent-warm);
+}
+
+.tone-col-mystery {
+  padding-top: 12px;
+  border-top: 2px solid var(--accent);
+}
+
+.tone-dimmed {
+  opacity: 0.36;
+}
+
+/* ---------- Interactive Rail (Cast & Timeline) ---------- */
+.rail-layout {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.rail-list {
+  display: grid;
+  gap: 8px;
+}
+
+.rail-item {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-sm);
+  padding: 13px 15px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rail-item:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.rail-item.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.rail-idx {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.rail-item.is-active .rail-idx {
+  color: var(--accent);
+}
+
+.rail-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--ink-primary);
+}
+
+.rail-sub {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+/* ---------- Faust Essay + Margin Notes ---------- */
+.essay-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(240px, 0.75fr);
+  gap: 36px;
+  align-items: start;
+}
+
+.margin-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.margin-note {
+  padding: 16px 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.margin-note h4 {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 6px;
+}
+
+.margin-note p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.68;
+  color: var(--ink-secondary);
+}
+
+/* ---------- SVG Diagram Frame ---------- */
+.diagram-frame {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 20px;
+}
+
+.diagram-frame svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ---------- Canon Search & Work Catalog ---------- */
+.toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 20px;
+}
+
+.search-input {
+  flex: 1 1 260px;
+  max-width: 400px;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+  font-size: 0.92rem;
+}
+
+.search-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.work-card {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.work-card:hover {
+  border-color: var(--accent);
+  background: var(--bg-surface);
+}
+
+.work-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.work-card-title {
+  font-family: var(--font-serif);
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.work-card-author {
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.work-card-hook {
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
+.pager-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Chapter Footer Navigation ---------- */
+.chapter-footer {
+  margin-top: 64px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.footer-nav-btn {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  padding: 14px 20px;
+  min-width: 210px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.footer-nav-btn.is-next {
+  text-align: right;
+  margin-left: auto;
+}
+
+.footer-nav-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.footer-nav-dir {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.footer-nav-title {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.site-colophon {
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  padding: 22px 24px;
+}
+
+.site-colophon-inner {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+/* ---------- Responsive Breakpoints ---------- */
+@media (max-width: 1024px) {
+  .hero-masthead,
+  .sandbox-grid,
+  .essay-layout,
+  .split-asymmetric,
+  .rail-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .shortcut-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rail-list {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .topbar-inner {
+    padding: 8px 16px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .chapter-nav {
+    order: 3;
+    width: 100%;
+    padding-bottom: 4px;
+    border-top: 1px solid var(--border-hairline);
+    padding-top: 6px;
+  }
+
+  .page-shell {
+    padding: 20px 16px 56px;
+  }
+
+  .hero-masthead,
+  .panel {
+    padding: 20px;
+  }
+
+  .shortcut-grid,
+  .split-2,
+  .grid-2,
+  .grid-3,
+  .grid-4,
+  .tone-card-grid,
+  .kpi-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .footer-nav-btn {
+    width: 100%;
+  }
+
+  .footer-nav-btn.is-next {
+    text-align: left;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+</style>
+  </head>
+  <body>
+    <div class="progress-track" aria-hidden="true">
+      <div id="progressFill" class="progress-fill"></div>
+    </div>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" id="brandHome" class="brand-btn" aria-label="返回总览与选型">
+          <span class="brand-title">叙事档案</span>
+          <span class="brand-sub">HOW TO SHIP</span>
+        </button>
+
+        <nav id="chapterNav" class="chapter-nav" aria-label="专题卷导航">
+          <button type="button" class="nav-tab is-active" data-route="overview">总览与选型</button>
+          <button type="button" class="nav-tab" data-route="sandbox">玩法沙盒</button>
+          <button type="button" class="nav-tab" data-route="scheme-a">方案A深潜</button>
+          <button type="button" class="nav-tab" data-route="faust">浮士德考</button>
+          <button type="button" class="nav-tab" data-route="canon">中外名著</button>
+        </nav>
+
+        <button type="button" id="themeToggle" class="theme-btn" aria-pressed="false">
+          夜间阅读
+        </button>
+      </div>
+    </header>
+
+    <main id="appRoot" class="page-shell" aria-live="polite"></main>
+
+    <footer class="site-colophon">
+      <div class="site-colophon-inner">
+        <span>《如何开船》剧情研讨与跨媒介叙事档案 · 分卷按需渲染版</span>
+        <span class="mono">5 Chapters · 0 Cutscenes · Bright Editorial UI</span>
+      </div>
+    </footer>
+
+  <script>
+(function polyfill() {
+  const relList = document.createElement("link").relList;
+  if (relList && relList.supports && relList.supports("modulepreload")) {
+    return;
+  }
+  for (const link of document.querySelectorAll('link[rel="modulepreload"]')) {
+    processPreload(link);
+  }
+  new MutationObserver((mutations) => {
+    for (const mutation of mutations) {
+      if (mutation.type !== "childList") {
+        continue;
+      }
+      for (const node of mutation.addedNodes) {
+        if (node.tagName === "LINK" && node.rel === "modulepreload")
+          processPreload(node);
+      }
+    }
+  }).observe(document, { childList: true, subtree: true });
+  function getFetchOpts(link) {
+    const fetchOpts = {};
+    if (link.integrity) fetchOpts.integrity = link.integrity;
+    if (link.referrerPolicy) fetchOpts.referrerPolicy = link.referrerPolicy;
+    if (link.crossOrigin === "use-credentials")
+      fetchOpts.credentials = "include";
+    else if (link.crossOrigin === "anonymous") fetchOpts.credentials = "omit";
+    else fetchOpts.credentials = "same-origin";
+    return fetchOpts;
+  }
+  function processPreload(link) {
+    if (link.ep)
+      return;
+    link.ep = true;
+    const fetchOpts = getFetchOpts(link);
+    fetch(link.href, fetchOpts);
+  }
+})();
+const DIRECTIONS = {
+  dirA: {
+    title: "方向 A：史上最离谱的船长驾校",
+    meta: "荒诞考证喜剧 · 最贴合书名《如何开船》 · 文本成本最低",
+    premise: "根本不是荒岛落难，这五座岛是全海域最离谱的「五连科船长驾照实操考场」，游戏名《如何开船》就是考场实操大纲。1–4 名学员零经费进场，一路考过五个科目，最终把船开上天才能拿到真正的船长证。",
+    warning: "",
+    mechanisms: [
+      {
+        label: "外卖打包即时加点",
+        text: "驾校奉行“学费自筹”，学员进考场身无分文，买武器、买船全靠在岛上现抓海鲜做外卖卖给周边考务补给线。"
+      },
+      {
+        label: "直升机空投砸掉旧营地",
+        text: "考过一科，拿精英钥匙（科目印章）回营核验，考务直升机直接空投下一级学员宿舍砸平旧篝火——“过科换宿，不退押金”。"
+      },
+      {
+        label: "兔子教练与 10 只野兔隐藏任务",
+        text: "兔子是抠门的科目一教练，岛上普通野兔是“逃学费混进考场蹭考的冒牌学员”；亲手清掉 10 只才算协助维稳，狐狸咬死的不计绩效。"
+      },
+      {
+        label: "队友尸体塞大炮复活",
+        text: "驾校《多人联考安全守则》第 7 条：“只要倒地队友还能飞出去砸中目标，就不算挂科，满血返场继续考。”"
+      },
+      {
+        label: "熊铁匠与免费改件",
+        text: "脾气火爆的考场器材库老匠人，钳将军首杀后才肯开门；点数只收枪械成本，改件是手艺不卖钱，每枪只许装 1 件讲究取舍。"
+      },
+      {
+        label: "第五岛全载具升空",
+        text: "科目一近岸划船、科目二深海网鱼、科目三熔岩装甲车、科目四雾海穿水道，科目五终极加试：在台风眼里把船开上天。"
+      }
+    ],
+    verdictLeft: "核心优势：标题与玩法零缝隙贴合，极易激发联机互坑与主播整活传播。",
+    verdictRight: "Demo 文本预算：约 1,200 字以内"
+  },
+  dirB: {
+    title: "方向 B：半吊子厨子团的海上野味大排档",
+    meta: "烟火气美食冒险 · 偏《迷宫饭》氛围 · 玩法主题最统一",
+    premise: "你们是一群连船都开不稳、却放话要吃遍五片凶险海域的野生厨子与渔夫。一边靠猎奇海鲜与兽肉做外卖攒家底，一边死磕操船技术，最终冲进雷云孤岛赴一场传奇海神宴。",
+    warning: "",
+    mechanisms: [
+      {
+        label: "外卖配方与拼盒溢价",
+        text: "本职就是做海陆大餐，跑不同地形凑齐螃蟹、贝类与兽肉拼盒卖出高价，完全顺理成章，毫无设定违和感。"
+      },
+      {
+        label: "第二岛满载血迹与追猎者",
+        text: "一船刚出水的极品鲜味飘散数里，把海里真正的大胃王招来了——“不是你吃海，就是海吃你”。"
+      },
+      {
+        label: "直升机空投砸小屋",
+        text: "攒够本钱雇来的“暴躁海上装修队”，收了凭证只管把新厨房/船屋精准空投到位，至于旧棚子砸不砸扁概不负责。"
+      },
+      {
+        label: "熊铁匠与猎具哲学",
+        text: "同样痴迷“好食材配狠家伙”的怪脾气猎匠，只认可打倒硬茬海鲜（钳将军）的厨子，白送自研改件并严控单槽取舍。"
+      },
+      {
+        label: "兔子向导与 10 只野兔",
+        text: "美食鉴赏家兼本地地头蛇，一边教你别把蟹烤焦，一边嫌普通野兔太吵闹抢菜地，亲手料理 10 只后赠你私藏厨师帽。"
+      },
+      {
+        label: "第五岛全载具升空",
+        text: "为了追逐只悬浮在雷云孤岛上空的终极风暴食材，把整支大排档船队改装成飞天战船直冲云霄。"
+      }
+    ],
+    verdictLeft: "核心优势：把钓、猎、烤、打包、出海五件事拧成一股绳，温暖欢快、全无打工味。",
+    verdictRight: "Demo 文本预算：约 1,400 字以内"
+  },
+  dirC: {
+    title: "方向 C：沉船坟场的菜鸟探险队",
+    meta: "轻悬疑 + 黑色幽默 · 探索驱动与史诗终战最强",
+    premise: "五座岛位于进得来、出不去的「风眼沉船带」，整片海域的气流被第五岛高空的风暴首领死死锁住。你们是连海图都拿反了误闯进来的菜鸟船员，一边和岛外黑市补给船做食材交易换装备，一边往海域深处打穿回家的航路。",
+    warning: "",
+    mechanisms: [
+      {
+        label: "外卖打包即刻结算",
+        text: "营地对接游弋在风眼边缘的黑市补给线，只收购打包好的稀罕海岛食材并当场划账，因此无需顾客到店排队。"
+      },
+      {
+        label: "直升机暴力空投基建",
+        text: "黑市商队绝不肯降落在这片鬼地方，收到钥匙/定位信标后只从高空松钩空投预制小屋，砸完就飞走。"
+      },
+      {
+        label: "兔子向导 & 熊铁匠",
+        text: "早年翻船困在这里、早已和怪生态混熟的前任遇难者，各自守着自己的小算盘与旧日执念，逐步拼出海域真相。"
+      },
+      {
+        label: "队友尸体投掷复活",
+        text: "风眼带诡异的“海风回魂”体质加上劣质护符：只要把断气队友当炮弹狠狠撞在海怪身上，冲击波反而能把人震醒。"
+      },
+      {
+        label: "五座岛的递进悬念",
+        text: "每一岛的残骸与笔记都在逼近真相：为什么巨蟹、巨犀、深渊触手都把失事船只当武器，风暴首领究竟锁住了什么。"
+      },
+      {
+        label: "第五岛全载具升空",
+        text: "前四岛积累的风暴残片与升空改造，让整支船队在终战借风破浪升空，击碎风暴首领，真正学会“把船开出去”。"
+      }
+    ],
+    verdictLeft: "核心优势：赋予跨岛推进清晰的目标感，日常欢脱、终战燃，亦可与方向 A 混搭。",
+    verdictRight: "Demo 文本预算：约 1,500 字以内"
+  },
+  dir0: {
+    title: "初版方案复盘：海岛快送与吹散的手册（已否决）",
+    meta: "讨论起点 · 已识别撞车风险 · 保留其低成本载体方法论",
+    premise: "初版设想玩家是「海岛快送」实习生，因《如何开船》手册被吹散在五座岛，一边开外卖分站一边收集缺页，并用职场降本增效梗解释直升机砸营地与尸体返岗。",
+    warning: "否决原因（关键复盘）：该框架与《崩溃大陆》（Crashlands）的“星际快递员落难异星 + 找回散落包裹 + 职场冷幽默”核心设定高度撞车，且社畜打工味削弱了海岛自由冒险的原生气质。但其中提炼的“机制即剧情”“零过场碎片载体”方法论被完整保留并迁移到了方向 A / B / C。",
+    mechanisms: [
+      {
+        label: "可保留遗产 01",
+        text: "绝不制作重文本过场，把所有反常识合作机制直接包装成世界观本身的幽默规则。"
+      },
+      {
+        label: "可保留遗产 02",
+        text: "用配方备注、营地黑板、铁匠短评与结算称号四种零成本载体，将 Demo 字数死锁在 1,500 字内。"
+      }
+    ],
+    verdictLeft: "结论：已弃用快递公司外壳，转向更具原创性的驾校 / 美食摊 / 沉船坟场方案。",
+    verdictRight: "状态：归档备忘"
+  }
+};
+const DIRECTION_ROWS = [
+  {
+    name: "方向 A · 船长驾校",
+    tone: "荒诞考证喜剧（已选定深潜）",
+    fit: "极高（书名即考纲与驾校）",
+    finale: "科目五终极加试：台风眼里把船开上天",
+    scene: "主打联机整活、强直播传播力、最省文本"
+  },
+  {
+    name: "方向 B · 海上野味摊",
+    tone: "温暖烟火气冒险",
+    fit: "高（不会开船却硬闯五海的厨子）",
+    finale: "为了赴雷云海神宴，把大排档船队改成飞船",
+    scene: "强调“钓、猎、烤、拼盒”美食主题一致性"
+  },
+  {
+    name: "方向 C · 沉船坟场",
+    tone: "轻悬疑 + 黑色幽默",
+    fit: "高（真正学会“把船开出风眼带”）",
+    finale: "收集前四岛残骸与风暴能量，借风升空破局",
+    scene: "提供跨岛悬念素材，已与方向 A 做 7:3 混搭"
+  },
+  {
+    name: "初版 · 海岛快送（弃）",
+    tone: "社畜职场冷幽默",
+    fit: "中（收集吹散的手册页）",
+    finale: "撕掉免责声明强装浮空涡轮",
+    scene: "因快递落难 + 找散落物撞车《崩溃大陆》已否决"
+  }
+];
+const ZERO_COST_CARRIERS = [
+  {
+    num: "载体 01",
+    title: "外卖配方“一句话备注”",
+    text: "零额外 UI 成本，直接挂在加工菜单里。例如兔肉烤串备注：“绝对不要让狐狸碰到我的餐！”，边看配方边会心一笑。"
+  },
+  {
+    num: "载体 02",
+    title: "营地黑板与前任便签",
+    text: "每升一级营地新增 2–3 张简短纸条，兼职不剧透的软教学，如“浅水区鲨鱼拐不过弯，拿半条船换来的经验”。"
+  },
+  {
+    num: "载体 03",
+    title: "熊铁匠 15 字改件评语",
+    text: "附在改件详情区底部。例如破裂钳：“钳将军大钳比船板硬，磨成破甲件，代价是少装两发，省着打。”"
+  },
+  {
+    num: "载体 04",
+    title: "离岛结算“损友称号”",
+    text: "按房主记录自动颁发「人形炮弹手」「死不抛货守财奴」「狐口夺兔王」，把队友互坑沉淀成真正的多人剧情。"
+  }
+];
+const SAILING_HOOKS = {
+  explore: {
+    title: "01 · 开船 × 探索挂钩：让航行本身就是不断拆盲盒",
+    meta: "对抗空旷海面枯燥感 · 把航线选择变成收益与风险博弈",
+    premise: "如果开船只承担“从岸边开到 Boss 点”的通勤功能，玩家很快就会觉得水路太长。必须把海域做成带地标、洋流与碎片线索的立体游乐场，让每一次偏离主航道都能摸到惊喜。",
+    warning: "设计警示：探索奖励必须回流到核心循环（点数、外卖高价食材、碎片剧情或隐藏 Boss 信物），切忌塞入无意义的纯收集品，也不要用空气墙生硬封死好奇心。",
+    mechanisms: [
+      {
+        label: "视觉地标牵引（无强制任务箭）",
+        text: "远海可见的歪斜灯塔、冒黑烟的失事货轮、盘旋海鸟的特殊鱼群与紫色异象风暴眼——玩家在岸边抬头看到就会本能想“开船过去瞅一眼”。"
+      },
+      {
+        label: "浅深水边界与暗礁捷径",
+        text: "承接 PRD 浅深水规则：轻舟/冲浪板能钻狭窄礁缝找隐藏贝类与前任便签；大船走外海洋流加速带但直面深海巨兽，不同载具拥有不同探索权限。"
+      },
+      {
+        label: "漂浮残骸与碎片化打捞",
+        text: "海面漂流箱、沉船甲板不仅产出高溢价外卖配料，还夹带章鱼人昔日调查日志、兔子教练旧照片等 30% 暗线碎片，实现零成本环境叙事。"
+      },
+      {
+        label: "满载返航的动态地形博弈",
+        text: "第二岛起高载量引来追猎者，熟悉海域礁槽、浅滩与洋流捷径的舵手能把“逃命返港”玩成一场高光漂移秀，探索知识直接变现为生存率。"
+      }
+    ],
+    verdictLeft: "核心结论：好的航海探索不是把地图做大，而是每航行 20–30 秒就有一个看得见的决策点。",
+    verdictRight: "关联 PRD：§2 浅深水 / §4 追猎与礁槽"
+  },
+  stunt: {
+    title: "02 · 开船 × 撞怪与耍特技：物理碰撞升级为堂吉诃德式主力打法",
+    meta: "动量倍率 · 地形杀 · 创意击杀加分直接反哺经济",
+    premise: "传统海战容易退化成“绕圈互射炮弹”。既然游戏叫《如何开船》，把船当成巨型近战武器与特技跳台——高速冲撞、甩尾漂移、借浪腾空、把队友塞炮膛发射——既炸裂节目效果，又天然区别于写实航海模拟器。",
+    warning: "设计警示：撞击流必须给大体型、轮廓与朝向清晰的怪/Boss 提供明确反馈（如撞击硬直、破壳），绝不要求玩家用大船去逐条碾压难瞄准的小鱼。",
+    mechanisms: [
+      {
+        label: "船速动量 × 撞角破甲倍率",
+        text: "碰撞伤害与当前航速、船体质量正相关；满速切入撞击 Boss 侧翼可触发高额削韧与短暂硬直，为单人切枪或队友集火创造绝佳窗口。"
+      },
+      {
+        label: "尾浪漂移与礁槽卡位杀",
+        text: "急转甩尾卷起的浪花可推开/打断小型追兵；故意引怪撞进狭窄礁槽卡死转向，再用高速船头贴脸补撞，直接叠加 PRD「创意击杀」额外点数。"
+      },
+      {
+        label: "借浪跃起 & 空中特技弹射",
+        text: "冲浪板与轻型快艇可踩大浪坡腾空飞跃，滞空开镜瞬狙或凌空飞踢落地触发倍率加分；大型载具自带“弹射玩家”技能，直接把近战队友空投到巨兽背上。"
+      },
+      {
+        label: "主动自爆船与人间大炮联动",
+        text: "残血船只冲锋自爆（高于被动沉没伤害，设单阶段封顶防跳阶段）+ 队友尸体炮弹精准砸脸瞬时复活，把“惨烈翻船”瞬间扭转为全场欢呼的绝地反击。"
+      }
+    ],
+    verdictLeft: "核心结论：把“撞怪 + 耍特技”绑定到硬直机制与创意加分，菜鸟瞎开船也能歪打正着打出名场面。",
+    verdictRight: "关联 PRD：§2 创意击杀 / §6 自爆与尸体炮"
+  },
+  drive: {
+    title: "03 · 为什么要玩？构建“因为想玩”的自驱欲望与软指引",
+    meta: "拒绝打工感 · 用好奇心、新玩具期待与未解悬念推着玩家走",
+    premise: "玩家坚持玩下去从来不是因为左侧列表写着“主线任务 0/1”，而是因为心里挂着三个钩子：前方那座怪岛有什么？刚解锁的新枪/新船开出去有多离谱？这破驾校到底藏着什么鬼秘密？",
+    warning: "设计警示：避免一上来用大段弹窗教玩家所有规则。指引要拆成“30 秒内可验证的小好奇”，让玩家每次主动尝试都立刻收获正反馈。",
+    mechanisms: [
+      {
+        label: "短期钩子（每 3 分钟）：外卖拼盒与新玩具诱惑",
+        text: "出港前菜单清晰标出缺哪种海陆配料及产区；熊铁匠柜台里半透明陈列下一把锁住的狠枪与专属改件剪影，驱动玩家立刻出海凑点、打首杀。"
+      },
+      {
+        label: "中期钩子（每座岛）：预期违背制造“再来一岛”冲动",
+        text: "第一岛打完 Boss 居然没发船长证还冒出熊铁匠；第二岛章鱼人明明把你往死路指，结果怪越凶掉落越离谱——每次反预期都在勾着玩家看下一关还有啥整活。"
+      },
+      {
+        label: "长期钩子（跨五岛）：三道伏笔拼出完整真相",
+        text: "兔子教练回避的“星期五”、熊铁匠越来越离谱的能量武器、章鱼人逐渐绷不住的破防台词——零强制过场，全靠碎片拼图喂饱探索型玩家。"
+      },
+      {
+        label: "联机社交钩子：损友称号与花式通关炫耀",
+        text: "离岛结算颁发「人形炮弹手」「死不抛货守财奴」「破木杆战神」等动态称号，激发好友之间为了整新活、刷离谱流派而反复开船。"
+      }
+    ],
+    verdictLeft: "核心结论：好指引不是牵着脖子走，而是在地平线上放一根发光的胡萝卜，再递给玩家一门能把自己发射过去的大炮。",
+    verdictRight: "对应原则：轻文本 · 强反馈 · 零打工味"
+  }
+};
+const BUILD_GUARDRAILS = [
+  {
+    name: "安全低 DPS 远程（基线）",
+    easy: "约 5:00 稳过，照顾轻度与休闲玩家",
+    hard: "耗时拉长至 10–13 分，撞上 Boss 限时红线",
+    curve: "平稳保底，主打易命中与安全走位",
+    guardrail: "在困难模式作为“明确信号”：提醒玩家必须启用载具、弱点精准输出或高阶构筑"
+  },
+  {
+    name: "纯船流（载具主导）",
+    easy: "前期即具割草爽感，2–3 分钟速通",
+    hard: "中前期最稳开荒主力，靠高初始船体与炮伤压进 5–6 分",
+    curve: "初始数值极高，跨岛成长斜率相对平缓",
+    guardrail: "以“毁船丢本船未卸货 + 120s 重召冷却 + 浅水/礁槽转向受限”制衡，避免无脑碾压"
+  },
+  {
+    name: "人船流（操船+个人火力）",
+    easy: "节奏最流畅，单人停船切枪/多人分工皆宜",
+    hard: "官方默认最优解：船体破盾/撞僵直，个人武器打弱点爆发",
+    curve: "载具与科技/魔法枪械双向联动，上限最高",
+    guardrail: "确保单人模式也能“靠撞击打硬直→离舵猛射→再掌舵”，绝不强制必须双人占座"
+  },
+  {
+    name: "纯人流（高操个人武器）",
+    easy: "走位与急停爆头爽感强，轻松压进 3–4 分",
+    hard: "前期硬核挑战；中后期凭熊铁匠能量武器 + 大师鸥魔法灌注反超",
+    curve: "初始略低于船炮，但改件 + 熟练度 + 科技/魔法斜率最陡",
+    guardrail: "保证全主武器升到最终代都能独立单通（严格对齐 PRD §6），给纯人玩家提供冲浪板/位移技能"
+  },
+  {
+    name: "堂吉诃德娱乐流（人间大炮/尸体炮/破木杆）",
+    easy: "联机笑点制造机，一发入魂引爆节目效果",
+    hard: "高风险高回报的“破局奇兵”，关键一发可大幅压缩困难 TTK",
+    curve: "单发纸面倍率显著高于常规武器，吃预判与窗口",
+    guardrail: "设单次伤害上限 + 装填前摇 + 抛物线命中门槛 + 再次拾尸冷却，防止队友轮流送死刷伤害"
+  }
+];
+const SCHEME_A_TONE_CARDS = [
+  {
+    meta: "节点 01 · 开局破冰 · 伏笔 1 埋设",
+    title: "《鲁滨逊漂流记》式迎新与未回答的提问",
+    surface: "兔子教练把荒岛包装成“沉浸式鲁滨逊生存驾校”，教菜鸟用破木杆钓蟹、烤肉攒学费。玩家一本正经地发问：“那我算鲁滨逊还是星期五？”兔子教练突然卡壳沉默，生硬转移话题催你去干活。",
+    depth: "兔子教练曾经真的有过一位“星期五”——最早陪它闯关、替它断后却未能离开的伙伴。它不敢回答，是因为它把你当成新一批“可能撑不到终点的人”，而真正的星期五已被污染异化，沦为深处的隐藏 Boss。"
+  },
+  {
+    meta: "节点 02 · 首岛转折 · 伏笔 2 埋设",
+    title: "打完 Boss 没有船长证，迎来“桑丘式”熊铁匠",
+    surface: "拼死干掉首岛 Boss，结果既没有“离开岛屿”按钮也没发船长证，反倒冒出个务实碎嘴的熊铁匠——像《堂吉诃德》里的桑丘一边吐槽你们疯癫、一边递来实打实的枪械改件。玩家问为何考驾照要造这么猛的枪，他敷衍一句：“防海盗，或者堪比海盗的怪物。”",
+    depth: "驾校根本没有“及格线”，离岛的唯一出口只在海域终点。熊铁匠比谁都清楚前方怪物因终点污染正变得越来越离谱，嘴上轻描淡写，手上却悄悄把军火线一路拉向科技顶点（能量武器），务实地替这群疯子兜底。"
+  },
+  {
+    meta: "节点 03 · 船只升级 · 伏笔 3 埋设",
+    title: "“章鱼哥”船匠的死路指引与堂吉诃德反杀",
+    surface: "中后期登场的章鱼人船匠长着一张海绵宝宝“章鱼哥”式的厌世打工脸，一边阴阳怪气嫌你们吵、一边随手给你们标出“捷径航线”。每次都刚好撞进最凶险的怪堆，玩家却越打越嗨，还回来夸他推荐的刷怪点掉率真高。",
+    depth: "章鱼人原是早年的海域调查员，因过于接近终点被污染侵蚀为眷属，奉命把后来者引入满是巨兽的死路。但他万万没算到玩家这代人战力超标、连尸体都敢塞大炮，活生生把他的处刑路线打成观光打卡，把他整到怀疑人生。"
+  },
+  {
+    meta: "节点 04 · 碎片警示与终局回收",
+    title: "“不想变成怪物，就开足马力打到终点”",
+    surface: "兔子教练随口催练级：“不想变成怪物就赶紧练船技提战力！”听起来像驾校教练吓唬学员“再挂科就留级成保安”。直到第五岛台风眼，玩家驾着魔改飞船、拎着魔法灌注的能量武器直冲云霄，完成史上最荒诞的科目五路考。",
+    depth: "每一条看似玩笑的碎片警告都是真话：停滞在这片海域的人终会被侵蚀异化（从章鱼人到隐藏 Boss 星期五）。唯有永不停步、一路变强并击碎终点污染源头的人才能真正离开——与《浮士德》“凡自强不息者终得救赎”形成奇妙互文。"
+  }
+];
+const SCHEME_A_CAST = {
+  rabbit: {
+    tabSub: "NPC 01 · 伏笔 1 埋设者",
+    tabName: "兔子教练（原兔子向导）",
+    meta: "NPC 01 · 科目一教练（原兔子向导改名）· 文学原型：抠门教练 × 鲁滨逊隐喻",
+    title: "兔子教练：嘴硬催练级的引路人与被隐藏的愧疚",
+    body: "把荒岛包装成“鲁滨逊沉浸式船长驾校”的最初引路人。平时抠门嘴碎，把所有反常识教学（木杆钓蟹、烤外卖交学费、亲手抓 10 只蹭考野兔）都讲得理直气壮；却在玩家随口发问“我是鲁滨逊还是星期五”时罕见沉默。中后期借碎片台词不断督促玩家：不想变成怪物，就赶紧磨练船技和战力——唯有打穿终点才能真正离开。",
+    surface: "70% 表层喜剧：典型严苛抠门的驾校科目一教练，动不动拿“挂科留级变成岛上怪物”吓唬新学员，顺手卖你蜜獾召唤物看你挨揍。",
+    depth: "30% 底层真相：它亲眼见过留下来的人如何被海域侵蚀。它把你往死里逼着变强，不是为了赚学费，而是真的不想再多出一个“星期五”。",
+    dialogue: "玩家：“教练，按《鲁滨逊漂流记》算，我在这儿到底是鲁滨逊还是星期五？”\n兔子教练：“……少看闲书。螃蟹跑了，今天学费凑不齐，不想变成怪物就赶紧去练船。”",
+    dialogueNote: "伏笔 1 埋设点：对话戛然而止的 1 秒停顿，零过场动画即可留下强烈记忆钩子。"
+  },
+  friday: {
+    tabSub: "隐藏 Boss · 伏笔 1 回收",
+    tabName: "“星期五”（前任搭档/失落学员）",
+    meta: "隐藏 Boss · 伏笔 1 终极回收 · 触发：第四岛隐藏航道 / 碎片信物",
+    title: "“星期五”：曾经最优秀的学员，停驻在终途之前的守门人",
+    body: "呼应开场《鲁滨逊漂流记》的未答之问——“星期五”并不是玩家，而是兔子教练多年前带出的第一位王牌搭档（甚至曾亲手写下营地黑板上的部分生存便签）。他当年为了替兔子教练断后或因迟疑停步，未能抵达终点，最终被海域污染侵蚀，成了徘徊在隐藏海域、依然握着破木杆与旧舵轮的强敌。",
+    surface: "70% 表层喜剧：战斗招式竟全是“玩家自己的离谱套路加强版”——会挥巨型破木杆、会侧漂撞船、甚至把杂兵塞进炮筒朝你轰，堪称“最卷前任学长”。",
+    depth: "30% 底层真相：击败后掉落破旧的「半张船长证」与旧日记，补全兔子教练为何从不敢提名字的真相；同时呼应 10 只野兔隐藏线，给探索党极高情绪回报。",
+    dialogue: "“教练说……拿到证就能回家。你们怎么比我还像疯子？来吧，让我看看这一届的船技！”",
+    dialogueNote: "设计建议：作为非主线必打的隐藏 Boss，既保留喜剧招式反差，又完成 30% 悬疑线的优雅闭环。"
+  },
+  bear: {
+    tabSub: "NPC 02 · 伏笔 2 & 科技顶点",
+    tabName: "熊铁匠（桑丘式务实军火匠）",
+    meta: "NPC 02 · 桑丘式务实军火匠 · 伏笔 2 与科技顶点执行者",
+    title: "熊铁匠：一边吐槽你们疯癫，一边把枪造到能量武器顶点",
+    body: "在玩家击败首岛 Boss 却发现既没船长证也没离开选项时登场，完美对应《堂吉诃德》里务实、接地气的小跟班桑丘。玩家像冲向风车的疯狂骑士，熊铁匠嘴上天天抱怨“哪家驾校要装破甲钳和电磁炮”，手上却无比靠谱——面对“为什么需要这么强力的枪”，他只回一句“防海盗，或者堪比海盗的怪物”。随着怪物逐岛畸变强化，他的打铁炉硬生生一路点满到科技顶点（等离子/轨道能量武器）。",
+    surface: "70% 表层喜剧：铁血务实派大叔，只收枪械成本价、改件白送且死守单槽取舍，经常和大师鸥互喷对方把符文刻坏了散热片。",
+    depth: "30% 底层真相：他早就察觉海域怪物因终点污染不断突破生物常识（伏笔 2 回收），不讲大道理，只用越来越离谱的硬核军火默默护送这群疯子闯到最后。",
+    dialogue: "玩家：“考个船长证，真用得着等离子轨道炮吗？”\n熊铁匠：“听着，外面那玩意儿已经不像海盗了。少废话，把电鳗电池插紧，别炸了我炉子。”",
+    dialogueNote: "机制映射：完美承接 PRD v0.2.20 熊铁匠单槽改件与 3D 悬浮展示界面，跨岛自然升级至能量武器。"
+  },
+  squid: {
+    tabSub: "NPC 03 · 伏笔 3 & 喜剧反转",
+    tabName: "章鱼人船匠（前调查员眷属）",
+    meta: "NPC 03 · 船只升级匠 · 外形致敬海绵宝宝“章鱼哥” · 伏笔 3",
+    title: "章鱼人船匠：被堂吉诃德菜鸟整破防的“污染眷属”",
+    body: "中后期负责船只改装与深海航图指引的章鱼人，顶着一张经典章鱼哥式的死鱼眼与厌世怨气。他原本是早年深入这片海域的调查员，因靠近终点遭到污染侵蚀，沦为替污染清除来者的眷属。于是他每次都故作敷衍地把玩家往最凶险的怪物死路指引——却彻底低估了玩家的荒诞战力，看着这帮疯子不仅没死，反而开着他改的船把怪物全清光、一路高歌猛进杀到终点。",
+    surface: "70% 表层喜剧：越想害死你、你越夸他推荐的刷怪路线给力；每次平安返港还提着巨兽食材做外卖时，他的死鱼眼都在肉眼可见地崩溃裂开。",
+    depth: "30% 底层真相：沉船残骸里的前调查员日志记录着他尚未异化时的清醒与绝望；终点破局后他从污染中短暂清醒，嘴硬承认“你们这届菜鸟确实比污染还离谱”。",
+    dialogue: "章鱼人（面无表情指着海图红骷髅）：“往前直开就是风平浪静的近道，绝对没怪，慢走不送。”\n（十分钟后玩家满载 Boss 战利品返港）\n章鱼人：“……你们连那个都塞进大炮炸了？！”",
+    dialogueNote: "7:3 黄金笑点引擎：用“反派认真布死局 × 玩家疯狂平推”的错位感，把克系眷属写成全作最高人气的喜剧担当。"
+  },
+  gull: {
+    tabSub: "NPC 04 · 跨流派大宗师 · 魔导×科技",
+    tabName: "大师鸥（想去码头整点薯条的海鸥）",
+    meta: "NPC 04 · 跨流派神秘大宗师 · 终极理想：去码头整点薯条",
+    title: "大师鸥：大隐隐于薯条的魔法、神秘学与受污染神学全能宗师",
+    body: "表面是一只满脑子“活着就是为了去码头整点薯条”、整天戴歪帽子装神棍的海鸥；实则是全海域最深不可测的跨流派大宗师——同时精通正统魔法、神秘学与受终点污染影响的神学，甚至能从神秘侧底层法则触类旁通科技构造。它懒得亲自打穿终点，但只要你帮它打通去外海码头的路（顺便交点外卖点数/炸物），它就乐意给你的步枪上火属性附魔，甚至往熊铁匠的顶配能量武器里直接灌注神学法阵。",
+    surface: "70% 表层喜剧：开口闭口“这破岛连根炸薯条都没有，我要出海去码头”，一边吐槽人类折腾的电磁炮散热太丑，一边随手用翅膀画两道符把步枪改成了喷火烤串枪。",
+    depth: "30% 底层真相：它是极少数直视终点污染神学却未被侵蚀的存在——只因它的执念单纯到了极致（去码头整薯条）。它一眼看穿章鱼人的眷属身份与“星期五”的执念，偶尔飘出一句轻描淡写的神学点拨，分量重过千言万语。",
+    dialogue: "熊铁匠：“臭海鸥！谁准你在我等离子炮散热片上刻火符的？会炸膛的！”\n大师鸥（歪头盯着远处海平面）：“吵啥，你们科技的能量回路跟受污染神学的导流阵本来就是一回事。这把火属性附魔步枪算送你们的——打穿终点记得带我去码头整点薯条。”",
+    dialogueNote: "系统闭环关键：用“神秘侧触类旁通科技”的设定，将枪械附魔（火属性步枪等）与魔法灌注能量武器无缝接入熊铁匠单槽成长骨架。"
+  }
+};
+const ISLAND_ARC_ROWS = [
+  {
+    tags: ["rabbit", "bear"],
+    stage: "第一岛 · 岸滩科目一",
+    comedy: "鲁滨逊荒岛求生考场：木杆钓蟹、近战考蜜獾、手枪打钳将军、深海三头鲨",
+    gear: "木舟 → 首船；免费手枪 + 首杀改件「破裂钳」",
+    mystery: "伏笔 1：追问“鲁滨逊还是星期五”教练沉默；击败 Boss 竟无离岛证，熊铁匠现身埋下伏笔 2（防海盗或堪比海盗的怪物）"
+  },
+  {
+    tags: ["rabbit", "bear", "squid"],
+    stage: "第二岛 · 满载追猎带",
+    comedy: "科目二深海网鱼：满载血迹招来追猎者，练就返港、抛货与礁槽设伏",
+    gear: "章鱼人登场负责船体升级；熊铁匠解锁中阶实弹步枪/狙击改件",
+    mystery: "伏笔 3 登场：章鱼人面无表情把“死路”标成黄金渔场；兔子教练顺口警告“不想变成怪物就赶紧变强”"
+  },
+  {
+    tags: ["bear", "squid", "gull"],
+    stage: "第三岛 · 熔岩与异化礁",
+    comedy: "科目三全地形载具特技：装甲车与重装战船硬撞畸变巨兽",
+    gear: "熊铁匠进入高能原型研发；大师鸥登场，开启枪械元素附魔（如火属性附魔步枪）",
+    mystery: "怪物明显呈现异化特征（回应伏笔 2）；大师鸥一眼嗅出“受污染神学”气息，顺手拿附魔换玩家几份外卖炸物"
+  },
+  {
+    tags: ["rabbit", "bear", "squid", "friday", "gull"],
+    stage: "第四岛 · 雾海调查遗址",
+    comedy: "科目四盲航穿礁与人间大炮特技秀，把章鱼人的终极死路刷成观光道",
+    gear: "熊铁匠抵达科技顶点（轨道炮/等离子能量武器）；大师鸥以神秘侧触类旁通科技，解锁魔法灌注能量武器",
+    mystery: "章鱼人破防露馅（伏笔 3 显形）；集齐碎片与信物触发隐藏航道，直面隐藏 Boss「星期五」（伏笔 1 回收）"
+  },
+  {
+    tags: ["rabbit", "bear", "squid", "gull"],
+    stage: "第五岛 · 风暴终点站",
+    comedy: "科目五终极加试：全载具借风升空，在台风眼里把船开上天",
+    gear: "纯船 / 人船 / 纯人 / 娱乐大招全员满配，能量武器 × 魔法灌注同台爆发",
+    mystery: "击碎终点污染核心，真正打开离开海域的航路；兔子教练补发手写“荣誉船长证”，大师鸥拍拍翅膀终于飞去外海码头整薯条"
+  }
+];
+const MAGIC_NPCS = {
+  bird: {
+    title: "定案深化：神棍占星海鸟「大师鸥」（想去码头整点薯条的跨界大宗师）",
+    meta: "大隐隐于薯条 · 魔法/神秘学/受污染神学全精通 · 神秘侧触类旁通科技",
+    premise: "表面只是一只嘴馋、执念去码头整点薯条的神棍海鸥，实则是横跨正统魔法、神秘学与受污染神学的多流派真大师。更离谱的是，它能以神秘侧法则直接触类旁通熊铁匠的现代与未来科技——从“火属性附魔步枪”到“魔法灌注能量武器”，打通全作最具想象力的魔导×科技融合流派。",
+    mechanisms: [
+      {
+        label: "终极喜剧反差：扫地僧 × 码头薯条哲学",
+        text: "别的角色都在为逃离、复仇或污染挣扎，唯有掌握最高维知识的大师鸥，人生终极理想纯粹到令人发笑——“打穿这鬼风暴带，去码头整点热乎薯条”。正因为欲望极简纯粹，反而免疫了终点污染的疯狂侵蚀。"
+      },
+      {
+        label: "武器元素附魔（如火属性附魔步枪）",
+        text: "给常规实弹枪械、近战武器甚至娱乐大炮施加元素附魔：例如火属性附魔步枪自带持续灼烧与爆燃溅射（甚至附带“把小海怪直接烤成半熟食材”的幽默彩蛋），雷/冰/深渊附魔各自衍生不同流派。"
+      },
+      {
+        label: "神秘侧触类旁通科技：魔法灌注能量武器",
+        text: "当熊铁匠将枪械推进至电磁/等离子能量武器顶点时，大师鸥能看透能量回路与神秘学法阵的底层同源性，直接向能量核心灌注奥术或受污染神学铭文，实现“能量束折射追猎”“神学超载破甲”等跨界终极形态。"
+      },
+      {
+        label: "与熊铁匠的黄金拍档张力",
+        text: "熊铁匠（硬核桑丘）负责把机械结构与能源造到极致，大师鸥（懒散宗师）负责用神秘侧点睛开光——两人嘴上互喷对方“土法炼钢 / 江湖骗子”，实则联手把玩家的堂吉诃德火力推向荒诞巅峰。"
+      }
+    ],
+    verdictLeft: "设计评价：从“单纯神棍”跃升为“大隐隐于薯条的真大师”，既让 70% 喜剧有经典梗传播力，又给 30% 污染神学与科技×魔法融合提供了无懈可击的支点。",
+    verdictRight: "状态：核心定案 · 强烈推荐"
+  },
+  turtle: {
+    title: "备选 B：退休炼金海龟「老锅盖」",
+    meta: "快慢相声反差 · 联动海鲜外卖生态 · 温暖荒诞感",
+    premise: "一只活了三百岁、把自家龟壳改造成冒泡炼金大锅的老海龟。语速慢到一句话能把急性子熊铁匠急出高血压，擅长用海岛上的奇葩动植物和怪异海水熬出威力离谱的魔导药水与法术核心。",
+    mechanisms: [
+      {
+        label: "与熊铁匠的化学反应",
+        text: "暴躁快嘴的熊铁匠 × 慢吞吞常忘词的炼金龟，天然形成“急惊风遇上慢郎中”的经典双人喜剧节奏。"
+      },
+      {
+        label: "与食材外卖的天然联动",
+        text: "老锅盖常常把魔导配方写成菜谱口吻，甚至吐槽玩家“别把刚才那锅法术浓缩液当海鲜汤卖给外卖线”，增强海岛生态一体感。"
+      },
+      {
+        label: "玩法定位（阵地/状态/药剂魔导）",
+        text: "主打范围海雾增益、武器涂毒/灼烧魔药与船体临时护盾膜，尤其利好纯船流与团队辅助位在困难难度稳定压血线。"
+      },
+      {
+        label: "潜在取舍提醒",
+        text: "若涉及单独的魔药素材经济，须严格遵守 PRD v0.2.20“不另建繁琐素材经济”原则——统一用外卖点数解锁或首杀凭证换取魔导能力。"
+      }
+    ],
+    verdictLeft: "推荐理由：与美食外卖和海洋动物群像最亲切统一，适合偏温暖烟火气的视觉呈现。",
+    verdictRight: "推荐度：次选（强动物群像一致）"
+  },
+  ghost: {
+    title: "备选 C：漂流瓶里的古代幽灵大副「老罗盘」",
+    meta: "悬疑补全最强 · 极低美术成本 · 浪漫堂吉诃德共鸣",
+    premise: "被困在一只发光旧朗姆酒瓶里的古代幽灵大副，自称曾与传奇船长同行，整天吟诵跑调的航海古诗。他是唯一认得“章鱼人当年还没变异时模样”与“星期五旧船旗”的活化石，用古老海雾巫术赋予玩家超自然战力。",
+    mechanisms: [
+      {
+        label: "与熊铁匠的化学反应",
+        text: "老派浪漫骑士魂 × 脚踏实地的桑丘熊铁匠，正好在两位 NPC 身上再现一组《堂吉诃德》式的精神对照。"
+      },
+      {
+        label: "悬疑与伏笔补全能力",
+        text: "能最自然地通过三言两语点破前调查员（章鱼人）与失落搭档（星期五）的过往，大幅抬升 30% 暗线的厚重感与史诗收束力。"
+      },
+      {
+        label: "玩法定位（幽灵船召唤与空间奇术）",
+        text: "赋予船只“幽灵穿礁短暂虚化”、召唤幻影舷炮齐射等华丽技能，完美服务第五岛“全载具借风升空”的浪漫仪式感。"
+      },
+      {
+        label: "极低制作成本",
+        text: "视觉上只需一只悬空微晃的玻璃漂流瓶 + 半透明烟雾光效，几乎不需要复杂角色骨骼动画就能呈现出众辨识度。"
+      }
+    ],
+    verdictLeft: "推荐理由：如果团队希望中后期悬疑氛围稍浓一些、且追求极致省美术资源，这是最具文学性的妙招。",
+    verdictRight: "推荐度：备选（悬疑与省资产最优）"
+  }
+};
+const MAGIC_NPC_ROWS = [
+  {
+    name: "定案深化 · 「大师鸥」（强烈推荐）",
+    persona: "终极理想是去码头整点薯条的海鸥，实为魔法、神秘学与受污染神学全精通的扫地僧大宗师",
+    chemistry: "满分：嘴炮互怼转为“硬件锻造 × 神秘灌注”黄金拍档，用薯条即可请动它魔改能量武器",
+    fusion: "最完美：直通“火属性附魔步枪”与“魔法灌注能量武器”，并用神学视角不经意点破 30% 污染真相",
+    cost: "低（静态/简摆翼低模海鸟 + 滑稽巫师帽/薯条盒道具即可立住）"
+  },
+  {
+    name: "备选 B · 退休炼金海龟",
+    persona: "语速极慢、背壳当大锅熬汤的慈祥怪老头，常忘记自己放了啥",
+    chemistry: "很好：暴躁快语速熊铁匠 × 慢吞吞炼金龟，天然相声捧逗",
+    fusion: "偏“古早自然神秘学 / 偏方炼金”，与食材外卖主题有额外联动，科技跨界弱于大师鸥",
+    cost: "低–中（龟壳兼职炼金炉 props，复用海洋生物低模）"
+  },
+  {
+    name: "备选 C · 漂流瓶幽灵大副",
+    persona: "被封在酒瓶里的老派浪漫航海幽灵，动不动吟诵古代船歌",
+    chemistry: "中–好：老派浪漫骑士魂 × 务实机械匠，文学性最强但笑点偏冷",
+    fusion: "悬疑补全度最高：可直接认识前调查员章鱼人与“星期五”，但与能量武器联动较弱",
+    cost: "极低（半透明漂流瓶 + 粒子光效即可呈现，几乎零骨骼成本）"
+  }
+];
+const DIR_KEYS = [
+  { id: "dirA", label: "方向 A · 船长驾校（已选定）" },
+  { id: "dirB", label: "方向 B · 海上野味摊" },
+  { id: "dirC", label: "方向 C · 沉船坟场" },
+  { id: "dir0", label: "初版复盘 · 海岛快送（已弃）" }
+];
+function renderOverview(container, ctx) {
+  let activeDir = "dirA";
+  container.innerHTML = `
+    ${ctx.renderChapterBar([
+    { href: "#sec-overview-hero", label: "卷首总览" },
+    { href: "#sec-overview-dirs", label: "四大剧情选型" },
+    { href: "#sec-overview-table", label: "方案横向对照" },
+    { href: "#sec-overview-carriers", label: "零成本叙事载体" }
+  ])}
+
+    <section id="sec-overview-hero" class="section-block">
+      <div class="hero-masthead">
+        <div>
+          <p class="kicker">NARRATIVE &amp; GAMEPLAY FOLIO · 2026 EDITION</p>
+          <h1 class="page-title">《如何开船》叙事档案与玩法推演</h1>
+          <p class="page-lead">
+            聚焦「轻文本、强机制自洽、7:3 堂吉诃德喜剧 × 轻污染悬疑」的整体设计总卷。
+            本档案按专题分卷按需加载，涵盖方向选型、简单/困难难度与三大流派 TTK 沙盒、方案 A 船长驾校深度拆解，以及歌德《浮士德》与十六部中外经典名著的跨媒介叙事参照。
+          </p>
+          <div class="hero-metrics">
+            <div class="metric-item">
+              <span class="metric-val">5:00</span>
+              <span class="metric-lbl">简单难度安全远程基线</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-val">7 : 3</span>
+              <span class="metric-lbl">喜剧表层 × 悬疑底层配比</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-val">≤ 1,500字</span>
+              <span class="metric-lbl">Demo 零过场文本预算</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-val">16部</span>
+              <span class="metric-lbl">中外经典叙事原型库</span>
+            </div>
+          </div>
+        </div>
+
+        <figure class="hero-figure" style="margin:0;">
+          <svg viewBox="0 0 320 260" role="img" aria-label="五座海岛螺旋进阶航路图">
+            <rect x="0" y="0" width="320" height="260" rx="8" fill="var(--bg-surface)"/>
+            <g stroke="var(--border-strong)" stroke-width="1" fill="none" stroke-dasharray="3 4">
+              <circle cx="160" cy="132" r="102"/>
+              <circle cx="160" cy="132" r="70"/>
+              <circle cx="160" cy="132" r="38"/>
+            </g>
+            <path d="M 62 184 C 48 112, 108 42, 186 48 C 248 54, 268 122, 224 176 C 188 214, 126 196, 128 144 C 130 112, 152 104, 160 132"
+                  fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+            <g font-family="var(--font-mono)" font-size="10" fill="var(--ink-primary)">
+              <circle cx="62" cy="184" r="5" fill="var(--accent)"/>
+              <text x="26" y="204">01 岸滩驾校</text>
+
+              <circle cx="102" cy="68" r="5" fill="var(--accent)"/>
+              <text x="48" y="54">02 追猎海带</text>
+
+              <circle cx="242" cy="96" r="5" fill="var(--accent-warm)"/>
+              <text x="216" y="82">03 熔岩异化</text>
+
+              <circle cx="204" cy="192" r="5" fill="var(--accent-warm)"/>
+              <text x="176" y="214">04 雾海遗址</text>
+
+              <circle cx="160" cy="132" r="7" fill="var(--status-danger)"/>
+              <text x="160" y="156" text-anchor="middle" font-weight="600">05 台风眼升空</text>
+            </g>
+          </svg>
+          <figcaption class="hero-caption">五岛螺旋航路 · 从破木杆到魔法灌注飞船</figcaption>
+        </figure>
+      </div>
+
+      <div class="shortcut-grid" role="navigation" aria-label="快捷切换专题卷">
+        <button type="button" class="shortcut-card" data-jump-route="sandbox">
+          <span class="shortcut-idx">CHAPTER 02</span>
+          <span class="shortcut-title">玩法与 TTK 沙盒</span>
+          <span class="shortcut-desc">开船三大挂钩矩阵、简单/困难动态基线与纯船/人船/纯人/娱乐流交互推演。</span>
+        </button>
+        <button type="button" class="shortcut-card" data-jump-route="scheme-a">
+          <span class="shortcut-idx">CHAPTER 03</span>
+          <span class="shortcut-title">方案 A · 船长驾校</span>
+          <span class="shortcut-desc">7:3 双层视角切换、五角色与三伏笔联动，以及「大师鸥」魔导×科技融合定案。</span>
+        </button>
+        <button type="button" class="shortcut-card" data-jump-route="faust">
+          <span class="shortcut-idx">CHAPTER 04</span>
+          <span class="shortcut-title">《浮士德》神话解构</span>
+          <span class="shortcut-desc">六幕主线时间轴、四柱宇宙观图示、九大神话原型筛选与游戏设计跨界启示。</span>
+        </button>
+        <button type="button" class="shortcut-card" data-jump-route="canon">
+          <span class="shortcut-idx">CHAPTER 05</span>
+          <span class="shortcut-title">十六部中外名著</span>
+          <span class="shortcut-desc">涵盖《堂吉诃德》《白鲸》《庄子》《三体》的分类检索、细读卷宗与速查总表。</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="sec-overview-dirs" class="section-block">
+      <div class="section-head">
+        <p class="kicker">STORY DIRECTION SELECTION</p>
+        <h2 class="section-title">四大故事原型对照与核心机制解构</h2>
+        <p class="section-intro">
+          所有候选方向均须一次性解释《如何开船》六大反常识合作玩法——外卖即时结算、直升机空投砸营地、10 只野兔隐藏线、队友尸体塞大炮复活、熊铁匠单槽免费改件与第五岛全载具升空。
+        </p>
+      </div>
+
+      <div class="seg-bar" role="tablist" aria-label="切换故事方向">
+        ${DIR_KEYS.map(
+    (item) => `
+            <button type="button" class="seg-btn ${item.id === activeDir ? "is-active" : ""}"
+                    role="tab" aria-selected="${item.id === activeDir}" data-dir="${item.id}">
+              ${item.label}
+            </button>`
+  ).join("")}
+      </div>
+
+      <article id="dirDetailPanel" class="panel" aria-live="polite"></article>
+    </section>
+
+    <section id="sec-overview-table" class="section-block">
+      <div class="section-head">
+        <p class="kicker">COMPARATIVE MATRIX</p>
+        <h2 class="section-title">候选方案横向对比总表</h2>
+        <p class="section-intro">
+          最终决策以「方向 A · 船长驾校」为主干框架，吸收「方向 C · 沉船坟场」的终点污染悬念，构筑 7:3 喜剧悬疑配比。
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>故事方向</th>
+              <th>核心气质</th>
+              <th>与书名贴合度</th>
+              <th>第五岛升空理由</th>
+              <th>适用定位</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${DIRECTION_ROWS.map(
+    (row, i) => `
+                <tr class="${i === 0 ? "is-highlighted" : ""}">
+                  <td>${row.name}</td>
+                  <td>${row.tone}</td>
+                  <td>${row.fit}</td>
+                  <td>${row.finale}</td>
+                  <td>${row.scene}</td>
+                </tr>`
+  ).join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-overview-carriers" class="section-block">
+      <div class="section-head">
+        <p class="kicker">ZERO-CUTSCENE NARRATIVE</p>
+        <h2 class="section-title">四种零过场、低成本叙事载体</h2>
+        <p class="section-intro">
+          从初版复盘中保留的核心方法论：不做重文本动画，把全部世界观笑点与伏笔直接嵌进玩家必然会点开的功能界面。
+        </p>
+      </div>
+
+      <div class="grid-2">
+        ${ZERO_COST_CARRIERS.map(
+    (item) => `
+            <article class="card">
+              <p class="kicker" style="margin-bottom:4px;">${item.num}</p>
+              <h3 class="card-title">${item.title}</h3>
+              <p class="card-body">${item.text}</p>
+            </article>`
+  ).join("")}
+      </div>
+    </section>
+  `;
+  const panelEl = container.querySelector("#dirDetailPanel");
+  function renderDirDetail(key) {
+    const d = DIRECTIONS[key];
+    panelEl.innerHTML = `
+      <div class="panel-header">
+        <div>
+          <p class="meta-line" style="margin:0 0 6px;">${d.meta}</p>
+          <h3 class="panel-title">${d.title}</h3>
+        </div>
+        <span class="mono" style="font-size:0.82rem;color:var(--accent);">${d.verdictRight}</span>
+      </div>
+
+      <div class="prose" style="margin-bottom:22px;">
+        <p>${d.premise}</p>
+      </div>
+
+      ${d.warning ? `<div class="diagnosis-box" style="margin:0 0 22px;border-color:var(--accent-warm);background:var(--accent-warm-soft);">
+               <strong style="color:var(--accent-warm);">复盘警示：</strong>${d.warning}
+             </div>` : ""}
+
+      <div class="grid-2">
+        ${d.mechanisms.map(
+      (m) => `
+              <div class="kv-block" style="padding-top:12px;">
+                <p class="kv-label">${m.label}</p>
+                <p class="kv-text">${m.text}</p>
+              </div>`
+    ).join("")}
+      </div>
+
+      <div class="diagnosis-box" style="margin-top:22px;">
+        <strong>选型结语：</strong>${d.verdictLeft}
+      </div>
+    `;
+  }
+  renderDirDetail(activeDir);
+  container.addEventListener("click", (e) => {
+    const jumpBtn = e.target.closest("[data-jump-route]");
+    if (jumpBtn) {
+      ctx.navigate(jumpBtn.dataset.jumpRoute);
+      return;
+    }
+    const dirBtn = e.target.closest("[data-dir]");
+    if (dirBtn) {
+      activeDir = dirBtn.dataset.dir;
+      container.querySelectorAll("[data-dir]").forEach((b) => {
+        const isNow = b.dataset.dir === activeDir;
+        b.classList.toggle("is-active", isNow);
+        b.setAttribute("aria-selected", String(isNow));
+      });
+      renderDirDetail(activeDir);
+    }
+  });
+}
+const HOOK_TABS = [
+  { id: "explore", label: "01 · 开船 × 探索挂钩" },
+  { id: "stunt", label: "02 · 开船 × 撞怪与耍特技" },
+  { id: "drive", label: "03 · 为什么要玩？自驱与指引" }
+];
+const PARTY_CONFIG = {
+  1: { label: "单人独航 (1P)", hpMult: 1, dpsMult: 1 },
+  2: { label: "双人搭档 (2P)", hpMult: 1.75, dpsMult: 1.85 },
+  4: { label: "四人满编 (4P)", hpMult: 3.1, dpsMult: 3.4 }
+};
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.round(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+function renderSandbox(container, ctx) {
+  let activeHook = "explore";
+  const state = {
+    diff: "easy",
+    party: 1,
+    baseDps: 40,
+    hardMult: 2.2,
+    shipMult: 2.1,
+    funMult: 2.3
+  };
+  container.innerHTML = `
+    ${ctx.renderChapterBar([
+    { href: "#sec-sandbox-hooks", label: "开船挂钩矩阵" },
+    { href: "#sec-sandbox-flywheel", label: "探索动力飞轮" },
+    { href: "#sec-sandbox-sim", label: "难度与流派 TTK 沙盒" },
+    { href: "#sec-sandbox-guardrails", label: "五大流派护栏表" }
+  ])}
+
+    <section id="sec-sandbox-hooks" class="section-block">
+      <div class="section-head">
+        <p class="kicker">GAMEPLAY ARCHITECTURE · SAILING HOOKS</p>
+        <h1 class="page-title">玩法机制深度推演与 TTK 数值沙盒</h1>
+        <p class="page-lead">
+          把「开船」从枯燥的水面通勤升级为探索盲盒、动量撞怪与特技跳台；并用「简单 / 困难共享人物与武器底层数值 + 高初始载具数值」的简洁架构，自然分化出纯船、人船、纯人与堂吉诃德娱乐流派。
+        </p>
+      </div>
+
+      <div class="seg-bar" role="tablist" aria-label="切换开船玩法挂钩维度">
+        ${HOOK_TABS.map(
+    (t) => `
+            <button type="button" class="seg-btn ${t.id === activeHook ? "is-active" : ""}"
+                    role="tab" aria-selected="${t.id === activeHook}" data-hook="${t.id}">
+              ${t.label}
+            </button>`
+  ).join("")}
+      </div>
+
+      <article id="hookDetailPanel" class="panel" aria-live="polite"></article>
+    </section>
+
+    <section id="sec-sandbox-flywheel" class="section-block">
+      <div class="section-head">
+        <p class="kicker">INTRINSIC MOTIVATION FLYWHEEL</p>
+        <h2 class="section-title">“因为想玩”的自驱探索循环</h2>
+        <p class="section-intro">
+          不靠清单式打卡任务驱赶玩家，而是通过远海视觉地标、物理特技整活、反预期伏笔与熊铁匠/大师鸥的新玩具陈列，把好奇心持续转化为出海动力。
+        </p>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 880 220" role="img" aria-label="自驱探索动力循环图">
+          <rect x="0" y="0" width="880" height="220" rx="8" fill="var(--bg-surface)"/>
+          <g stroke="var(--accent)" stroke-width="2" fill="none">
+            <line x1="205" y1="108" x2="245" y2="108"/>
+            <polygon points="245,103 255,108 245,113" fill="var(--accent)"/>
+            <line x1="430" y1="108" x2="470" y2="108"/>
+            <polygon points="470,103 480,108 470,113" fill="var(--accent)"/>
+            <line x1="655" y1="108" x2="695" y2="108"/>
+            <polygon points="695,103 705,108 695,113" fill="var(--accent)"/>
+            <path d="M 780 156 L 780 192 L 115 192 L 115 162" stroke="var(--accent-warm)" stroke-dasharray="5 4"/>
+            <polygon points="110,164 115,154 120,164" fill="var(--accent-warm)"/>
+          </g>
+
+          <g font-family="var(--font-sans)">
+            <rect x="28" y="54" width="177" height="100" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="44" y="80" font-family="var(--font-mono)" font-size="11" fill="var(--accent)">01 · 好奇牵引</text>
+            <text x="44" y="104" font-size="15" font-weight="700" fill="var(--ink-primary)">远海地标 &amp; 橱窗</text>
+            <text x="44" y="128" font-size="12" fill="var(--ink-secondary)">歪灯塔 / 沉船 / 锁住的狠枪</text>
+
+            <rect x="255" y="54" width="175" height="100" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="271" y="80" font-family="var(--font-mono)" font-size="11" fill="var(--accent)">02 · 开船整活</text>
+            <text x="271" y="104" font-size="15" font-weight="700" fill="var(--ink-primary)">探索 × 撞怪特技</text>
+            <text x="271" y="128" font-size="12" fill="var(--ink-secondary)">礁槽漂移 / 动量破甲 / 尸体炮</text>
+
+            <rect x="480" y="54" width="175" height="100" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="496" y="80" font-family="var(--font-mono)" font-size="11" fill="var(--accent-warm)">03 · 收益变现</text>
+            <text x="496" y="104" font-size="15" font-weight="700" fill="var(--ink-primary)">拼盒点数 &amp; 碎片</text>
+            <text x="496" y="128" font-size="12" fill="var(--ink-secondary)">创意击杀加分 / 三大伏笔线索</text>
+
+            <rect x="705" y="54" width="148" height="100" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="721" y="80" font-family="var(--font-mono)" font-size="11" fill="var(--status-ok)">04 · 质变玩具</text>
+            <text x="721" y="104" font-size="15" font-weight="700" fill="var(--ink-primary)">科技 × 魔导融合</text>
+            <text x="721" y="128" font-size="12" fill="var(--ink-secondary)">附魔步枪 / 能量炮</text>
+
+            <text x="448" y="185" text-anchor="middle" font-family="var(--font-mono)" font-size="11" fill="var(--accent-warm)">
+              新玩具激发“开出去试试有多离谱”的冲动 → 推向下一座更凶险的海岛
+            </text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <section id="sec-sandbox-sim" class="section-block">
+      <div class="section-head">
+        <p class="kicker">INTERACTIVE TTK SANDBOX</p>
+        <h2 class="section-title">简单 / 困难难度基线与五大流派 TTK 交互沙盒</h2>
+        <p class="section-intro">
+          基础规则：简单与困难共用人物血量与武器面板。简单难度以「纸面 DPS 最低的安全远程武器刚好 5 分钟打完 Boss」作为血量基线；困难难度大幅抬升 Boss 血量，而载具拥有高初始输出，由此自然拉出流派梯度。
+        </p>
+      </div>
+
+      <div class="sandbox-grid">
+        <div class="panel panel-tint">
+          <div class="control-group">
+            <div class="control-row">
+              <span class="control-label">难度档位</span>
+              <span class="mono" style="font-size:0.76rem;color:var(--ink-muted);">共享武器与人物基础值</span>
+            </div>
+            <div class="seg-bar" style="margin-bottom:0;">
+              <button type="button" class="seg-btn is-active" data-diff="easy">简单难度（5:00 基线）</button>
+              <button type="button" class="seg-btn" data-diff="hard">困难难度（高血 Boss）</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <span class="control-label">联机人数规模</span>
+              <span id="partyBadge" class="control-value">1P</span>
+            </div>
+            <div class="seg-bar" style="margin-bottom:0;">
+              <button type="button" class="seg-btn is-active" data-party="1">1P 独航</button>
+              <button type="button" class="seg-btn" data-party="2">2P 双人</button>
+              <button type="button" class="seg-btn" data-party="4">4P 满编</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slBaseDps">最低安全远程 DPS 基线</label>
+              <span id="valBaseDps" class="control-value">40 DPS</span>
+            </div>
+            <input id="slBaseDps" class="slider-input" type="range" min="20" max="80" step="5" value="40"/>
+            <p class="slider-hint">决定简单 Boss 基础血量（= 基线 DPS × 300 秒）</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slHardMult">困难 Boss 血量倍率</label>
+              <span id="valHardMult" class="control-value">2.2×</span>
+            </div>
+            <input id="slHardMult" class="slider-input" type="range" min="1.6" max="3.0" step="0.1" value="2.2"/>
+            <p class="slider-hint">拉高困难战斗时长，凸显纯船 / 人船 / 魔导科技流派价值</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slShipMult">载具初始输出倍率</label>
+              <span id="valShipMult" class="control-value">2.1×</span>
+            </div>
+            <input id="slShipMult" class="slider-input" type="range" min="1.4" max="2.8" step="0.1" value="2.1"/>
+            <p class="slider-hint">载具开局即具高面板，是困难前期最稳的开荒支点</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slFunMult">堂吉诃德娱乐武器倍率</label>
+              <span id="valFunMult" class="control-value">2.3×</span>
+            </div>
+            <input id="slFunMult" class="slider-input" type="range" min="1.5" max="3.2" step="0.1" value="2.3"/>
+            <p class="slider-hint">人间大炮 / 尸体炮 / 破木杆等高风险整活武器给足爆发回报</p>
+          </div>
+
+          <button type="button" id="btnResetSandbox" class="tool-btn" style="width:100%;">
+            恢复默认基线参数
+          </button>
+        </div>
+
+        <div class="panel">
+          <div class="kpi-strip">
+            <div class="kpi-cell">
+              <div class="kpi-lbl">当前 Boss 总血量</div>
+              <div id="kpiBossHp" class="kpi-num">12,000</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-lbl">安全远程基准 TTK</div>
+              <div id="kpiBaseTtk" class="kpi-num">5:00</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-lbl">最快成型流派 TTK</div>
+              <div id="kpiBestTtk" class="kpi-num">2:06</div>
+            </div>
+          </div>
+
+          <div id="ttkBarsHost" class="ttk-list" aria-live="polite"></div>
+
+          <div class="ttk-legend">
+            <span>灰色竖线 = 5:00 简单安全基线</span>
+            <span>红色竖线 = 8:00 PRD Boss 限时红线</span>
+          </div>
+
+          <div id="sandboxDiagnosis" class="diagnosis-box"></div>
+        </div>
+      </div>
+
+      <figure class="pull-quote">
+        <blockquote>
+          “我虽然疯，却疯得有道理；世人虽然清醒，却清醒得平庸。”
+        </blockquote>
+        <figcaption>
+          —— 塞万提斯《堂吉诃德》精神精髓 · 与《如何开船》菜鸟拎破木杆、塞尸体进大炮冲向深海巨兽的荒诞热血高度共振
+        </figcaption>
+      </figure>
+    </section>
+
+    <section id="sec-sandbox-guardrails" class="section-block">
+      <div class="section-head">
+        <p class="kicker">BUILD GUARDRAILS</p>
+        <h2 class="section-title">五大流派定位与防失衡护栏对照表</h2>
+        <p class="section-intro">
+          高娱乐倍率与高初始载具面板必须配对清晰的风险约束，避免游戏退化为单一无脑套路或队友轮流送死刷伤害。
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>流派类别</th>
+              <th>简单难度体验</th>
+              <th>困难难度体验</th>
+              <th>成长曲线特征</th>
+              <th>核心平衡护栏</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${BUILD_GUARDRAILS.map(
+    (r) => `
+                <tr>
+                  <td>${r.name}</td>
+                  <td>${r.easy}</td>
+                  <td>${r.hard}</td>
+                  <td>${r.curve}</td>
+                  <td>${r.guardrail}</td>
+                </tr>`
+  ).join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+  const hookPanel = container.querySelector("#hookDetailPanel");
+  const slBaseDps = container.querySelector("#slBaseDps");
+  const slHardMult = container.querySelector("#slHardMult");
+  const slShipMult = container.querySelector("#slShipMult");
+  const slFunMult = container.querySelector("#slFunMult");
+  function renderHook(key) {
+    const h = SAILING_HOOKS[key];
+    hookPanel.innerHTML = `
+      <div class="panel-header">
+        <div>
+          <p class="meta-line" style="margin:0 0 6px;">${h.meta}</p>
+          <h3 class="panel-title">${h.title}</h3>
+        </div>
+        <span class="mono" style="font-size:0.8rem;color:var(--accent);">${h.verdictRight}</span>
+      </div>
+      <div class="prose" style="margin-bottom:20px;">
+        <p>${h.premise}</p>
+      </div>
+      <div class="grid-2">
+        ${h.mechanisms.map(
+      (m) => `
+              <div class="kv-block" style="padding-top:12px;">
+                <p class="kv-label">${m.label}</p>
+                <p class="kv-text">${m.text}</p>
+              </div>`
+    ).join("")}
+      </div>
+      <div class="diagnosis-box" style="margin-top:20px;border-color:var(--accent-warm);background:var(--accent-warm-soft);">
+        <strong style="color:var(--accent-warm);">设计守则：</strong>${h.warning}
+      </div>
+      <div class="diagnosis-box" style="margin-top:12px;">
+        <strong>设计结语：</strong>${h.verdictLeft}
+      </div>
+    `;
+  }
+  function updateSandbox() {
+    const partyInfo = PARTY_CONFIG[state.party];
+    const easyBossHp = state.baseDps * 300 * partyInfo.hpMult;
+    const bossHp = Math.round(state.diff === "hard" ? easyBossHp * state.hardMult : easyBossHp);
+    container.querySelector("#valBaseDps").textContent = `${state.baseDps} DPS`;
+    container.querySelector("#valHardMult").textContent = `${state.hardMult.toFixed(1)}×`;
+    container.querySelector("#valShipMult").textContent = `${state.shipMult.toFixed(1)}×`;
+    container.querySelector("#valFunMult").textContent = `${state.funMult.toFixed(1)}×`;
+    container.querySelector("#partyBadge").textContent = partyInfo.label;
+    const hybridMult = +(state.shipMult * 0.65 + 1.05).toFixed(2);
+    const builds = [
+      {
+        name: "安全低 DPS 远程（基线标尺）",
+        mult: 1,
+        note: "走位稳妥、低失误容错"
+      },
+      {
+        name: "纯船流（高初始载具 / 动量撞击）",
+        mult: state.shipMult,
+        note: "开局高数值，受毁船丢货与冷却制衡"
+      },
+      {
+        name: "人船流（船体破盾 + 个人弱点爆发）",
+        mult: hybridMult,
+        note: "官方推荐最优协同节奏"
+      },
+      {
+        name: "纯人流（高操枪械 + 科技/魔导改件）",
+        mult: 1.65,
+        note: "后期借能量武器与元素附魔反超"
+      },
+      {
+        name: "堂吉诃德娱乐流（人间大炮 / 尸体炮）",
+        mult: state.funMult,
+        note: "高风险高爆发，吃窗口与命中预判"
+      }
+    ].map((b) => {
+      const effDps = state.baseDps * b.mult * partyInfo.dpsMult;
+      const ttk = Math.round(bossHp / effDps);
+      return { ...b, effDps: Math.round(effDps), ttk };
+    });
+    const maxTtk = Math.max(660, ...builds.map((b) => b.ttk));
+    const marker5Pct = (300 / maxTtk * 100).toFixed(2);
+    const marker8Pct = (480 / maxTtk * 100).toFixed(2);
+    container.querySelector("#kpiBossHp").textContent = bossHp.toLocaleString("zh-CN");
+    container.querySelector("#kpiBaseTtk").textContent = formatTime(builds[0].ttk);
+    container.querySelector("#kpiBestTtk").textContent = formatTime(
+      Math.min(...builds.map((b) => b.ttk))
+    );
+    container.querySelector("#ttkBarsHost").innerHTML = builds.map((b) => {
+      const pct = Math.min(100, b.ttk / maxTtk * 100).toFixed(1);
+      let statusClass = "status-ok";
+      let statusText = "✓ 5分内稳过";
+      let barClass = "ttk-bar-ok";
+      if (b.ttk > 480) {
+        statusClass = "status-danger";
+        statusText = "✕ 触发8分红线";
+        barClass = "ttk-bar-danger";
+      } else if (b.ttk > 300) {
+        statusClass = "status-warn";
+        statusText = "▲ 超过5分基准";
+        barClass = "ttk-bar-warn";
+      } else if (b.mult >= hybridMult) {
+        barClass = "ttk-bar-accent";
+      }
+      return `
+          <div class="ttk-row">
+            <div class="ttk-head">
+              <span class="ttk-name">${b.name}</span>
+              <span class="ttk-meta">
+                ${b.effDps} DPS · <strong class="${statusClass}">${formatTime(b.ttk)} ${statusText}</strong>
+              </span>
+            </div>
+            <div class="ttk-track">
+              <div class="ttk-bar ${barClass}" style="width:${pct}%"></div>
+              <span class="ttk-marker" style="left:${marker5Pct}%" title="5:00 简单基线"></span>
+              <span class="ttk-marker ttk-marker-danger" style="left:${marker8Pct}%" title="8:00 Boss 限时红线"></span>
+            </div>
+            <div style="font-size:0.8rem;color:var(--ink-muted);margin-top:6px;">${b.note}</div>
+          </div>
+        `;
+    }).join("");
+    const baseTtkStr = formatTime(builds[0].ttk);
+    const shipTtkStr = formatTime(builds[1].ttk);
+    const hybridTtkStr = formatTime(builds[2].ttk);
+    const funTtkStr = formatTime(builds[4].ttk);
+    container.querySelector("#sandboxDiagnosis").innerHTML = state.diff === "easy" ? `<strong>简单难度诊断（${partyInfo.label}）：</strong>安全低 DPS 远程稳定落在 <strong>${baseTtkStr}</strong> 左右，确保轻度与菜鸟玩家绝不卡关；而纯船（${shipTtkStr}）、人船（${hybridTtkStr}）与堂吉诃德娱乐大炮（${funTtkStr}）能立刻带来酣畅淋漓的加速爽感与整活收益。` : `<strong>困难难度诊断（${partyInfo.label}）：</strong>在共用基础武器面板下，Boss 血量提升 <strong>${state.hardMult.toFixed(1)}×</strong> 后，低 DPS 安全远程被拉长至 <strong>${baseTtkStr}</strong>（直观提示玩家需要升级策略）；此时高初始数值的纯船流（${shipTtkStr}）、人船联动（${hybridTtkStr}）与高回报娱乐大炮（${funTtkStr}）立刻成为破局核心，中后期再由熊铁匠能量武器与大师鸥魔法灌注托举纯人流反超。`;
+  }
+  renderHook(activeHook);
+  updateSandbox();
+  container.addEventListener("click", (e) => {
+    const hookBtn = e.target.closest("[data-hook]");
+    if (hookBtn) {
+      activeHook = hookBtn.dataset.hook;
+      container.querySelectorAll("[data-hook]").forEach((b) => {
+        const active = b.dataset.hook === activeHook;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderHook(activeHook);
+      return;
+    }
+    const diffBtn = e.target.closest("[data-diff]");
+    if (diffBtn) {
+      state.diff = diffBtn.dataset.diff;
+      container.querySelectorAll("[data-diff]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.diff === state.diff);
+      });
+      updateSandbox();
+      return;
+    }
+    const partyBtn = e.target.closest("[data-party]");
+    if (partyBtn) {
+      state.party = Number(partyBtn.dataset.party);
+      container.querySelectorAll("[data-party]").forEach((b) => {
+        b.classList.toggle("is-active", Number(b.dataset.party) === state.party);
+      });
+      updateSandbox();
+      return;
+    }
+    if (e.target.closest("#btnResetSandbox")) {
+      state.diff = "easy";
+      state.party = 1;
+      state.baseDps = 40;
+      state.hardMult = 2.2;
+      state.shipMult = 2.1;
+      state.funMult = 2.3;
+      slBaseDps.value = "40";
+      slHardMult.value = "2.2";
+      slShipMult.value = "2.1";
+      slFunMult.value = "2.3";
+      container.querySelectorAll("[data-diff]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.diff === "easy");
+      });
+      container.querySelectorAll("[data-party]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.party === "1");
+      });
+      updateSandbox();
+    }
+  });
+  container.addEventListener("input", (e) => {
+    if (e.target === slBaseDps) state.baseDps = Number(slBaseDps.value);
+    else if (e.target === slHardMult) state.hardMult = Number(slHardMult.value);
+    else if (e.target === slShipMult) state.shipMult = Number(slShipMult.value);
+    else if (e.target === slFunMult) state.funMult = Number(slFunMult.value);
+    else return;
+    updateSandbox();
+  });
+}
+const CAST_ORDER = ["rabbit", "friday", "bear", "squid", "gull"];
+const MAGIC_TABS = [
+  { id: "bird", label: "定案深化 · 「大师鸥」（强烈推荐）" },
+  { id: "turtle", label: "备选 B · 退休炼金海龟" },
+  { id: "ghost", label: "备选 C · 漂流瓶幽灵大副" }
+];
+function renderSchemeA(container, ctx) {
+  let toneMode = "both";
+  let activeCast = "rabbit";
+  let activeMagic = "bird";
+  container.innerHTML = `
+    ${ctx.renderChapterBar([
+    { href: "#sec-a-tone", label: "7:3 双层基调" },
+    { href: "#sec-a-cast", label: "五角色与三伏笔" },
+    { href: "#sec-a-arc", label: "五岛推进联动" },
+    { href: "#sec-a-fusion", label: "科技 × 魔导融合" },
+    { href: "#sec-a-magic-npcs", label: "魔法 NPC 选型对比" }
+  ])}
+
+    <section id="sec-a-tone" class="section-block">
+      <div class="section-head">
+        <p class="kicker">SCHEME A DEEP DIVE · 70% COMEDY × 30% MYSTERY</p>
+        <h1 class="page-title">方案 A 深潜：船长驾校 × 轻污染伏笔架构</h1>
+        <p class="page-lead">
+          以 70% 堂吉诃德式荒诞考证喜剧托底，在台词停顿、前任便签与怪物异化里埋入 30% 终点污染真相。
+          切换下方视角，直观检验四个关键剧情节点在“表层笑点”与“底层暗线”之间的双层张力。
+        </p>
+      </div>
+
+      <div class="seg-bar" role="tablist" aria-label="切换双层叙事视角">
+        <button type="button" class="seg-btn is-active" data-tone="both">双层对照（7:3 全景）</button>
+        <button type="button" class="seg-btn" data-tone="comedy">仅看 70% 表层喜剧</button>
+        <button type="button" class="seg-btn" data-tone="mystery">聚焦 30% 底层真相</button>
+      </div>
+
+      <div id="toneCardsHost" class="tone-card-grid"></div>
+    </section>
+
+    <section id="sec-a-cast" class="section-block">
+      <div class="section-head">
+        <p class="kicker">CORE CAST &amp; THREE FORESHADOWINGS</p>
+        <h2 class="section-title">五位核心角色与三道伏笔闭环</h2>
+        <p class="section-intro">
+          点选左侧任意角色（含隐藏 Boss「星期五」与定案跨界宗师「大师鸥」），下方《五岛剧情与装备同步演进表》会自动高亮该角色参与的岛屿阶段。
+        </p>
+      </div>
+
+      <div class="rail-layout">
+        <div class="rail-list" role="tablist" aria-label="选择核心角色">
+          ${CAST_ORDER.map((id) => {
+    const c = SCHEME_A_CAST[id];
+    return `
+              <button type="button" class="rail-item ${id === activeCast ? "is-active" : ""}"
+                      role="tab" aria-selected="${id === activeCast}" data-cast="${id}">
+                <span class="rail-idx">${c.tabSub}</span>
+                <span class="rail-name">${c.tabName}</span>
+              </button>`;
+  }).join("")}
+        </div>
+
+        <article id="castDetailPanel" class="panel" aria-live="polite"></article>
+      </div>
+    </section>
+
+    <section id="sec-a-arc" class="section-block">
+      <div class="section-head">
+        <p class="kicker">FIVE-ISLAND SYNCHRONIZATION</p>
+        <h2 class="section-title">五岛剧情、装备与伏笔同步推进总表</h2>
+        <p class="section-intro">
+          当前高亮行随上方所选角色动态联动，便于快速核对每位 NPC 的首次登场、成长接力与终局回收节点。
+        </p>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>海岛阶段</th>
+              <th>70% 表层喜剧与玩法考题</th>
+              <th>载具 / 科技 / 魔导推进</th>
+              <th>30% 暗线与伏笔节点</th>
+            </tr>
+          </thead>
+          <tbody id="islandArcBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-a-fusion" class="section-block">
+      <div class="section-head">
+        <p class="kicker">TECH HARDWARE × MYSTERY FUSION</p>
+        <h2 class="section-title">熊铁匠科技顶点 × 大师鸥神秘侧跨界融合</h2>
+        <p class="section-intro">
+          不另造割裂的“纯法杖独立数值树”，而是让熊铁匠的硬核军火锻造与大师鸥“神秘侧触类旁通科技”的附魔/灌注形成双轨互补，严格遵循单槽改件与清爽经济原则。
+        </p>
+      </div>
+
+      <div class="split-2">
+        <article class="card">
+          <p class="kicker" style="margin-bottom:4px;">TRACK A · 熊铁匠（硬核科技硬件）</p>
+          <h3 class="card-title">从实弹改件一路点满到能量武器顶点</h3>
+          <p class="card-body" style="margin-bottom:14px;">
+            第一岛免费手枪与单槽「破裂钳」起步，随着怪物因终点污染不断突破生物常识，熊铁匠的打铁炉逐岛升级为高初速步枪、电鳗蓄能原型，最终抵达等离子 / 轨道能量炮顶点。
+          </p>
+          <ul class="clean-list">
+            <li><strong>核心职责：</strong>提供高可靠机械结构、炮膛倍率与能源核心。</li>
+            <li><strong>人格张力：</strong>桑丘式务实吐槽，只收枪械成本价、改件免费但严守单槽取舍。</li>
+          </ul>
+        </article>
+
+        <article class="card card-surface">
+          <p class="kicker kicker-warm" style="margin-bottom:4px;">TRACK B · 大师鸥（神秘侧触类旁通科技）</p>
+          <h3 class="card-title">火属性附魔步枪 × 魔法灌注能量武器</h3>
+          <p class="card-body" style="margin-bottom:14px;">
+            想去码头整点薯条的多流派真宗师，精通正统魔法、神秘学与受污染神学。它看透能量回路与神秘学导流阵的底层同源性，直接给实弹枪械附魔，并向顶配能量炮灌注神学铭文。
+          </p>
+          <ul class="clean-list">
+            <li><strong>常规附魔：</strong>火属性附魔步枪（持续灼烧 + 爆燃溅射 + 烤半熟海怪彩蛋）、雷/冰/深渊变体。</li>
+            <li><strong>顶配灌注：</strong>奥术折射追猎、受污染神学超载破甲，让纯人流与人船流在困难后期实现质变。</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="sec-a-magic-npcs" class="section-block">
+      <div class="section-head">
+        <p class="kicker">MAGIC NPC ARCHETYPE EVALUATION</p>
+        <h2 class="section-title">魔法战力 NPC 三套候选原型与定案对比</h2>
+        <p class="section-intro">
+          经与熊铁匠化学反应、跨流派魔导×科技契合度及资产制作成本综合评估，最终确立「大师鸥」为核心定案，同时保留两套备选原型归档备查。
+        </p>
+      </div>
+
+      <div class="seg-bar" role="tablist" aria-label="切换魔法 NPC 原型">
+        ${MAGIC_TABS.map(
+    (t) => `
+            <button type="button" class="seg-btn ${t.id === activeMagic ? "is-active" : ""}"
+                    role="tab" aria-selected="${t.id === activeMagic}" data-magic="${t.id}">
+              ${t.label}
+            </button>`
+  ).join("")}
+      </div>
+
+      <article id="magicNpcPanel" class="panel" style="margin-bottom:24px;" aria-live="polite"></article>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>候选魔法 NPC</th>
+              <th>人设与记忆点</th>
+              <th>与熊铁匠化学反应</th>
+              <th>体系融合度</th>
+              <th>美术与实现成本</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${MAGIC_NPC_ROWS.map(
+    (r, i) => `
+                <tr class="${i === 0 ? "is-highlighted" : ""}">
+                  <td>${r.name}</td>
+                  <td>${r.persona}</td>
+                  <td>${r.chemistry}</td>
+                  <td>${r.fusion}</td>
+                  <td>${r.cost}</td>
+                </tr>`
+  ).join("")}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  `;
+  function renderToneCards() {
+    container.querySelector("#toneCardsHost").innerHTML = SCHEME_A_TONE_CARDS.map((card) => {
+      const dimComedy = toneMode === "mystery" ? "tone-dimmed" : "";
+      const dimMystery = toneMode === "comedy" ? "tone-dimmed" : "";
+      return `
+        <article class="card">
+          <p class="meta-line" style="margin:0 0 6px;">${card.meta}</p>
+          <h3 class="card-title" style="margin-bottom:14px;">${card.title}</h3>
+          <div class="kv-list">
+            <div class="tone-col-comedy ${dimComedy}">
+              <p class="kv-label" style="color:var(--accent-warm);">70% 表层 · 堂吉诃德喜剧</p>
+              <p class="kv-text">${card.surface}</p>
+            </div>
+            <div class="tone-col-mystery ${dimMystery}">
+              <p class="kv-label" style="color:var(--accent);">30% 底层 · 轻污染悬疑</p>
+              <p class="kv-text">${card.depth}</p>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join("");
+  }
+  function renderCastDetail() {
+    const c = SCHEME_A_CAST[activeCast];
+    container.querySelector("#castDetailPanel").innerHTML = `
+      <div class="panel-header">
+        <div>
+          <p class="meta-line" style="margin:0 0 6px;">${c.meta}</p>
+          <h3 class="panel-title">${c.title}</h3>
+        </div>
+      </div>
+
+      <div class="prose" style="margin-bottom:20px;">
+        <p>${c.body}</p>
+      </div>
+
+      <div class="split-2" style="margin-bottom:20px;">
+        <div class="tone-col-comedy">
+          <p class="kv-label" style="color:var(--accent-warm);">70% 喜剧表层</p>
+          <p class="kv-text">${c.surface}</p>
+        </div>
+        <div class="tone-col-mystery">
+          <p class="kv-label" style="color:var(--accent);">30% 真相暗线</p>
+          <p class="kv-text">${c.depth}</p>
+        </div>
+      </div>
+
+      <div class="diagnosis-box" style="white-space:pre-line;">
+        <p class="kv-label" style="margin-bottom:6px;">代表性碎片台词样例</p>${c.dialogue}
+        <div style="margin-top:10px;font-size:0.84rem;color:var(--ink-muted);">${c.dialogueNote}</div>
+      </div>
+    `;
+    container.querySelector("#islandArcBody").innerHTML = ISLAND_ARC_ROWS.map((row) => {
+      const hit = row.tags.includes(activeCast);
+      return `
+        <tr class="${hit ? "is-highlighted" : ""}">
+          <td>${row.stage}</td>
+          <td>${row.comedy}</td>
+          <td>${row.gear}</td>
+          <td>${row.mystery}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+  function renderMagicPanel() {
+    const m = MAGIC_NPCS[activeMagic];
+    container.querySelector("#magicNpcPanel").innerHTML = `
+      <div class="panel-header">
+        <div>
+          <p class="meta-line" style="margin:0 0 6px;">${m.meta}</p>
+          <h3 class="panel-title">${m.title}</h3>
+        </div>
+        <span class="mono" style="font-size:0.82rem;color:var(--accent);">${m.verdictRight}</span>
+      </div>
+
+      <div class="prose" style="margin-bottom:20px;">
+        <p>${m.premise}</p>
+      </div>
+
+      <div class="grid-2">
+        ${m.mechanisms.map(
+      (item) => `
+              <div class="kv-block" style="padding-top:12px;">
+                <p class="kv-label">${item.label}</p>
+                <p class="kv-text">${item.text}</p>
+              </div>`
+    ).join("")}
+      </div>
+
+      <div class="diagnosis-box" style="margin-top:20px;">
+        <strong>评估结论：</strong>${m.verdictLeft}
+      </div>
+    `;
+  }
+  renderToneCards();
+  renderCastDetail();
+  renderMagicPanel();
+  container.addEventListener("click", (e) => {
+    const toneBtn = e.target.closest("[data-tone]");
+    if (toneBtn) {
+      toneMode = toneBtn.dataset.tone;
+      container.querySelectorAll("[data-tone]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.tone === toneMode);
+      });
+      renderToneCards();
+      return;
+    }
+    const castBtn = e.target.closest("[data-cast]");
+    if (castBtn) {
+      activeCast = castBtn.dataset.cast;
+      container.querySelectorAll("[data-cast]").forEach((b) => {
+        const active = b.dataset.cast === activeCast;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderCastDetail();
+      return;
+    }
+    const magicBtn = e.target.closest("[data-magic]");
+    if (magicBtn) {
+      activeMagic = magicBtn.dataset.magic;
+      container.querySelectorAll("[data-magic]").forEach((b) => {
+        const active = b.dataset.magic === activeMagic;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderMagicPanel();
+    }
+  });
+}
+const FAUST_ACTS = [
+  {
+    index: "序幕 · Prologue",
+    name: "天上序幕与约伯式赌约",
+    meta: "序幕 · 天上序幕（Prolog im Himmel）",
+    title: "上帝与梅菲斯特的宇宙赌局",
+    body: "全剧以三层序幕拉开：《献词》回望诗人青春记忆，《舞台序幕》探讨艺术与票房的张力，《天上序幕》则直接仿照《旧约·约伯记》定下全剧基调。三位大天使赞美宇宙运转之际，魔鬼梅菲斯特闯入天庭嘲弄人类只会用理性活得比牲畜还糟，并向上帝提出赌约：只要准许他引诱学者浮士德，他必能让浮士德堕落、满足于尘土。",
+    theme: "上帝断言：“人只要奋斗，就难免迷误。”宇宙允许魔鬼存在，因为人类太容易沉溺安逸，需要一个不断挑拨、否定与刺激的同伴迫使他向前。",
+    contract: "此时赌约在天庭立下，浮士德尚不知情；上帝已提前给出了精神预言——恶无法最终压倒持续向上的生命冲动。",
+    quote: "“凡人只要在奋斗，就难免会迷途。” —— 天主"
+  },
+  {
+    index: "第一部 · 上",
+    name: "书斋绝望、召唤地灵与血契",
+    meta: "第一部 · 书斋、城门外与签订契约",
+    title: "学院理性的破产与血字契约",
+    body: "皓首穷经的浮士德攻遍哲学、法学、医学与神学，却痛感自己依然一无所知、活在书堆与骷髅中间。他试图借助魔法召唤“地灵”拥抱宇宙生机，却因气度悬殊被地灵斥退，万念俱灰几乎服毒自尽，幸被复活节钟声唤回人间。城外散步时一只黑狗尾随他回书斋，现身化作梅菲斯特。二人滴血立约：魔鬼今生侍奉他、带他遍尝人生百态，条件是若浮士德有一天沉溺满足、对某一刻喊出停驻，便输掉灵魂。",
+    theme: "“太初有道”被浮士德改译为“太初有为（Im Anfang war die Tat）”，标志着欧洲精神从静观思辨转向现代行动哲学。",
+    contract: "核心赌注正式成立：浮士德赌自己永不会停下脚步，梅菲斯特赌世俗欢愉足以腐化任何高傲的灵魂。",
+    quote: "“假如我对某一瞬间说：请停一停，你真美啊！那时你就可以给我套上枷锁。” —— 浮士德"
+  },
+  {
+    index: "第一部 · 下",
+    name: "格雷琴悲剧与瓦尔普吉斯之夜",
+    meta: "第一部 · 魔厨、格雷琴悲剧与瓦尔普吉斯之夜",
+    title: "小世界里的爱欲、罪疚与救赎",
+    body: "梅菲斯特带浮士德在酒窖戏弄醉汉、在女巫厨房饮药返老还童，随后安排他邂逅纯真少女玛甘泪（格雷琴）。在珠宝诱惑与魔鬼牵线下，两人陷入炽烈爱河，却迅速滑向灾难：格雷琴的母亲误服过量安眠药离世，其兄华伦丁痛斥妹妹并在决斗中被浮士德刺死。浮士德在梅菲斯特怂恿下逃上布罗肯山沉溺于女巫狂欢，惊见幻象后才奔回牢狱营救因溺婴获死刑的格雷琴。格雷琴拒绝向魔鬼屈服，甘愿受死，天音宣告她已得救。",
+    theme: "个人激情若缺乏节制与责任，便会摧毁最纯粹的善；然而格雷琴在绝境中拒绝与恶妥协的道德决断，反过来成为第二部终幕救赎浮士德的伏笔。",
+    contract: "魔鬼试图用爱情与狂欢让浮士德停步，结果爱情化作彻骨的负罪感，反而将浮士德彻底推离“满足”。",
+    quote: "“她被定罪了！”（梅菲斯特）—— “她得救了！”（天上之声）"
+  },
+  {
+    index: "第二部 · 第一至二幕",
+    name: "帝国纸币、母亲女神与试管人",
+    meta: "第二部 · 第一至二幕（宫廷与古典之夜）",
+    title: "纸币炼金术、母亲之渊与试管人演化",
+    body: "醒来后的浮士德被精灵洗去撕心裂肺的创痛，步入“大世界”。在财政破产的帝国宫廷，梅菲斯特教皇帝以地底未挖掘的宝藏作担保发行纸币，制造了短暂的虚假繁荣。皇帝要求一睹希腊绝色海伦娜的真容，浮士德持灼热钥匙只身潜入“母亲女神”的虚空原型界唤出幻影，却因痴迷触碰而昏迷。回到旧实验室，助手瓦格纳造出了纯精神光体“荷蒙库鲁斯”，由它带路飞向古希腊的“古典瓦尔普吉斯之夜”，并在爱琴海群神盛典中撞碎玻璃瓶、融海演化。",
+    theme: "从第一部的幽暗中世纪彻底跨入现代金融政治、古典美学追寻与自然演化哲学，舞台尺度扩展至整个西方文明史。",
+    contract: "魔鬼在希腊古典世界里明显水土不服（他习惯北方的丑陋与罪恶，面对坦荡明朗的希腊裸像与神兽显得局促尴尬）。",
+    quote: "“在你的虚无里，我希望能找到宇宙的一切。” —— 浮士德致梅菲斯特"
+  },
+  {
+    index: "第二部 · 第三幕",
+    name: "海伦娜之恋与古典美的幻灭",
+    meta: "第二部 · 第三幕（海伦娜悲剧）",
+    title: "浪漫骑士与古典美神的幻梦",
+    body: "美神海伦娜自特洛伊归来，为避开墨涅拉俄斯的惩罚躲入浮士德的哥特古堡。北方浪漫骑士与南方古典美神跨越千年结合，隐居于诗意牧歌的阿卡迪亚，生下充满无限活力、仿佛化身诗歌与拜伦精神的儿子“欧福良”。欧福良不顾劝阻拼命攀高飞跃，终如伊卡洛斯般坠落陨灭，呼唤母亲同行；海伦娜拥抱浮士德后消散，只余衣袍化作祥云托起浮士德飞回北方。",
+    theme: "古典美与浪漫激情的联姻虽然璀璨，却无法在现实世界中永恒存续；纯审美的隐居终究会碎裂，人必须带着美的滋养重返现实创造。",
+    contract: "浮士德一度几乎在阿卡迪亚忘却时间，但欧福良的毁灭再次打破静止，把他推向最后也是最宏大的人生阶段。",
+    quote: "“幸福与美貌，从来难以长久相伴。” —— 海伦娜"
+  },
+  {
+    index: "第二部 · 第四至五幕",
+    name: "填海造陆、百年失明与灵魂得救",
+    meta: "第二部 · 第四至五幕（填海与升天）",
+    title: "向大海宣战、忧愁致盲与灵魂获救",
+    body: "看透虚荣的浮士德立志“用堤坝把骄横的大海挡在岸外”，助皇帝打赢内战换来海岸封地，兴修运河港口、开辟新土。百岁高龄时，他为海边挡住视野的菲勒蒙老夫妇小屋心生贪念，致梅菲斯特酿成纵火惨案。深夜，灰衣“忧愁女神”吹瞎了他的双眼，但浮士德听见狐猴挖坟的锹声，误以为是万众开垦沼泽的动工声，在想象“自由土地上自由人民日日赢取自由”的壮景中，说出了“你真美啊，请停一停”并倒下。梅菲斯特以为胜券在握，天使却撒下灼热玫瑰击退群魔，在圣母与格雷琴接引下将浮士德的不朽灵魂带往天界。",
+    theme: "全剧的终极辩证：浮士德向往的是“永不停息的共同奋斗”而非静止享乐，所以他在精神上赢了魔鬼；同时歌德也用老夫妇之死留下对现代性改造自然之代价的沉痛警示。",
+    contract: "契约终局：字面上浮士德喊出了那句话，实质上他是在预见未来无穷的奋斗时闭目——“凡是自强不息者，我们就能救赎他”。",
+    quote: "“唯有每天都去重新赢得自由与生存的人，才配享有自由与生存。” —— 浮士德临终独白"
+  }
+];
+const FAUST_MYTHS = [
+  {
+    category: "biblical",
+    meta: "圣经与基督教 · 天上序幕",
+    title: "《约伯记》式天庭赌约",
+    origin: "原型出处：《旧约·约伯记》耶和华与撒旦的对话",
+    desc: "上帝允许梅菲斯特在尘世任意引诱“我的仆人浮士德”。与中世纪严酷的审判者不同，歌德笔下的上帝深信“善良的人在幽暗冲动中，终会意识到正道”，把魔鬼纳入促使人类保持警醒的宇宙秩序之中。",
+    symbol: "奠定全剧的哲学高度——犯错是探索的必然代价，真正的堕落不是迷失，而是停滞。"
+  },
+  {
+    category: "alchemy",
+    meta: "炼金术与自然哲学 · 第一部",
+    title: "地灵（Erdgeist）与生命织机",
+    origin: "原型出处：文艺复兴自然魔法与诺查丹玛斯秘典",
+    desc: "浮士德在书斋翻开秘典，先望见“大宇宙符号”却自感无法触及，遂召唤“地灵”。地灵在烈焰中现身，宣告自己在“生潮与业浪中上下穿梭，在时间的织机上为神明编织活的衣裳”，随即斥退尚囿于书本的浮士德。",
+    symbol: "象征脱离枯燥经院理性的磅礴生命力，也埋下浮士德宁可投身血肉尘世也要追求行动的种子。"
+  },
+  {
+    category: "germanic",
+    meta: "日耳曼民俗传说 · 第一部",
+    title: "黑卷毛狗、五芒星与魔厨返童",
+    origin: "原型出处：16 世纪《浮士德博士传》与中世纪驱魔民俗",
+    desc: "梅菲斯特化身一只绕圈吐火的黑狗潜入书斋，却被门槛上画歪了一角的五芒星（德鲁伊之足）困住，最后叫来老鼠啃破缺口才脱身；随后带浮士德去女巫厨房饮下返老还童药，在魔镜中初见女性之美。",
+    symbol: "用荒诞、带黑色幽默的民俗魔幻消解神学的肃穆，赋予梅菲斯特狡黠的“魔鬼喜剧人”气质。"
+  },
+  {
+    category: "germanic",
+    meta: "日耳曼民俗传说 · 第一部",
+    title: "瓦尔普吉斯之夜（布罗肯山）",
+    origin: "原型出处：德国哈茨山 4 月 30 日女巫春夜集会传说",
+    desc: "在格雷琴身陷绝境之际，梅菲斯特把浮士德拉上云雾缭绕的布罗肯山，参加群魔乱舞的狂欢宴，妄图用赤裸的感官纵欲抹去他的良知。然而浮士德却在迷乱人群中看见颈绕红线的格雷琴幻影，瞬间惊醒。",
+    symbol: "北方哥特式的混乱与肉欲迷狂达到顶点，并与第二部澄明的“古典瓦尔普吉斯之夜”构成镜像对照。"
+  },
+  {
+    category: "greek",
+    meta: "古希腊罗马神话 · 第二部第一幕",
+    title: "母亲女神（Die Mütter）",
+    origin: "原型出处：普鲁塔克《玛尔凯卢斯传》西西里圣地传说",
+    desc: "为了向皇帝召唤海伦娜的幻影，连梅菲斯特都心生敬畏，只能交出一把发光灼热的钥匙，让浮士德独自坠入没有空间、没有时间、万物原型沉浮的“母亲女神”深渊，取回三脚祭鼎。",
+    symbol: "融汇柏拉图“理念世界”与原型潜意识，象征人类创造力必须潜入虚无之渊才能唤出永恒形式。"
+  },
+  {
+    category: "alchemy",
+    meta: "炼金术与自然哲学 · 第二部第二幕",
+    title: "荷蒙库鲁斯（试管人）",
+    origin: "原型出处：帕拉塞尔苏斯（Paracelsus）人造小人炼金术",
+    desc: "浮士德的助手瓦格纳在蒸馏瓶中合成了通体发光、拥有极高智慧却毫无肉身的小人“荷蒙库鲁斯”。他不甘永远活在玻璃瓶里，最终在爱琴海神祭典中冲向海仙女加拉忒亚的贝壳车，撞碎瓶身融入大海，从最低等的海洋生命开始演化。",
+    symbol: "直接寄托歌德的“水成论”与自然演化观——纯粹理智必须回归海洋与自然生成，方能获得真正生命。"
+  },
+  {
+    category: "greek",
+    meta: "古希腊罗马神话 · 第二部第二至三幕",
+    title: "古典瓦尔普吉斯之夜、海伦娜与欧福良",
+    origin: "原型出处：荷马史诗《伊利亚特》、希腊神兽与伊卡洛斯神话",
+    desc: "斯芬克斯、狮鹫、塞壬、半人马喀戎与海神涅柔斯齐聚法萨利亚平原与爱琴海，引渡浮士德进入古典世界。北方骑士浮士德与希腊绝美象征海伦娜结合，生下飞跃攀高却如伊卡洛斯般坠毁的精灵之子“欧福良”（影射诗人拜伦），海伦娜随之化作云雾，只留衣袍托起浮士德。",
+    symbol: "象征北方浪漫主义与南方古典主义的伟大联姻，也宣告人不能永居审美乌托邦，必须重返现实行动。"
+  },
+  {
+    category: "greek",
+    meta: "古希腊罗马神话 · 第二部第五幕",
+    title: "菲勒蒙与鲍息斯之死",
+    origin: "原型出处：古罗马诗人奥维德《变形记》第八卷",
+    desc: "在奥维德原典里，这对清贫慈祥的老夫妇因热情款待微服的宙斯与赫尔墨斯而免于洪水并得永生连理树；但在《浮士德》中，他们海边的小教堂与菩提树挡住了百年浮士德填海大业的视野，浮士德一念私欲命人迁走他们，结果梅菲斯特放火将二老与旅人活活烧死。",
+    symbol: "极其冷峻的现代性预警——连最古老的敬神与仁爱田园，都可能在宏大改造自然的雄心下化作焦土。"
+  },
+  {
+    category: "biblical",
+    meta: "圣经与基督教 / 民俗 · 终幕",
+    title: "忧愁女神与“永恒女性”的接引",
+    origin: "原型出处：罗马拟人寓言（Cura）、中世纪圣母赞美诗与柏拉图爱欲论",
+    desc: "黑烟中走出四位灰衣老妇（匮乏、负债、焦虑、忧愁），只有“忧愁”穿过钥匙孔吹瞎浮士德双眼，反使他“内心却亮起更耀眼的光”。浮士德倒下后，天使撒下灼烧魔鬼的爱之玫瑰夺走其不朽灵魂，在崇高圣母与忏悔少女格雷琴的引领下不断上升。",
+    symbol: "“永恒女性”并非单指爱情，而是宇宙中慈悲、包容、吸引人类超越自私与局限的向上之力。"
+  }
+];
+const FAUST_BRIDGES = [
+  {
+    kicker: "启示 01 · 契约与代价（对应熊铁匠与改件哲学）",
+    title: "力量永远是“交换”，而不是白给的数值膨胀",
+    text: "浮士德每跨入一个新境界都要支付不可逆的代价。你们拍板的枪械改件原则（必带 Tradeoff、每枪固定 1 槽、永不售卖）天然契合“契约感”：熊铁匠可以带一点“海岛梅菲斯特”的幽默狡黠——“想打穿钳将军的硬壳？可以，但你得交出两发弹匣的容错。”"
+  },
+  {
+    kicker: "启示 02 · 何时止步的赌局（对应第二岛满载与追猎者）",
+    title: "把“请停一停”的诱惑做成可玩的返航抉择",
+    text: "浮士德与魔鬼赌的是“人会不会在满足中停滞”，而《如何开船》第二岛最精彩的设计正是满载渔获引来血迹追猎者：多捞一网还是见好就收？死守货仓还是抛货保命？建议在第二岛黑板便签里直接点破这层“贪念与止步”的赌局味，让机制自带宿命喜剧感。"
+  },
+  {
+    kicker: "启示 03 · 填海与海洋演化（对应五岛推进与终战升空）",
+    title: "从岸滩篝火到云端风暴的“浮士德式突围”",
+    text: "晚年浮士德以筑堤填海对抗无序汪洋，试管人荷蒙库鲁斯借海洋开启演化；《如何开船》的 5 座岛同样是一条人类不断突破载具与自然边界的弧线——木杆 → 木舟 → 帆船 → 熔岩装甲车 → 雾海炮船 → 第五岛全员升空迎战风暴首领。"
+  },
+  {
+    kicker: "启示 04 · 魔鬼的喜剧化（对应兔子教练的狡猾人设）",
+    title: "最好的引路人往往带点“坏心思”",
+    text: "歌德之所以让梅菲斯特成为文学史最迷人的角色，是因为他既毒舌又务实，嘴上嘲讽人类、行动上却不断推着主角往前走。兔子教练完全不必做成平淡的工具人说明书：让它像一只精明嘴碎的小魔鬼，一边卖你蜜獾召唤物看你挨揍，一边偷偷为你的 10 只野兔隐藏任务鼓掌。"
+  }
+];
+const LITERARY_WORKS = [
+  {
+    id: "zhuangzi",
+    num: "01",
+    group: "cn-classic",
+    groupLabel: "中国古典",
+    title: "《庄子》",
+    author: "庄周",
+    era: "战国",
+    motif: "逍遥 · 齐物 · 打破边界",
+    kernel: "以寓言神话拆解世俗功利与是非执念，在“无用之用”和“物化”中抵达精神绝对自由。",
+    plot: "全书并非线性故事，而是以汪洋恣肆的寓言连缀而成：北冥巨鱼化鲲鹏搏扶摇而上九万里，庖丁游刃十九年解牛如奏乐，庄周梦为蝴蝶不知蝶梦周，混沌被好心朋友日凿一窍七日而死。",
+    essence: "庄子直击人类最隐蔽的傲慢——用狭隘的“有用/无用、大小、生死、是非”去裁剪宇宙。所谓“逍遥”不是逃避现实，而是拆掉心里那道功利标尺，顺应万物本然的节奏。",
+    archetype: "鲲鹏化羽（尺度跃迁）、混沌凿七窍（文明规训破坏本真）、庄周梦蝶（主客体消融）。",
+    gameInsight: "极适合启发奇观尺度与反功利彩蛋设计：比如让玩家以为“毫无用处”的海岸细节或隐藏互动，最终成为破局或会心一笑的钥匙。",
+    quote: "“天地与我并生，而万物与我为一。”"
+  },
+  {
+    id: "xiyouji",
+    num: "02",
+    group: "cn-classic",
+    groupLabel: "中国古典",
+    title: "《西游记》",
+    author: "吴承恩",
+    era: "明代",
+    motif: "修心 · 叛逆与收束",
+    kernel: "神魔取经外壳下，是一部关于“降伏心猿意马”的自我克制寓言，亦是自由野性步入体制秩序的双重变奏。",
+    plot: "石猴孙悟空出世学艺、大闹天宫而被压五行山，五百年后戴上紧箍随唐僧西行，与猪八戒、沙僧、白龙马历经九九八十一难，过火焰山、辨真假美猴王，最终取得真经修成正果。",
+    essence: "全书张力来自两极碰撞：前七回极力礼赞冲破天庭威权的野生生命力，后九十三回则借妖怪与紧箍剖析欲望、嫉妒、自我分裂（六耳猕猴即心魔）如何被磨砺成真正的定力。",
+    archetype: "仙石孕猴（创世神胎）、紧箍咒（外在律令内化为自律）、九九八十一难（英雄历险试炼环）。",
+    gameInsight: "经典的小队合作模板：每个角色都有明显缺陷（急躁、贪吃、迂腐、木讷），恰恰靠互补与不断踩坑完成漫长远征。",
+    quote: "“心生，种种魔生；心灭，种种魔灭。”"
+  },
+  {
+    id: "shuihuzhuan",
+    num: "03",
+    group: "cn-classic",
+    groupLabel: "中国古典",
+    title: "《水浒传》",
+    author: "施耐庵",
+    era: "元末明初",
+    motif: "江湖义气 · 忠义悖论",
+    kernel: "以星宿下凡包装草莽反抗，在“逼上梁山”的江湖乌托邦与“招安忠君”的宿命悲剧之间撕开乱世裂痕。",
+    plot: "高俅专权、官逼民反，林冲、鲁智深、武松、宋江等一百单八位好汉先后聚义水泊梁山，劫生辰纲、大破官军；宋江将“聚义厅”改为“忠义堂”并接受朝廷招安，南征方腊后好汉十去七八，最终饮毒酒收场。",
+    essence: "《水浒传》最锋利处不在打打杀杀，而在“义”与“忠”的结构性冲突：底层反叛者渴望被正统承认，结果亲手把自己创建的自由江湖献祭给了腐朽秩序。",
+    archetype: "伏魔殿误放一百单八魔星（宿命天命观）、水泊孤岛（法外乌托邦）、石碣受天文（排座次的礼法重构）。",
+    gameInsight: "非常适合做群像阵营冲突与基地演变：当据点从小篝火扩张成庞大船屋，内部秩序与最初的自由野性必然产生戏剧张力。",
+    quote: "“四海之内，皆兄弟也。”"
+  },
+  {
+    id: "hongloumeng",
+    num: "04",
+    group: "cn-classic",
+    groupLabel: "中国古典",
+    title: "《红楼梦》",
+    author: "曹雪芹",
+    era: "清代",
+    motif: "繁华幻灭 · 大悲真假",
+    kernel: "借顽石历劫与仙草还泪的神话框景，写尽家族倾覆与青春凋零，在“真假难辨”的尘世里留存对一切有情众生的悲悯。",
+    plot: "女娲补天遗石幻化通灵宝玉随贾宝玉降世，与前世受其灌溉之恩的绛珠仙草（林黛玉）重逢于荣国府大观园。全书以细腻笔触摹写贵族鼎盛时的诗社欢宴与底层暗流，直至抄家败落、黛玉泪尽、宝玉出家，归于白茫茫大地真干净。",
+    essence: "它超越了才子佳人或家族兴衰史，直指生命最痛的真相：一切美好皆具脆弱性与短暂性，但明知终将落空仍全心投入情意，正是人类最高贵的悲剧。",
+    archetype: "女娲遗石（被体系拒绝的局外人）、木石前盟（还泪宿命）、太虚幻境与风月宝鉴（欲望正反两面镜）。",
+    gameInsight: "提醒创作者“表里双层结构”的威力：日常欢闹越鲜活温暖，背后的失去与转折就越有穿透力。",
+    quote: "“假作真时真亦假，无为有处有还无。”"
+  },
+  {
+    id: "aqzhengzhuan",
+    num: "05",
+    group: "cn-modern",
+    groupLabel: "中国现当代",
+    title: "《阿Q正传》",
+    author: "鲁迅",
+    era: "1921",
+    motif: "精神胜利 · 国民性讽刺",
+    kernel: "用极度克制的喜剧笔法解剖弱者在屈辱中自我麻醉的心理机制，揭示缺乏灵魂觉醒的变革如何沦为换汤不换药的闹剧。",
+    plot: "未庄雇农阿Q无姓无家，受赵太爷与假洋鬼子欺辱，却总能借“儿子打老子”或欺负更弱者（小尼姑）瞬间获得心理胜利。辛亥革命风声传来，阿Q幻想趁乱发财抢女人，终被旧乡绅摇身一变的“新政权”当作抢劫替罪羊拉去枪毙，临死前还遗憾自己画的圆圈不够圆。",
+    essence: "“精神胜利法”不仅是特定时代的病灶，更是全人类面对无力感时通用的防御幻觉——用幻想替代反抗，反而亲手加固了压迫自己的牢笼。",
+    archetype: "未庄（封闭守旧的微缩社会）、画不圆的圆圈（麻木至死的荒诞符号）。",
+    gameInsight: "高明的讽刺喜剧不需要居高临下的说教，只要让角色极其认真地执行一套荒诞逻辑，笑声之后自然浮现寒意。",
+    quote: "“他觉得他是第一个能够自轻自贱的人，除了‘自轻自贱’不算外，余下的就是‘第一个’。”"
+  },
+  {
+    id: "weicheng",
+    num: "06",
+    group: "cn-modern",
+    groupLabel: "中国现当代",
+    title: "《围城》",
+    author: "钱锺书",
+    era: "1947",
+    motif: "进退悖论 · 欲望错位",
+    kernel: "以战乱年代知识分子的漫游与婚姻为棱镜，冷峻而机智地道出人类欲望的永恒困境——困住人的从来是欲望本身。",
+    plot: "留洋青年方鸿渐买了一张克莱登大学假博士文凭回国，在船上、上海、赴内地三闾大学的漫长旅途中，周旋于苏文纨、唐晓芙、孙柔嘉之间。他既无力融入庸俗世故，又缺乏真正坚守理想的勇气，婚后琐碎争吵彻底磨灭温情，在破晓钟声里陷入彻底孤寂。",
+    essence: "“围城”远不止指向婚姻，而是所有人类追求的通病：未得时赋予它无限光环，得到后只看见庸常磨损，于是永远在“冲进去”与“逃出来”之间疲于奔命。",
+    archetype: "克莱登假文凭（现代社会体面包装的荒谬）、围城意象（欲望与幻灭的循环结构）。",
+    gameInsight: "极佳的对白写作范本：用密集精准的比喻和人物间微妙的虚荣心制造喜剧节奏，少量文字就能立住鲜活人设。",
+    quote: "“城外的人想冲进去，城里的人想逃出来。”"
+  },
+  {
+    id: "huozhe",
+    num: "07",
+    group: "cn-modern",
+    groupLabel: "中国现当代",
+    title: "《活着》",
+    author: "余华",
+    era: "1992",
+    motif: "苦难承受 · 生命韧性",
+    kernel: "剥除财富、尊严、宏大叙事与所有至亲之后，赤裸呈现人类最底层也最震撼的本能——人是为了活着本身而活着。",
+    plot: "地主少爷徐福贵年轻时嗜赌败光家产，却阴差阳错躲过厄运。此后数十年间，他历经抓壮丁、饥荒与时代动荡，眼睁睁看着父母、儿子有庆、女儿凤霞、妻子家珍、女婿二喜与外孙苦根接连离世，晚年买下一头同样叫“福贵”的老牛，在夕阳田野里平静讲述一生。",
+    essence: "余华拒绝把苦难美化为励志鸡汤，也拒绝陷入虚无崩塌：福贵的伟大在于毫无怨怼地接纳命运给予的一切重击，把“活下去”本身变成对无常世界最沉默的胜利。",
+    archetype: "同名老牛（孤身一人后与天地万物的相互陪伴）、田野暮色（剥尽繁华后的生命底色）。",
+    gameInsight: "教会叙事者做“减法”：剥离过度修饰的煽情，用极度平实的口吻呈现失去与坚守，情感后劲反而最强。",
+    quote: "“人是为活着本身而活着的，而不是为了活着之外的任何事物所活着。”"
+  },
+  {
+    id: "santi",
+    num: "08",
+    group: "cn-modern",
+    groupLabel: "中国现当代",
+    title: "《三体》",
+    author: "刘慈欣",
+    era: "2006–2010",
+    motif: "宇宙尺度 · 文明存续",
+    kernel: "将物理公理与生存博弈推向宇宙极限，在宏大冷峻的“黑暗森林”中逼问人类：生存第一，还是人性与文明尊严第一？",
+    plot: "天体物理学家叶文洁因绝望向三体星系发出坐标，引发四百年后外星舰队入侵危机。人类以“面壁计划”抗衡智子封锁，罗辑悟出黑暗森林法则建立威慑；程心接任执剑人后因人性善意导致威慑崩塌，太阳系最终遭歌者文明“二向箔”降维打击，人类火种逃向星海与归零重启的宇宙。",
+    essence: "作品把道德问题从个体提升到物种与宇宙学维度：当“兽性”能换取生存而“人性”可能招致灭绝，文明究竟为何而战？这正是刘慈欣留给现代人的终极思想实验。",
+    archetype: "三体乱纪元（不可预测的自然宿命）、黑暗森林（宇宙级囚徒困境）、二向箔（高维法则对低维世界的冷漠碾压）。",
+    gameInsight: "顶级的规则驱动叙事示范：只设两条极简公理（生存需要 + 猜疑链），就能自动推演出一整部跌宕起伏的史诗冲突。",
+    quote: "“给岁月以文明，而不是给文明以岁月。”"
+  },
+  {
+    id: "odyssey",
+    num: "09",
+    group: "west-classic",
+    groupLabel: "欧美古典与近代",
+    title: "《奥德赛》",
+    author: "荷马",
+    era: "约公元前 8 世纪",
+    motif: "海洋远航 · 归乡与智谋",
+    kernel: "以凡人智谋与归乡执念对抗神明怒火与汪洋诱惑，确立了西方文学“拒绝神赐永生、选择凡间归途”的航海英雄原型。",
+    plot: "特洛伊战争结束后，伊萨卡国王奥德修斯海上漂泊十年：巧计刺瞎独眼巨人波吕斐摩斯、蜡封耳孔绑桅杆聆听塞壬致命歌声、抵御女巫喀耳刻与永生仙女卡吕普索挽留、深入冥府问卜，最终乔装乞丐返乡拉满神弓，剪除求婚者与妻子佩涅洛佩重逢。",
+    essence: "相较《伊利亚特》的暴力荣光，《奥德赛》歌颂的是“巧智（Metis）”与忍耐——主角宁可做凡人回到多石的小岛，也不要没有记忆与苦痛的永恒仙境。",
+    archetype: "塞壬之歌（诱惑与自控的边界）、波塞冬海怒（海洋作为不可驯服的神力）、“无人（Nobody）”智计。",
+    gameInsight: "与《如何开船》血脉最近的古典祖师：每一座岛屿都是一次独立生态考题，真正的胜利是带着收获与队友平安回港。",
+    quote: "“告诉我吧，缪斯，那位足智多谋的英雄，在攻破特洛伊圣城之后四处漂泊的经历。”"
+  },
+  {
+    id: "divine-comedy",
+    num: "10",
+    group: "west-classic",
+    groupLabel: "欧美古典与近代",
+    title: "《神曲》",
+    author: "但丁",
+    era: "约 1308–1320",
+    motif: "灵魂攀登 · 宇宙道德图",
+    kernel: "构筑严密对称的死后三界宇宙，书写迷失者在理性（维吉尔）与神圣之爱（贝雅特丽齐）引领下由深渊走向星辰的净化之旅。",
+    plot: "三十五岁的但丁在人生中途迷失幽暗森林，遭三头猛兽拦路。古罗马诗人维吉尔奉贝雅特丽齐之托现身，携他穿越层层酷刑的九圈地狱、攀登逐一涤除七宗罪的炼狱高山；在山顶伊甸园，维吉尔隐退，贝雅特丽齐引他升入九重天庭，直面推动太阳与群星的至高之爱。",
+    essence: "《神曲》是中世纪神学与文艺复兴人文精神的交界碑：地狱里的罪人不再是抽象符号，而是有血有肉、连受刑都不失傲骨的鲜活灵魂（如尤利西斯、弗兰切斯卡）。",
+    archetype: "九圈地狱/七层炼狱/九重天（层进式空间叙事）、向导交接（理性的边界与爱的超越）。",
+    gameInsight: "空间即成长的典范：每一层场景的地形、气候与惩罚规则都直接外化一个精神主题，玩家走完地图即走完心理弧线。",
+    quote: "“是爱也，动太阳而移群星。”"
+  },
+  {
+    id: "hamlet",
+    num: "11",
+    group: "west-classic",
+    groupLabel: "欧美古典与近代",
+    title: "《哈姆雷特》",
+    author: "莎士比亚",
+    era: "约 1600",
+    motif: "存在怀疑 · 行动之重",
+    kernel: "在宫廷复仇外壳下剖开现代人的第一次精神分裂——当过度清醒的理性看透世界之腐烂，人该如何克服延宕并承担行动的代价？",
+    plot: "丹麦王子哈姆雷特听闻父王幽灵控诉叔父克劳狄斯弑兄篡位，遂装疯试探真相，借戏班上演《捕鼠器》揭穿奸计。然而他在复仇与怀疑间反复延宕，误杀大臣波洛涅斯、逼疯恋人奥菲莉亚，最终在毒剑与毒酒交织的决斗中与仇敌同归于尽，嘱托好友霍拉旭向世人讲出真相。",
+    essence: "哈姆雷特之所以成为现代意识的原型，是因为他拒绝盲目执行部落式的血亲复仇，而是追问行动本身的正当性与人的存在意义——“这是一个脱节的时代，而我偏偏生来要重整乾坤”。",
+    archetype: "幽灵索命（历史债务）、戏中戏（以虚构逼出真相）、掘墓人与骷髅（死亡抹平一切权贵）。",
+    gameInsight: "揭示了“延宕”的戏剧魔力：不要让主角一开始就毫无犹疑地砍倒 Boss，制造怀疑、道德两难与真假信息，冲突才会立体。",
+    quote: "“生存还是毁灭，这是一个值得考虑的问题。”"
+  },
+  {
+    id: "don-quixote",
+    num: "12",
+    group: "west-classic",
+    groupLabel: "欧美古典与近代",
+    title: "《堂吉诃德》",
+    author: "塞万提斯",
+    era: "1605 / 1615",
+    motif: "理想与现实 · 喜剧英雄",
+    kernel: "以疯狂骑士撞击庸常世界的连串闹剧，反问世人：当高贵理想沦为笑柄，究竟是疯癫的骑士可悲，还是彻底失去梦想的现实更可悲？",
+    plot: "穷乡绅阿隆索沉迷骑士小说，披挂锈甲、骑瘦马罗西南多、带上务实贪吃的农夫桑丘三次出游行侠。他把风车当巨人冲锋、把羊群当敌军、把理发师铜盆当魔盔，屡遭毒打嘲弄却矢志不渝；临终前他终于清醒认清现实，反倒是务实的桑丘哭着哀求他继续去寻找杜尔西内娅。",
+    essence: "塞万提斯发明了现代小说最迷人的双声部：理想主义（堂吉诃德）与实用主义（桑丘）相互嘲讽又彼此浸染，最终在荒诞的失败里升华为震撼人心的尊严。",
+    archetype: "大战风车（以幻想对抗庞大冷酷现实）、瘦高理想家 + 矮胖务实派（世界文学黄金双人组原型）。",
+    gameInsight: "与《如何开船》的喜剧气质高度共振：菜鸟玩家一本正经地拿破木杆、塞尸体进大炮挑战巨兽，正是“堂吉诃德式”的荒诞热血！",
+    quote: "“我虽然疯，却疯得有道理；世人虽然清醒，却清醒得平庸。”（意译精髓）"
+  },
+  {
+    id: "moby-dick",
+    num: "13",
+    group: "west-classic",
+    groupLabel: "欧美古典与近代",
+    title: "《白鲸》",
+    author: "赫尔曼·梅尔维尔",
+    era: "1851",
+    motif: "海洋深渊 · 狂热执念",
+    kernel: "将捕鲸航海升华为形而上学复仇悲剧：人类把宇宙的冷漠与苦难投射为具象巨兽，最终在妄图彻底征服未知自然的狂热中自我吞噬。",
+    plot: "水手以实玛利登上捕鲸船“裴廓德号”，发现断腿船长亚哈早已放弃商业捕鲸，只为向夺去他一条腿的白色巨鲸莫比·迪克复仇。亚哈以狂热意志裹挟多民族船员跨越重洋，无视风暴与同行警告，与白鲸激战三天三夜，终被鱼叉绳索缠颈拖入深海，全船覆没，唯独以实玛利抱棺木生还。",
+    essence: "白鲸之所以是“白色”，正因为它是一张空白的宇宙银幕——既象征纯洁与神性，又象征虚无与残酷。亚哈的悲剧在于把自然本身当成了有恶意的人格敌人。",
+    archetype: "利维坦巨鲸（不可测的深海神兽）、断腿船长（被执念异化的领袖）、棺木救生舟（毁灭中唯一留存的叙事见证者）。",
+    gameInsight: "直接呼应《如何开船》第二岛满载追猎与深海三头鲨战：大海不是温顺的资源池，贪念与执念越深，海面下苏醒的压迫感就越强。",
+    quote: "“叫我以实玛利。”"
+  },
+  {
+    id: "karamazov",
+    num: "14",
+    group: "world-modern",
+    groupLabel: "现代与拉美",
+    title: "《卡拉马佐夫兄弟》",
+    author: "陀思妥耶夫斯基",
+    era: "1880",
+    motif: "信仰怀疑 · 自由与罪责",
+    kernel: "借一桩弑父悬案搭建人类灵魂的终极法庭：如果上帝不存在、如果苦难无法被补偿，人凭借什么克制兽性并学会彼此担责？",
+    plot: "荒淫贪婪的老卡拉马佐夫与长子德米特里争风吃醋并克扣遗产，某夜暴毙家中，所有证据直指长子。实则真正动手的是受二哥伊万“一切皆被允许”思想暗示的私生子仆人。全书在感性的长子、理性的二哥、慈悲的三弟阿辽沙之间展开惊心动魄的灵肉辩论，并在《宗教大法官》一章达到思想巅峰。",
+    essence: "陀氏毫不手软地把最锐利的反神论（伊万因无辜孩童受苦而拒绝进入天堂）写到极致，再让微弱却坚韧的爱（阿辽沙与佐西马长老）去正面迎战虚无。",
+    archetype: "三兄弟人格三分（肉欲冲动 / 冰冷理性 / 慈悲灵性）、《宗教大法官》（自由与面包/安稳的永恒悖论）。",
+    gameInsight: "角色塑造的终极法宝——把同一哲学命题拆成三四个彼此冲突的人物立场，不给廉价答案，让冲突本身发光。",
+    quote: "“如果上帝不存在，那么一切都是被允许的吗？”"
+  },
+  {
+    id: "metamorphosis",
+    num: "15",
+    group: "world-modern",
+    groupLabel: "现代与拉美",
+    title: "《变形记》",
+    author: "弗兰茨·卡夫卡",
+    era: "1915",
+    motif: "现代异化 · 荒诞与抛弃",
+    kernel: "省去一切魔法解释，以冷峻日常白描刺穿现代工具理性：当人丧失劳动与供养功能，亲情与尊严便会迅速剥落，沦为被扫除的“异物”。",
+    plot: "勤勉的推销员格里高尔一觉醒来发现自己变成了一只巨大的甲虫。他第一时间担心的竟不是身体剧变，而是“赶不上火车会丢工作、还不上父亲的债”。随着他无法再赚钱，原本依赖他的父母与妹妹逐渐厌恶恐惧，父亲用苹果砸伤他的背，格里高尔最终在冷漠与饥饿中死去，一家人如释重负去郊游。",
+    essence: "卡夫卡式荒诞的震慑力不在“变成虫子”本身，而在周围世界对此的冷漠消化——真正可怕的不是怪物降临，而是人类把彼此当成工具的习以为常。",
+    archetype: "无因变形（反童话式的现代诅咒）、嵌在背上的烂苹果（亲密关系造成的溃烂创伤）、紧闭的房门（彻底的孤立）。",
+    gameInsight: "反常识设定的黄金法则：不要花三页纸解释为什么发生了荒诞事件，直接把荒诞当成既定事实推进日常反应，张力瞬间翻倍。",
+    quote: "“一天早晨，格里高尔·萨姆沙从不安的睡梦中醒来，发现自己躺在床上变成了一只巨大的甲虫。”"
+  },
+  {
+    id: "hundred-years",
+    num: "16",
+    group: "world-modern",
+    groupLabel: "现代与拉美",
+    title: "《百年孤独》",
+    author: "加西亚·马尔克斯",
+    era: "1967",
+    motif: "宿命循环 · 记忆与孤独",
+    kernel: "以魔幻现实主义浓缩拉美百年的拓荒、战争、资本掠夺与历史遗忘，警示人类：被孤独与重复名字困住的文明终将被飓风抹去。",
+    plot: "布恩迪亚夫妇翻山越岭建立马孔多小镇，家族七代人反复起名为奥雷里亚诺与何塞·阿尔卡蒂奥，在炼金迷狂、三十二次内战、香蕉公司屠杀、四年连绵大雨与失眠症的魔幻奇观里轮回。百年后最后一代破译吉普赛人梅尔基亚德斯的羊皮卷，惊觉全族命运早被写就，长出猪尾巴的婴儿降生，飓风将马孔多从地球抹去。",
+    essence: "看似奇幻浪漫的背后是深沉的历史悲痛：当人们集体患上“失眠遗忘症”、否认广场上的屠杀、在权力与执念中丧失真正去爱的能力，孤独就会变成代代相传的诅咒。",
+    archetype: "失眠症与贴字条（对抗历史失忆）、预言羊皮卷（宿命闭环）、猪尾巴诅咒（封闭内卷的自我毁灭）、漫天黄蝴蝶。",
+    gameInsight: "极佳的“碎片化环境叙事”灵感：用一代代前任留下的诡异遗迹、重复出现的名字与风化字条，让整个岛屿自己讲完百年兴衰。",
+    quote: "“多年以后，面对行刑队，奥雷里亚诺·布恩迪亚上校将会回想起父亲带他去见识冰块的那个遥远的下午。”"
+  }
+];
+const MYTH_FILTERS = [
+  { id: "all", label: "全部九大原型" },
+  { id: "biblical", label: "圣经与基督教" },
+  { id: "greek", label: "古希腊罗马神话" },
+  { id: "germanic", label: "日耳曼民俗" },
+  { id: "alchemy", label: "炼金术与自然哲学" }
+];
+function renderFaust(container, ctx) {
+  let activeAct = 0;
+  let activeMythFilter = "all";
+  container.innerHTML = `
+    ${ctx.renderChapterBar([
+    { href: "#sec-faust-essay", label: "总论与导读" },
+    { href: "#sec-faust-timeline", label: "六幕时间轴" },
+    { href: "#sec-faust-cosmo", label: "四柱神话宇宙观" },
+    { href: "#sec-faust-myths", label: "九大原型图谱" },
+    { href: "#sec-faust-bridges", label: "游戏设计启示" }
+  ])}
+
+    <section id="sec-faust-essay" class="section-block">
+      <div class="section-head">
+        <p class="kicker">LITERARY ARCHETYPE · GOETHE'S FAUST (1772–1832)</p>
+        <h1 class="page-title">歌德《浮士德》主线演进与神话原型解构</h1>
+        <p class="page-lead">
+          历时六十载完成的欧洲精神史诗。从书斋绝望、血字赌约到填海造陆与灵魂升天，歌德把基督教神学、古希腊神话、日耳曼民俗与文艺复兴炼金术熔于一炉，写就“永不满足的现代行动者”原型。
+        </p>
+      </div>
+
+      <div class="essay-layout">
+        <div class="prose">
+          <p class="dropcap">
+            在欧洲文化史上，浮士德最初不过是十六世纪德国市井流传的炼金术士与魔法骗子传说：为了二十四年的荣华与享乐，他将灵魂卖给魔鬼，最终惨遭撕裂堕入地狱。然而歌德花费了几乎整整一生（从二十三岁直到八十三岁临终封稿），把这则中世纪警世故事彻底改写成一部关于人类无限冲动与现代性代价的宏大悲剧。
+          </p>
+          <p>
+            歌德最天才的翻转，在于重新定义了“赌约的条款”。梅菲斯特并不是诱使浮士德行恶就能获胜，恰恰相反，只要浮士德对尘世的任何一刻感到彻底满足、安逸停步，说出那句“请停一停，你真美啊”，他的灵魂就归魔鬼所有。这意味着全剧的真正冲突并不是廉价的善恶二元对立，而是“永不停息的探索与创造”对抗“停滞、庸常与虚无”。
+          </p>
+          <p>
+            也正因此，《浮士德》两部曲构筑了极为罕见的双层空间尺度：第一部聚焦幽暗的中世纪书斋、酒窖、女巫厨房与纯真少女格雷琴的爱情悲剧（小世界）；第二部则猛然撕开帷幕，跨入帝国纸币金融、古希腊爱琴海群神盛典、与美神海伦娜的浪漫结合，直到百岁高龄填海造陆、失明倒下并获永恒救赎（大世界）。
+          </p>
+        </div>
+
+        <aside class="margin-stack" aria-label="侧栏批注">
+          <div class="margin-note">
+            <h4>注 01 · 赌约核心</h4>
+            <p>善恶不是判定胜负的标尺，“是否停止向上奋斗”才是。梅菲斯特本身被上帝设为刺激人类免于昏睡的“否定之灵”。</p>
+          </div>
+          <div class="margin-note">
+            <h4>注 02 · 小世界与大世界</h4>
+            <p>第一部写个体爱欲与负罪感；第二部写政治、金融、美学与改造自然，将个人悲剧放大为整部西方文明史。</p>
+          </div>
+          <div class="margin-note">
+            <h4>注 03 · 与本案互文</h4>
+            <p>停滞于海域者将被污染异化，唯有不断升级航船与战力直冲终点者才能脱身——方案 A 的底层内核正与此遥相呼应。</p>
+          </div>
+        </aside>
+      </div>
+
+      <figure class="pull-quote">
+        <blockquote>
+          “凡是自强不息者，我们就能救赎他。”（Wer immer strebend sich bemüht, den können wir erlösen.）
+        </blockquote>
+        <figcaption>
+          —— 歌德《浮士德》第二部第五幕 · 天使合唱团接引浮士德灵魂升天辞
+        </figcaption>
+      </figure>
+    </section>
+
+    <section id="sec-faust-timeline" class="section-block">
+      <div class="section-head">
+        <p class="kicker">SIX-ACT NARRATIVE TIMELINE</p>
+        <h2 class="section-title">全剧六幕主线与契约状态演变</h2>
+        <p class="section-intro">
+          点击左侧任意阶段，细读该幕剧情梗概、核心主题及浮士德与梅菲斯特赌约的实时天平。
+        </p>
+      </div>
+
+      <div class="rail-layout">
+        <div class="rail-list" role="tablist" aria-label="选择浮士德幕次">
+          ${FAUST_ACTS.map(
+    (act, idx) => `
+              <button type="button" class="rail-item ${idx === activeAct ? "is-active" : ""}"
+                      role="tab" aria-selected="${idx === activeAct}" data-act="${idx}">
+                <span class="rail-idx">${act.index}</span>
+                <span class="rail-name">${act.name}</span>
+              </button>`
+  ).join("")}
+        </div>
+
+        <article id="faustActPanel" class="panel" aria-live="polite"></article>
+      </div>
+    </section>
+
+    <section id="sec-faust-cosmo" class="section-block">
+      <div class="section-head">
+        <p class="kicker">FOUR-PILLAR COSMOLOGY</p>
+        <h2 class="section-title">《浮士德》四柱神话宇宙观</h2>
+        <p class="section-intro">
+          歌德并非单一挪用某种神学，而是将四大文化母题交织成一座垂直对称的精神坐标。
+        </p>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 880 260" role="img" aria-label="浮士德四柱神话宇宙观图示">
+          <rect x="0" y="0" width="880" height="260" rx="8" fill="var(--bg-surface)"/>
+          <g stroke="var(--border-strong)" stroke-width="1.5" stroke-dasharray="4 4">
+            <line x1="250" y1="78" x2="365" y2="122"/>
+            <line x1="250" y1="186" x2="365" y2="142"/>
+            <line x1="630" y1="78" x2="515" y2="122"/>
+            <line x1="630" y1="186" x2="515" y2="142"/>
+          </g>
+
+          <rect x="355" y="90" width="170" height="82" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+          <text x="440" y="124" text-anchor="middle" font-family="var(--font-serif)" font-size="18" font-weight="700" fill="var(--ink-primary)">浮士德精神轴</text>
+          <text x="440" y="148" text-anchor="middle" font-family="var(--font-mono)" font-size="11" fill="var(--accent)">太初有为 · 永不停步</text>
+
+          <g font-family="var(--font-sans)">
+            <rect x="30" y="34" width="220" height="84" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="46" y="58" font-family="var(--font-mono)" font-size="11" fill="var(--accent)">柱 01 · 圣经与基督教</text>
+            <text x="46" y="80" font-size="14" font-weight="700" fill="var(--ink-primary)">天庭赌约与永恒女性</text>
+            <text x="46" y="102" font-size="12" fill="var(--ink-secondary)">约伯记 / 天使玫瑰 / 灵魂救赎</text>
+
+            <rect x="30" y="144" width="220" height="84" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="46" y="168" font-family="var(--font-mono)" font-size="11" fill="var(--accent-warm)">柱 02 · 日耳曼民俗</text>
+            <text x="46" y="190" font-size="14" font-weight="700" fill="var(--ink-primary)">黑狗五芒星与布罗肯山</text>
+            <text x="46" y="212" font-size="12" fill="var(--ink-secondary)">魔厨返童 / 瓦尔普吉斯狂欢夜</text>
+
+            <rect x="630" y="34" width="220" height="84" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="646" y="58" font-family="var(--font-mono)" font-size="11" fill="var(--accent)">柱 03 · 古希腊罗马神话</text>
+            <text x="646" y="80" font-size="14" font-weight="700" fill="var(--ink-primary)">母亲之渊、海伦娜与二老</text>
+            <text x="646" y="102" font-size="12" fill="var(--ink-secondary)">古典审美 / 欧福良坠落 / 变形记</text>
+
+            <rect x="630" y="144" width="220" height="84" rx="6" fill="var(--bg-elevated)" stroke="var(--border-strong)"/>
+            <text x="646" y="168" font-family="var(--font-mono)" font-size="11" fill="var(--status-ok)">柱 04 · 炼金与自然哲学</text>
+            <text x="646" y="190" font-size="14" font-weight="700" fill="var(--ink-primary)">地灵织机与试管人演化</text>
+            <text x="646" y="212" font-size="12" fill="var(--ink-secondary)">荷蒙库鲁斯融海 / 水成演化论</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <section id="sec-faust-myths" class="section-block">
+      <div class="section-head">
+        <p class="kicker">MYTHOLOGICAL ARCHETYPES</p>
+        <h2 class="section-title">九大神话与原型元素按系别检索</h2>
+        <p class="section-intro">
+          按神话源流筛选，细查每一个经典意象的典故出处与象征意义。
+        </p>
+      </div>
+
+      <div class="seg-bar" role="tablist" aria-label="按神话源流筛选">
+        ${MYTH_FILTERS.map(
+    (f) => `
+            <button type="button" class="seg-btn ${f.id === activeMythFilter ? "is-active" : ""}"
+                    role="tab" aria-selected="${f.id === activeMythFilter}" data-myth-filter="${f.id}">
+              ${f.label}
+            </button>`
+  ).join("")}
+      </div>
+
+      <div id="mythCardsHost" class="grid-3"></div>
+    </section>
+
+    <section id="sec-faust-bridges" class="section-block">
+      <div class="section-head">
+        <p class="kicker">CROSS-MEDIA DESIGN INSIGHTS</p>
+        <h2 class="section-title">从《浮士德》回到《如何开船》：四条跨媒介设计启示</h2>
+        <p class="section-intro">
+          文学经典不必照搬台词，将其背后的机制张力转译为玩家手中的取舍与节奏，才能真正赋能游戏。
+        </p>
+      </div>
+
+      <div class="grid-2">
+        ${FAUST_BRIDGES.map(
+    (b) => `
+            <article class="card">
+              <p class="kicker" style="margin-bottom:4px;">${b.kicker}</p>
+              <h3 class="card-title">${b.title}</h3>
+              <p class="card-body">${b.text}</p>
+            </article>`
+  ).join("")}
+      </div>
+    </section>
+  `;
+  function renderActDetail() {
+    const act = FAUST_ACTS[activeAct];
+    container.querySelector("#faustActPanel").innerHTML = `
+      <div class="panel-header">
+        <div>
+          <p class="meta-line" style="margin:0 0 6px;">${act.meta}</p>
+          <h3 class="panel-title">${act.title}</h3>
+        </div>
+      </div>
+
+      <div class="prose" style="margin-bottom:20px;">
+        <p>${act.body}</p>
+      </div>
+
+      <div class="split-2" style="margin-bottom:20px;">
+        <div class="kv-block" style="padding-top:12px;">
+          <p class="kv-label">核心哲学母题</p>
+          <p class="kv-text">${act.theme}</p>
+        </div>
+        <div class="kv-block" style="padding-top:12px;">
+          <p class="kv-label">契约天平状态</p>
+          <p class="kv-text">${act.contract}</p>
+        </div>
+      </div>
+
+      <div class="diagnosis-box" style="font-family:var(--font-serif);font-size:1.02rem;">
+        ${act.quote}
+      </div>
+    `;
+  }
+  function renderMyths() {
+    const items = activeMythFilter === "all" ? FAUST_MYTHS : FAUST_MYTHS.filter((m) => m.category === activeMythFilter);
+    container.querySelector("#mythCardsHost").innerHTML = items.map(
+      (m) => `
+          <article class="card">
+            <p class="meta-line" style="margin:0 0 6px;">${m.meta}</p>
+            <h3 class="card-title">${m.title}</h3>
+            <p style="font-size:0.82rem;color:var(--accent);margin:0 0 10px;">${m.origin}</p>
+            <p class="card-body" style="margin-bottom:12px;">${m.desc}</p>
+            <div class="kv-block" style="padding-top:10px;">
+              <p class="kv-label">象征意味</p>
+              <p style="margin:0;font-size:0.88rem;color:var(--ink-primary);line-height:1.68;">${m.symbol}</p>
+            </div>
+          </article>`
+    ).join("");
+  }
+  renderActDetail();
+  renderMyths();
+  container.addEventListener("click", (e) => {
+    const actBtn = e.target.closest("[data-act]");
+    if (actBtn) {
+      activeAct = Number(actBtn.dataset.act);
+      container.querySelectorAll("[data-act]").forEach((b) => {
+        const active = Number(b.dataset.act) === activeAct;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderActDetail();
+      return;
+    }
+    const filterBtn = e.target.closest("[data-myth-filter]");
+    if (filterBtn) {
+      activeMythFilter = filterBtn.dataset.mythFilter;
+      container.querySelectorAll("[data-myth-filter]").forEach((b) => {
+        const active = b.dataset.mythFilter === activeMythFilter;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderMyths();
+    }
+  });
+}
+const CANON_GROUPS = [
+  { id: "all", label: "全部 16 部" },
+  { id: "cn-classic", label: "中国古典 (4)" },
+  { id: "cn-modern", label: "中国现当代 (4)" },
+  { id: "west-classic", label: "欧美古典与近代 (5)" },
+  { id: "world-modern", label: "现代与拉美 (3)" }
+];
+function renderCanon(container, ctx) {
+  let activeGroup = "all";
+  let query = "";
+  let viewMode = "cards";
+  let selectedId = "don-quixote";
+  container.innerHTML = `
+    ${ctx.renderChapterBar([
+    { href: "#sec-canon-featured", label: "细读卷宗" },
+    { href: "#sec-canon-catalog", label: "检索与目录" }
+  ])}
+
+    <section id="sec-canon-featured" class="section-block">
+      <div class="section-head">
+        <p class="kicker">WORLD LITERARY CANON · 16 ARCHETYPES</p>
+        <h1 class="page-title">十六部中外经典名著与游戏叙事原型库</h1>
+        <p class="page-lead">
+          精选跨越东西方与古今的十六部坐标级名著，提炼其故事主干、思想核心、经典原型与对《如何开船》等互动作品的直接启发。默认定位至与本案喜剧内核高度共振的《堂吉诃德》。
+        </p>
+      </div>
+
+      <article id="canonDossier" class="panel" aria-live="polite"></article>
+    </section>
+
+    <section id="sec-canon-catalog" class="section-block">
+      <div class="section-head">
+        <p class="kicker">CATALOG &amp; INDEX</p>
+        <h2 class="section-title">分类筛选、关键词检索与总表对照</h2>
+        <p class="section-intro">
+          支持按书名、作者、母题或原型关键词实时过滤；点选任意书目即可在上方卷宗区展开完整深度档案。
+        </p>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="seg-bar" style="margin-bottom:0;" role="tablist" aria-label="按文学系别筛选">
+          ${CANON_GROUPS.map(
+    (g) => `
+              <button type="button" class="seg-btn ${g.id === activeGroup ? "is-active" : ""}"
+                      role="tab" aria-selected="${g.id === activeGroup}" data-group="${g.id}">
+                ${g.label}
+              </button>`
+  ).join("")}
+        </div>
+      </div>
+
+      <div class="toolbar-row">
+        <input id="canonSearch" class="search-input" type="search"
+               placeholder="搜索书名、作者、母题或游戏启发（如：堂吉诃德、白鲸、海洋、荒诞）..."
+               aria-label="搜索中外经典名著"/>
+        <div class="reader-tools" role="group" aria-label="切换浏览视图">
+          <button type="button" class="tool-btn is-active" data-view="cards">卡片目录</button>
+          <button type="button" class="tool-btn" data-view="table">速查总表</button>
+        </div>
+      </div>
+
+      <p id="canonCount" class="meta-line" style="margin:0 0 16px;"></p>
+
+      <div id="canonCatalogHost"></div>
+    </section>
+  `;
+  function getFiltered() {
+    const q = query.trim().toLowerCase();
+    return LITERARY_WORKS.filter((w) => {
+      if (activeGroup !== "all" && w.group !== activeGroup) return false;
+      if (!q) return true;
+      const hay = `${w.title} ${w.author} ${w.era} ${w.motif} ${w.kernel} ${w.archetype} ${w.gameInsight}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+  function renderDossier() {
+    const idx = LITERARY_WORKS.findIndex((w2) => w2.id === selectedId);
+    const w = LITERARY_WORKS[idx >= 0 ? idx : 0];
+    const prevIdx = (idx - 1 + LITERARY_WORKS.length) % LITERARY_WORKS.length;
+    const nextIdx = (idx + 1) % LITERARY_WORKS.length;
+    container.querySelector("#canonDossier").innerHTML = `
+      <div class="panel-header">
+        <div>
+          <p class="meta-line" style="margin:0 0 6px;">
+            <span>编号 ${w.num} / 16</span>
+            <span class="meta-sep">·</span>
+            <span>${w.groupLabel}</span>
+            <span class="meta-sep">·</span>
+            <span>${w.author}（${w.era}）</span>
+          </p>
+          <h2 class="panel-title">${w.title}</h2>
+          <p class="panel-sub">${w.motif}</p>
+        </div>
+        <div class="pager-row">
+          <button type="button" class="tool-btn" data-select-work="${LITERARY_WORKS[prevIdx].id}">← 上一部</button>
+          <button type="button" class="tool-btn" data-select-work="${LITERARY_WORKS[nextIdx].id}">下一部 →</button>
+        </div>
+      </div>
+
+      <div class="diagnosis-box" style="margin:0 0 22px;background:var(--accent-soft);border-color:var(--border-strong);">
+        <strong style="color:var(--accent);">一句话内核：</strong>${w.kernel}
+      </div>
+
+      <div class="split-2" style="margin-bottom:20px;">
+        <div class="kv-list">
+          <div class="kv-block">
+            <p class="kv-label">故事主干脉络</p>
+            <p class="kv-text">${w.plot}</p>
+          </div>
+          <div class="kv-block">
+            <p class="kv-label">思想深度剖析</p>
+            <p class="kv-text">${w.essence}</p>
+          </div>
+        </div>
+
+        <div class="kv-list">
+          <div class="kv-block">
+            <p class="kv-label">标志性原型与意象</p>
+            <p class="kv-text">${w.archetype}</p>
+          </div>
+          <div class="kv-block">
+            <p class="kv-label">互动与游戏叙事启示</p>
+            <p class="kv-text">${w.gameInsight}</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="diagnosis-box" style="font-family:var(--font-serif);font-size:1.02rem;">
+        ${w.quote}
+      </div>
+    `;
+  }
+  function renderCatalog() {
+    const list = getFiltered();
+    container.querySelector("#canonCount").textContent = `当前匹配 ${list.length} / ${LITERARY_WORKS.length} 部经典名著 · 点击任意条目切换上方细读卷宗`;
+    const host = container.querySelector("#canonCatalogHost");
+    if (list.length === 0) {
+      host.innerHTML = `<div class="panel panel-tint" style="text-align:center;color:var(--ink-muted);">未找到匹配的书目，请尝试更换关键词或切回“全部 16 部”。</div>`;
+      return;
+    }
+    if (viewMode === "table") {
+      host.innerHTML = `
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>编号与书名</th>
+                <th>作者 / 年代</th>
+                <th>系别</th>
+                <th>核心母题</th>
+                <th>游戏叙事启发</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(
+        (w) => `
+                    <tr class="is-clickable ${w.id === selectedId ? "is-highlighted" : ""}" data-select-work="${w.id}">
+                      <td><span class="mono" style="color:var(--ink-muted);margin-right:6px;">${w.num}</span>${w.title}</td>
+                      <td>${w.author}（${w.era}）</td>
+                      <td>${w.groupLabel}</td>
+                      <td>${w.motif}</td>
+                      <td>${w.gameInsight}</td>
+                    </tr>`
+      ).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+      return;
+    }
+    host.innerHTML = `
+      <div class="grid-4">
+        ${list.map(
+      (w) => `
+              <button type="button" class="work-card ${w.id === selectedId ? "is-selected" : ""}" data-select-work="${w.id}">
+                <span class="meta-line">${w.num} · ${w.groupLabel}</span>
+                <span class="work-card-title">${w.title}</span>
+                <span class="work-card-author">${w.author} · ${w.era}</span>
+                <span class="work-card-hook">${w.motif}</span>
+              </button>`
+    ).join("")}
+      </div>
+    `;
+  }
+  renderDossier();
+  renderCatalog();
+  container.addEventListener("click", (e) => {
+    const groupBtn = e.target.closest("[data-group]");
+    if (groupBtn) {
+      activeGroup = groupBtn.dataset.group;
+      container.querySelectorAll("[data-group]").forEach((b) => {
+        const active = b.dataset.group === activeGroup;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderCatalog();
+      return;
+    }
+    const viewBtn = e.target.closest("[data-view]");
+    if (viewBtn) {
+      viewMode = viewBtn.dataset.view;
+      container.querySelectorAll("[data-view]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.view === viewMode);
+      });
+      renderCatalog();
+      return;
+    }
+    const workEl = e.target.closest("[data-select-work]");
+    if (workEl) {
+      selectedId = workEl.dataset.selectWork;
+      renderDossier();
+      renderCatalog();
+      if (!workEl.closest("#canonDossier")) {
+        const dossier = container.querySelector("#sec-canon-featured");
+        if (dossier) dossier.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  });
+  const searchInput = container.querySelector("#canonSearch");
+  searchInput.addEventListener("input", () => {
+    query = searchInput.value;
+    renderCatalog();
+  });
+}
+const CHAPTERS = [
+  { id: "overview", label: "总览与选型", subtitle: "第一卷 · 方向选型与零成本载体", render: renderOverview },
+  { id: "sandbox", label: "玩法沙盒", subtitle: "第二卷 · 开船挂钩与 TTK 数值沙盒", render: renderSandbox },
+  { id: "scheme-a", label: "方案A深潜", subtitle: "第三卷 · 船长驾校 × 大师鸥魔导科技", render: renderSchemeA },
+  { id: "faust", label: "浮士德考", subtitle: "第四卷 · 《浮士德》六幕与神话宇宙", render: renderFaust },
+  { id: "canon", label: "中外名著", subtitle: "第五卷 · 十六部经典叙事原型库", render: renderCanon }
+];
+const CHAPTER_MAP = Object.fromEntries(CHAPTERS.map((c) => [c.id, c]));
+const appRoot = document.getElementById("appRoot");
+const navEl = document.getElementById("chapterNav");
+const themeBtn = document.getElementById("themeToggle");
+const brandBtn = document.getElementById("brandHome");
+const progressFill = document.getElementById("progressFill");
+let currentRoute = null;
+let readingLarge = false;
+function initPreferences() {
+  try {
+    const savedTheme = localStorage.getItem("hts_folio_theme");
+    if (savedTheme === "dark") {
+      document.documentElement.classList.add("dark");
+    }
+    const savedSize = localStorage.getItem("hts_folio_font_size");
+    if (savedSize === "large") {
+      readingLarge = true;
+      document.documentElement.classList.add("reading-large");
+    }
+  } catch {
+  }
+  syncThemeButton();
+}
+function syncThemeButton() {
+  const isDark = document.documentElement.classList.contains("dark");
+  themeBtn.textContent = isDark ? "日间阅读" : "夜间阅读";
+  themeBtn.setAttribute("aria-pressed", String(isDark));
+}
+function setFontSize(isLarge) {
+  readingLarge = isLarge;
+  document.documentElement.classList.toggle("reading-large", isLarge);
+  try {
+    localStorage.setItem("hts_folio_font_size", isLarge ? "large" : "normal");
+  } catch {
+  }
+  document.querySelectorAll("[data-font-size]").forEach((btn) => {
+    const active = btn.dataset.fontSize === "large" === readingLarge;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+function renderChapterBar(links) {
+  return `
+    <div class="chapter-bar">
+      <nav class="jump-links" aria-label="本卷目录">
+        <span class="jump-label">本卷索引</span>
+        ${links.map((item) => `<a class="jump-link" href="${item.href}">${item.label}</a>`).join("")}
+      </nav>
+      <div class="reader-tools" role="group" aria-label="阅读字号切换">
+        <button type="button" class="tool-btn ${readingLarge ? "" : "is-active"}"
+                data-font-size="normal" aria-pressed="${!readingLarge}">标准字号</button>
+        <button type="button" class="tool-btn ${readingLarge ? "is-active" : ""}"
+                data-font-size="large" aria-pressed="${readingLarge}">舒适大字</button>
+      </div>
+    </div>
+  `;
+}
+function buildChapterFooter(routeId) {
+  const idx = CHAPTERS.findIndex((c) => c.id === routeId);
+  const prev = idx > 0 ? CHAPTERS[idx - 1] : null;
+  const next = idx < CHAPTERS.length - 1 ? CHAPTERS[idx + 1] : null;
+  const footer = document.createElement("nav");
+  footer.className = "chapter-footer";
+  footer.setAttribute("aria-label", "章节翻页");
+  footer.innerHTML = `
+    ${prev ? `<button type="button" class="footer-nav-btn" data-route-nav="${prev.id}">
+             <span class="footer-nav-dir">← 上一专题卷</span>
+             <span class="footer-nav-title">${prev.subtitle}</span>
+           </button>` : "<span></span>"}
+    ${next ? `<button type="button" class="footer-nav-btn is-next" data-route-nav="${next.id}">
+             <span class="footer-nav-dir">下一专题卷 →</span>
+             <span class="footer-nav-title">${next.subtitle}</span>
+           </button>` : ""}
+  `;
+  footer.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-route-nav]");
+    if (btn) navigate(btn.dataset.routeNav);
+  });
+  return footer;
+}
+function mountRoute(routeId, shouldScrollTop = true) {
+  const chapter = CHAPTER_MAP[routeId] || CHAPTER_MAP.overview;
+  if (currentRoute === chapter.id) return;
+  currentRoute = chapter.id;
+  navEl.querySelectorAll("[data-route]").forEach((btn) => {
+    const active = btn.dataset.route === chapter.id;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-current", active ? "page" : "false");
+  });
+  const stage = document.createElement("div");
+  stage.className = "chapter-stage";
+  chapter.render(stage, {
+    navigate,
+    renderChapterBar
+  });
+  stage.appendChild(buildChapterFooter(chapter.id));
+  appRoot.replaceChildren(stage);
+  if (shouldScrollTop) {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
+  scheduleProgressUpdate();
+}
+function navigate(routeId) {
+  const target = CHAPTER_MAP[routeId] ? routeId : "overview";
+  if (window.location.hash !== `#${target}`) {
+    window.location.hash = target;
+  } else {
+    mountRoute(target, true);
+  }
+}
+function parseHashRoute() {
+  const raw = window.location.hash.replace(/^#/, "").trim();
+  return CHAPTER_MAP[raw] ? raw : "overview";
+}
+let rafScheduled = false;
+function updateProgress() {
+  rafScheduled = false;
+  const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+  const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0;
+  progressFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+}
+function scheduleProgressUpdate() {
+  if (!rafScheduled) {
+    rafScheduled = true;
+    window.requestAnimationFrame(updateProgress);
+  }
+}
+navEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-route]");
+  if (btn) navigate(btn.dataset.route);
+});
+brandBtn.addEventListener("click", () => navigate("overview"));
+themeBtn.addEventListener("click", () => {
+  const nextDark = !document.documentElement.classList.contains("dark");
+  document.documentElement.classList.toggle("dark", nextDark);
+  try {
+    localStorage.setItem("hts_folio_theme", nextDark ? "dark" : "light");
+  } catch {
+  }
+  syncThemeButton();
+});
+appRoot.addEventListener("click", (e) => {
+  const fontBtn = e.target.closest("[data-font-size]");
+  if (fontBtn) {
+    setFontSize(fontBtn.dataset.fontSize === "large");
+    return;
+  }
+  const jumpLink = e.target.closest("a.jump-link");
+  if (jumpLink) {
+    const targetId = jumpLink.getAttribute("href");
+    if (targetId && targetId.startsWith("#")) {
+      const targetEl = appRoot.querySelector(targetId);
+      if (targetEl) {
+        e.preventDefault();
+        targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  }
+});
+window.addEventListener("hashchange", () => {
+  const raw = window.location.hash.replace(/^#/, "").trim();
+  if (CHAPTER_MAP[raw]) {
+    mountRoute(raw, true);
+  }
+});
+window.addEventListener("scroll", scheduleProgressUpdate, { passive: true });
+window.addEventListener("resize", scheduleProgressUpdate, { passive: true });
+initPreferences();
+mountRoute(parseHashRoute(), false);
+
+</script>
+</body>
+</html>
