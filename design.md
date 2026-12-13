@@ -4,8 +4,8 @@
 
 | 项目 | 说明 |
 |---|---|
-| 版本 / 状态 | v0.16 · 2026-12-07 · 记录 L-21 渐变速转向与 L-22 蜜獾步态落地（`steer_toward()` / `snap_facing()` / `steer_config()`、`Site` 转向状态、`step(turn_rate, alignment)`、蜜獾四髋节点）、姿态包维持 0.075 s 的决策，以及 `tools/run_checks.ps1` / `tools/check_doc_links.py` 两个门禁入口 |
-| 依据 | [PRD v0.2.21](<PRD.md>)、[长期优化计划 v0.3](<docs/长期优化计划.md>)、[每日任务书](docs/daily_task/daily_task_2026-12-07.md)、[Design 模板](<docs_prompt/02-design.md>)。 |
+| 版本 / 状态 | v0.18 · 2026-12-13 · 新增 §4.10 潟湖岛洞湖、生境、采摘和正交图标。保留 §4.8 钓鱼竿钩取与拉拽及 §4.9 飞天鱼竿预留接口，第 3 岛隐藏任务与数值待定 |
+| 依据 | [PRD v0.2.23](<PRD.md>)、[长期优化计划 v0.3](<docs/长期优化计划.md>)、[飞天鱼竿计划](<docs/长期优化计划_飞天鱼竿.md>)、[每日任务书](docs/daily_task/daily_task_2026-12-08.md)、[Design 模板](<docs_prompt/02-design.md>)。 |
 | 环境 | Windows；Godot 4.7.x、带类型标注的 GDScript、房主权威。测试期用 ENet 局域网直连，正式版目标 Steam P2P。具体插件、导出模板组合以两机实测为准。 |
 | 深度 | M0–M2：第一岛公开 Demo 可拆任务；M3：第二岛内部验证后才扩岛；M4：终战与移动观感打磨；M5：发布回归。正式版目标五岛、1–4 人、简中/英文、键鼠/手柄。 |
 
@@ -208,17 +208,64 @@ GameRoot (Node)
 
 **Demo 边界。** 破裂钳及其「破甲射击」技能、熊铁匠界面进 Demo；其余改件的 `weapon_skill_id` 只留接口。
 
+### 4.8 钓鱼竿钩取与拉拽（v0.17）
+
+**状态机分叉。** 复用 [fishing_phases.gd](scripts/prototype/fishing_phases.gd) 的 `IDLE → WINDUP → FLIGHT`，之后分两条路：
+- **钓鱼路径（不变）：** 浮漂落水 → `WAITING → BITE → REELING`，产出渔获。
+- **钩取路径（新增）：** 浮漂在飞行中或落点 `0.5 s` 内与目标 `Hurtbox` 相交 → `HOOKED`；玩家收杆 → `PULLING` → `LANDED`。钩中后不再进入 `WAITING/BITE`，不消耗鱼饵，也不触发咬钩计时。
+
+**数据。** `RodDef` 扩展钩取字段（下表 `FishingRodDef` 仅作字段组说明，不单独新建资源）：`hook_range`、`hook_pull_sec_small / mid / large`、`hook_max_tier`、`can_hook_teammate`、`hook_cooldown`（默认 `0`，暂不启用）、`hook_requires_water`（默认 `false`）、`hook_landing_layers`（默认 `GROUND_LAYER`）。目标筛选复用 `SpeciesDef.tier` 与 `is_boss`：Boss 直接拒绝，尸体/掉落物不在 `Hurtbox` 层，自然排除。运行期只记录 `hook_target_rid`、`hook_start`、`hook_end`、`hook_started_at`，不写存档。
+
+**拉拽。** 房主计算二次贝塞尔：起点为钩中时目标位置，控制点为中点抬高 `1.2 m`，终点为玩家身前 `1.2 m` 的落点。落点用 `hook_landing_layers` 向下射线找地：找不到（深水/水面、帆船、木舟甲板、陡坡法线 `y < 0.65`、地形外）时**目标就地释放**，不强行吸附、不传送到玩家脚下。每物理帧推进归一化 `t`，直接写目标 `global_position` 并清速度与朝向外的分量；结束时按体型给 `stagger_sec`（敌对 `0.6 s`，已定）。全程不结算伤害、不改掉落。木舟甲板在 `BOAT_LAYER = 1<<7`，默认不计入落点层，所以船上的救援会释放；以后要支持船上救人再调 `hook_landing_layers`。
+
+**表现。** 客户端按事件本地插值（目标 ID、起点、终点、时长），不逐帧同步轨迹；鱼线复用 [fishing_line.gd](scripts/prototype/fishing_line.gd) 的线段，竿身弯曲复用现有持竿姿态；目标挣扎复用 `wildlife_motion` 的相位。
+
+**权威与边界。**
+- 客户端发 `hook_request(rod_slot, aim_dir, client_time)`；房主校验持竿、距离 ≤ `hook_range`、遮挡、目标存活、`is_boss == false`、目标未被他人钩中。
+- 同一目标只授先到者，失败回 `hook_rejected(reason)`；客户端据此播放空线/弹开提示。
+- 目标死亡、离场、超距、玩家取消 → `hook_released`，房主恢复目标 AI 状态。
+- 队友：先取消其钓鱼/进食状态，再进入 `PULLING`；不改武器、快捷栏与库存。**可用于救援**：站岸上把落水/溺水队友拉上岸，被钩期间不重置溺水计时，落岸后按原规则恢复体力；拉拽落点仍走 `hook_landing_layers`，找不到地面则释放（因此船上救援暂不成立）。
+- 存档不写钩取状态；重连后按目标当前位置重建，不恢复拉拽。
+
+### 4.9 飞天鱼竿（预留，v0.17）
+
+**只定义接口，不实现。** 概念、规则与数值见[《长期优化计划书 · 飞天鱼竿》](docs/长期优化计划_飞天鱼竿.md)；第 3 岛白盒后再拆任务，不进入第一岛 Demo。
+
+- **`FlyingRodDef`（Resource）：** `flight_distance`、`flight_height`、`flight_sec`、`hover_sec`、`scan_radius`、`scan_interval`、`max_hooks`、`tether_radius`、`radius_scale`、`immobilize_hooks`、`pinned_radius`、`max_rods`、`cooldown_sec`、`affects_players: bool`、`boss_immune: bool`。
+- **运行期：** `FlyingRod`（`Node3D` 锚点）+ `HookLauncher`（计时索敌）+ `TetherState`（`anchor`、`target_id`、`radius`）；房主每物理帧对目标做球形约束（越界 clamp 并清径向速度），客户端只按锚点/目标/半径表现线段。
+- **同步与性能：** 不逐帧同步绳顶点；锚点与钩索列表走低频状态，线段客户端插值；上限 3 竿 × 3 钩，远处降频。
+- **数据边界：** 竿体归属投出者，束缚对全队生效；不写长期存档，只记 `quest_items` 中的持有状态。
+
+### 4.10 潟湖岛洞湖、生境与采食（v0.18）
+
+**地图与水体**　[主场景](assets/岛屿/lagoon_island/main.tscn)加载离线打包的 `lagoon.scn`。Blender 按 `(x, z, −y)` 转成 Godot 世界坐标。先调整内外两岸和上坡路，再用封闭体布尔差集切出洞室。地形与碰撞共用最终三角面，保留同一水平位置上的底床、拱顶和山顶。蜜獾场地中心为 `(-30.4, 23.48, -30.4)`，半径 10 m。洞湖水位 Y = 10.04 m，沿 +Z 降至 Y = 9.622 m 后抛落至岛心湖。独立水面着色器、冲击泡沫与粒子负责表现。洞湖允许浅涉，沿用海拔零点附近的岛心浅海判定，洞内不增加航海水域。
+
+**生境**　[生成器](tools/lagoon/grotto.py)把满足坡度、间距和道路避让的尖叶丛替换成多枝灌木。枯木与横木有独立碰撞，邻近花草与灌木按格合批。静态地图的 `harvest_sites` 保存 `type / base / points / animal`。其中 `points` 为世界坐标挂点，`animal` 取 0、1、2 表示无巢、野兔、松鼠。19 个巢点各绑定一个个体。镜头 52 m 内采样短程地面路线，约 3.5 m 内感知玩家并沿原路退回。原型局部状态只处理出巢、停留、逃回和隐藏。
+
+**物品数据**　[共享物品表](scripts/prototype/shore_items.gd)末尾追加三项，保留已有编号。每份占一格。图标由 [render_food.gd](tools/lagoon/render_food.gd) 在透明 256×256 独立视口正交拍摄，场景、手持和图标共用同一资产。两套界面均读取 [ICONS](scripts/prototype/shore_hotbar.gd)。
+
+| ID / 键名 | 模型 | 图标 | 饱食 / 生命 | 再生秒数 |
+|---|---|---|---|---:|
+| 36 · `berry` | BerryCluster.scn | [红串浆果](assets/UI/item_icons/berry.png) | 12 / 2 | 75 |
+| 37 · `coconut` | Coconut.scn | [椰子](assets/UI/item_icons/coconut.png) | 28 / 5 | 150 |
+| 38 · `tree_fruit` | OrchardFruit.scn | [蜜金果](assets/UI/item_icons/tree_fruit.png) | 20 / 3 | 105 |
+
+**运行状态**　[ecology.gd](assets/岛屿/lagoon_island/ecology.gd)随机抽取不重复的挂点，开局分别生成 0–4 串、1–3 枚、3–5 枚。营地浆果固定 4 串。空株与采空植株进入倒计时，再生至少一份。按与植株根部的水平距离、朝向和高差选择目标，采摘半径 2.85 m，放下后的拾回半径 2.1 m。先确认空槽再移除果实，放下时先确认落点再清槽。四格试玩栏独立于通用原型的八格配置。饱食初值 55，步行每秒消耗 0.2。进食满 0.48 秒才在同一帧扣物和结算两种恢复，均封顶 100。提前切槽或退出步行时取消。验收脚本固定种子，普通运行按局随机。
+
+**范围与复测**　采摘、再生、地面物和库存只存在于本次地图运行中。后续进入联机时由房主裁决目标、空槽和口服生效帧，再向客户端广播结果。当前未接入存档、联机裁决或新增奖励。[验证脚本](tools/lagoon/verify.ps1)分进程检查普通启动退出、按键采食和实机巡游，详见[交付说明](art_source/岛屿/交付说明.md)。
+
 ## 5. 数据结构与持久化设计
 
 | 数据 / 类型 | 必要字段与不变量 |
 |---|---|
 | `IslandDef / EncounterDef`（Resource） | `id, zones, camp_elite_id, water_boss_id, first_clear_rewards, first_clear_drop_id, first_clear_mod_unlock_id, next_island_id, feature_flags`。首岛额外登记钳将军船权；第五岛目的地为终局。Boss 蜜獾首杀钥匙通过 `first_clear_drop_id` 生成高亮悬浮掉落，不写入普通 `loot_table`；`first_clear_mod_unlock_id` 为空表示该场首杀不发改件（如三头鲨只发离岛资格）。 |
-| `SpeciesDef / RodDef / RecipeDef`（Resource） | `SpeciesDef`：物种、层级（小/中/大）、生态容量、`max_hp`（测试期统一 10）、行为、`motion_template`（`LOBSTER_WALK / CRAB_STRAFE / RABBIT_HOP / FOX_PROWL` 等）、`behavior_params`（`prey_perception_radius` 捕食感知、`pounce_radius` 跃扑起跳、`player_alert_radius` 玩家触发蛰伏、`digest_seconds` 叼兔消化测试初值 15、`carry_on_hit=true` 受非致死攻击保持叼取、`turn_rate_max` / `turn_accel` / `turn_decel` / `speed_accel` / `speed_decel` / `turn_in_place` 转向与起停参数；L-21 原型期先放测试常量，调优后迁入）、可选肢体节点映射与 `MouthSocket` 挂点、`corpse_item_id`（小型整尸道具）或 `loot_table`（中型以上），必带 `world_model, albedo, icon`；加载时校验 `player_alert_radius > prey_perception_radius`；生态实例、尸体与掉落共用同一模型。竿具目标标签和区域；配方原料数量、点数、最低设施与来源提示键。普通与首领蜜獾分 ID、刷新池、奖励表；Boss 首胜奖励不写入 `loot_table`。 |
+| `SpeciesDef / RodDef / RecipeDef`（Resource） | `SpeciesDef`：物种、层级（小/中/大）、生态容量、`max_hp`（测试期统一 10）、行为、`motion_template`（`LOBSTER_WALK / CRAB_STRAFE / RABBIT_HOP / FOX_PROWL` 等）、`behavior_params`（`prey_perception_radius` 捕食感知、`pounce_radius` 跃扑起跳、`player_alert_radius` 玩家触发蛰伏、`digest_seconds` 叼兔消化测试初值 15、`carry_on_hit=true` 受非致死攻击保持叼取、`turn_rate_max` / `turn_accel` / `turn_decel` / `speed_accel` / `speed_decel` / `turn_in_place` 转向与起停参数；L-21 原型期先放测试常量，调优后迁入）、可选肢体节点映射与 `MouthSocket` 挂点、`corpse_item_id`（小型整尸道具）或 `loot_table`（中型以上），必带 `world_model, albedo, icon`；加载时校验 `player_alert_radius > prey_perception_radius`；生态实例、尸体与掉落共用同一模型。竿具目标标签和区域；`RodDef` 另有钩取字段 `hook_range`、`hook_pull_sec_small/mid/large`、`hook_max_tier`、`can_hook_teammate`、`hook_cooldown`、`hook_requires_water`（v0.17）；配方原料数量、点数、最低设施与来源提示键。普通与首领蜜獾分 ID、刷新池、奖励表；Boss 首胜奖励不写入 `loot_table`。 |
 | `LootTable / LootEntry`（Resource） | `entries:Array[{item_id, min, max, chance, guaranteed}]`；先授予 `guaranteed` 项，再对非必给项按 chance 各 roll 一次，结果合并为一个 `LootBundle`；每只动物死亡只执行一次掉落事务；小型物种不使用本表，直接生成 `corpse_item_id` 对应的尸体。本期只配 `guaranteed` 项，稀有项不配置。 |
 | `GearDef / SkillDef / VehicleDef`（Resource） | 最低营地等级、价格、`world_model/view_model/ortho_icon`、`weapon_action_id`、攻击动作（小刀刺、球棍挥，木棍动作待调）、测试伤害 10；载具类型（帆船/木舟）、座位（划桨/站立）、浮力探测点、前进/后退速度、通航区和越界行为（冲浪板：浅海通航、入深海沉没；船：允许进深海）、冷却与座位。技能独立配置载体、冷却与落点。 |
 | `FirearmDef / WeaponUpgradeDef`（Resource，v0.15） | `FirearmDef`：挂接于 `ItemData / GearDef`，含 `fire_mode`（半自动/全自动/栓动）、`base_damage`、`headshot_mult`、`test_damage_override`（测试期可切 10 伤）、`fire_rate`、`mag_size`、`reload_sec`、`effective_range`、`min_falloff_ratio`、`base_spread_deg`、`move_spread_deg`、`counter_strafe_recover_sec`、`recoil_pitch_curve`、`recoil_yaw_range`、`max_recoil_deg`、`recoil_reset_sec`、`ads_zoom_levels`、`instant_scope_window_sec`、`ammo_reserve_mode`。<br>`WeaponUpgradeDef`：`weapon_id`、`tier_cap`、`mod_slot_count = 1`、`equipped_mods:Array[StringName]`（最多 1）、`mastery_milestones:Array[{counter, threshold, deltas}]`。**技能不挂武器**，挂在改件上；改件资格存 `WorldSave.owned_mods`。 |
 | `WeaponModDef`（Resource，v0.15） | `mod_id, weapon_ids:Array[StringName], stat_deltas:Dictionary, drawback_deltas:Dictionary, unlock_source: StringName`（`base_with_weapon / first_clear`）、`icon, world_model, albedo`、`weapon_skill_id`（可空，每件最多 1 个技能）、`attach_model` / `attach_socket`（可空，熊铁匠界面显示挂载）。**无售价字段：改件永不售卖。** 加载时校验 `stat_deltas` 与 `drawback_deltas` 均非空——改件必须是「换」不是「纯加」。 |
 | `ModUnlockDef / UnlockToken`（Resource / 世界物，v0.15） | `ModUnlockDef`：`unlock_id, weapon_id, mod_id, source_encounter_id, island_id, drop_token:bool, banner_text_key`。<br>`UnlockToken`：`token_id, unlock_id, tx_id, ttl_sec = 60`，直接复用该改件的 `world_model` / `albedo`；`grants_inventory=false`，不写 `ItemData` / `InventorySlot`、不占快捷栏、不可 `Q` 丢弃；拾取只发一次 `mod_picked`，超时由房主淡出回收。 |
+| `FlyingRodDef`（Resource，预留 v0.17） | `flight_distance, flight_height, flight_sec, hover_sec, scan_radius, scan_interval, max_hooks, tether_radius, radius_scale, immobilize_hooks, pinned_radius, max_rods, cooldown_sec, affects_players:bool, boss_immune:bool`。运行期只存锚点、目标 ID 与半径，不写存档；第 3 岛白盒前不实现。 |
 | 木舟运行状态 | 房主保存船体变换、速度、唯一划桨者 ID 和推进、转向输入。客户端根据快照插值。上下船和入座由房主校验距离、速度、动作状态及落脚点占用后执行。 |
 | `WorldSave`（JSON） | `schema_version:int, world_id:String, revision:int, island_id:String, camp_level:int, points:int, port_stock:Dictionary, quest_items:Dictionary, first_clears:Array, entitlements:Array, owned_mods:Array, purchased:Array, rabbit_count:int, quest_flags:Array, exit_flags:Array`。`entitlements` 存 `mod_unlock:<weapon_id>:<mod_id>`；`owned_mods` 为队伍已拥有改件（技能随改件所有权自动生效），`purchased` 只记枪械与设备。点数非负；首胜、改件资格与对应凭证生成在同一版本提交；凭证拾取不改账本。 |
 | `PlayerRecord`（随房主世界保存） | 稳定玩家 ID → `pistol_claimed:bool, personal_grants:Array, equipped_ids:Array, active_skills:Array`（两个主动槽）、`equipped_mods:Dictionary[weapon_id → mod_id]`（每枪最多 1 项）、`mastery:Dictionary[weapon_id → {counters:Dictionary, rank:int}]`（按玩家各自计）。改件所有权世界共享、装配按玩家存；改件技能不占 `active_skills`；个人赠枪不等于给全队重复增加可售库存；共享装备使用权与个人当前装配分开。 |
@@ -322,6 +369,7 @@ GameRoot (Node)
 9. **小动物动作与狐狸 AI 参数（T-29–T-32，2026-12-04 定案）：** 叼兔消化时长定为 15 秒测试初值（可配置，试玩后微调）；玩家蛰伏警戒半径须大于狐狸捕食感知半径，捕食感知、跃扑起跳与蛰伏警戒的具体数值在 T-32 配置化并在加载时校验大小关系。叼兔期间受非致死攻击不松口：保持叼取、转入 `CHASE`，只有死亡才同时掉落狐肉与嘴中兔子（不再保留「立即松口」分支）。向导兔子的隐藏任务只统计玩家直接击杀的兔子；狐狸主动扑杀的兔子不计入，击杀狐狸后从嘴中取回的兔子也不计入。资产方案已确认：T-30 用静态节点拆分跑通原型，高精度骨骼/蒙皮动画升级继续归入 L-16。
 10. **动物转向与移动动画（L-21–L-23，2026-12-04 定案）：** M4 批量：L-21 转向与起停渐变速（角速度/角加速度、转弯减速、瞬切白名单），L-22 蜜獾髋枢轴重组 + 松鼠/浣熊 L-16 骨骼，L-23 贴地/音效/LOD。参数先按 [长期优化计划](<docs/长期优化计划.md>) 测试初值跑一版，M4 试玩后回写；不改 AI 规则与战斗数值。
 11. **枪械升级已定案（T-34–T-38，2026-12-05）：** A 作骨架（点数只买枪、每枪固定 1 槽、可卸下）、C 作薄手感层（每枪 2–3 个里程碑，只改手感）、B 改为首杀解锁专属改件（免费获得、不进背包、60 秒凭证回收）、D 暂缓；熊铁匠在钳将军首杀后开放，负责点数卖枪、免费切换与挂载显示；技能挂在改件上，Demo 实装破裂钳的「破甲射击」（暂名），卸下即失效。待定：熊模型与站位、破甲射击定名与效果、首杀改件对应表与数值、熟练度里程碑阈值、界面布局与挂载模型；仍需确认第一岛步枪/狙击枪开放时机与备弹规则。
+12. **钓鱼竿钩取与飞天鱼竿（2026-12-08 定案）：** 木杆与正式鱼竿都生效；海胆/海蜇可钩；队友可用于救援；敌对落地硬直 `0.6 s`；不消耗鱼饵、无耐久；暂无冷却；落点不可达就地释放（深水/水面、帆船、木舟甲板、陡坡、岩石/棕榈、地形外）。仍待试玩：钩距与拉拽时长、木杆与正式鱼竿的参数差、海胆海蜇被钩后的表现、是否把 `BOAT_LAYER` 纳入救援落点。飞天鱼竿的第 3 岛隐藏任务内容与获取流程、无目标时钩玩家的具体效果、Boss 是否完全免疫、全部数值与可摧毁性待定，不早于第 3 岛白盒。
 
 ### 质量门禁自检报告
 

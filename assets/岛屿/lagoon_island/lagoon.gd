@@ -1,0 +1,440 @@
+extends Node3D
+const ShoreZones := preload("res://scripts/prototype/shore_water_zones.gd")
+const Zone := preload("res://assets/水/water_zone.gd")
+var water_zones := ShoreZones.new()
+var ecology := preload("ecology.gd").new()
+## Each shot has a start, end, focus and vertical angle. Keep the camera outside foliage.
+const SHOTS := [
+	[Vector3(9, 10, 34), Vector3(25, 7, 39), Vector3(38, 2.8, -3), 49.0],
+	[Vector3(48, 4.5, 1.0), Vector3(41, 3.6, 2.2), Vector3(33, 2.94, -12), 54.0],
+	[Vector3(35, 3.6, 15), Vector3(32, 4.5, 6), Vector3(49.3, 2.4, 4.0), 57.0],
+	[Vector3(-134, 5, 32), Vector3(-119.5, 4.1, 32), Vector3(-111, 4, -4), 46.0],
+	[Vector3(31, 4.8, 81), Vector3(51, 3.4, 86), Vector3(53, 2.3, 62), 48.0],
+	[Vector3(44, 130, 202), Vector3(-41, 117, 209), Vector3(0, 1, -9), 46.0],
+	[Vector3(-37.6, 40.5, -49.9), Vector3(-43, 34.9, -47.5), Vector3(-30, 23.6, -29), 56.0],
+	[Vector3(-33.2, 24.18, -37.8), Vector3(-36.5, 24.27, -39.35), Vector3(-43.7, 25.4, -36.5), 62.0],
+	[Vector3(-13.3, 23.65, -32.4), Vector3(-15.4, 25.27, -31.7), Vector3(-19.2, 25.53, -31.94), 58.0],
+	[Vector3(-21, 3.1, 22), Vector3(-32, 2.8, 17), Vector3(-30.4, 8.85, -2), 55.0],
+	[Vector3(-28.5, 11.35, -15), Vector3(-25.8, 11.52, -23), Vector3(-31.4, 12.1, -30.3), 68.0],
+	[Vector3(35.1, 2.74, -3.1), Vector3(33.1, 2.6, -3.96), Vector3(32.9, 2.34, -7.52), 47.0],
+]
+const SHOT_TIME := 11.0
+const STAGE := "res://.checks/lagoon/"
+@onready var camera: Camera3D = $Camera
+@onready var boat: Node3D = $Sloop
+@onready var fire: OmniLight3D = $Hearth
+var elapsed := 0.0
+var playhead := 0.0
+var tour := true
+var speed := 10.0
+var drift := Vector3.ZERO
+var walker: CharacterBody3D
+var checking := false
+var capture := false
+var storyboard := false
+var sheet: Image
+const ROUTE := [Vector2(47.0, -1.0), Vector2(54.62,6.2), Vector2(51.0,7.5), Vector2(33.7,13.68),
+	Vector2(51.0,7.5), Vector2(54.62,6.2), Vector2(47.0,-1.0), Vector2(40.0,-2.5),
+	Vector2(42,-6.8),Vector2(40,-12),Vector2(36,-13),Vector2(37,-20),Vector2(30,-25),
+	Vector2(22,-26),Vector2(15,-30),Vector2(9,-35),Vector2(1,-37),Vector2(-7,-35),
+	Vector2(-14,-32),Vector2(-19,-30.4),Vector2(-30.4,-30.4),Vector2(-39.8,-30.4),
+	Vector2(0,-12.72),Vector2(-9,-10.37),Vector2(-20,-7.5),Vector2(-26.9,-7.5),
+	Vector2(-27,-14),Vector2(-26,-19),Vector2(-23,-24),Vector2(-22.5,-30)]
+var waypoint := 0
+var trial: CharacterBody3D
+var trial_time := 0.0
+var frames := 0
+var started := 0
+var last_tick := 0
+var samples := PackedInt64Array()
+var issue := false
+var captured := 0
+
+
+func _ready() -> void:
+	_spring()
+	water_zones.build($WaterZones, $Water.mesh.material)
+	var args := OS.get_cmdline_user_args()
+	checking = args.has("--self-check")
+	capture = args.has("--capture")
+	storyboard = args.has("--storyboard")
+	add_child(ecology)
+	ecology.setup(camera,$Island.get_meta("harvest_sites"),checking or capture or storyboard or has_meta("forage_check"))
+	if storyboard:
+		capture = true
+		sheet = Image.create_empty(1600, 180*SHOTS.size(), false, Image.FORMAT_RGB8)
+	if checking or capture:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(STAGE))
+		print("LAGOON gpu=", RenderingServer.get_video_adapter_name(), " viewport=",
+			get_viewport().get_visible_rect().size, " vsync=", DisplayServer.window_get_vsync_mode())
+		if DisplayServer.get_name() == "headless" or get_window().size != Vector2i(1920, 1080) or DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:
+			print("FAIL requires a 1920x1080 rendered window with VSync disabled")
+			get_tree().quit(1)
+			return
+		if checking and capture:
+			print("FAIL run --self-check and --capture separately")
+			get_tree().quit(1)
+			return
+	_tour_pose(0.0)
+
+
+func _tour_pose(time: float) -> void:
+	var shot: Array = SHOTS[int(time / SHOT_TIME) % SHOTS.size()]
+	var t := fmod(time, SHOT_TIME) / SHOT_TIME
+	var eased := smoothstep(0.0, 1.0, t)
+	var start: Vector3 = shot[0]
+	camera.position = start.lerp(shot[1], eased)
+	camera.position.y += 0.32 * sin(PI * eased)
+	camera.look_at(shot[2])
+	camera.fov = float(shot[3]) - 1.5 * eased
+
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	boat.position.y = 0.052 * sin(elapsed * 1.55) + 0.021 * sin(elapsed * 2.6)
+	boat.rotation.z = 0.036 * sin(elapsed * 1.36)
+	boat.rotation.x = 0.018 * sin(elapsed * 1.74)
+	fire.light_energy = 3.24 + 0.57 * sin(elapsed * 6.3) + 0.34 * sin(elapsed * 17.1)
+	if tour and not capture:
+		_tour_pose(playhead)
+		playhead += delta
+	elif walker == null and not capture:
+		_fly(delta)
+	if capture:
+		var cols := 5 if storyboard else 1
+		if frames % 8 == 0:
+			var progress := (captured%cols)*.249 if storyboard else .38
+			_tour_pose((floorf(float(captured)/cols) + progress)*SHOT_TIME)
+		if frames % 8 == 6:
+			_save_shot(captured)
+			captured += 1
+			if captured == SHOTS.size()*cols:
+				if storyboard:
+					issue = issue or sheet.save_jpg(STAGE+"storyboard.jpg",.94) != OK
+				get_tree().quit(1 if issue else 0)
+		frames += 1
+	elif checking:
+		_measure()
+
+
+func _save_shot(index: int) -> void:
+	var image := get_viewport().get_texture().get_image()
+	if storyboard:
+		image.convert(Image.FORMAT_RGB8)
+		image.resize(320,180,Image.INTERPOLATE_LANCZOS)
+		sheet.blit_rect(image,Rect2i(0,0,320,180),Vector2i((index%5)*320,floori(index/5.0)*180))
+		return
+	if image == null or image.save_png(STAGE + "view%d.png" % (index+1)) != OK:
+		issue = true
+	else:
+		image.resize(960,540,Image.INTERPOLATE_LANCZOS)
+		image.save_jpg(STAGE + "view%d.jpg" % (index+1), 0.93)
+
+
+func _measure() -> void:
+	var now := Time.get_ticks_usec()
+	if started == 0:
+		started = now
+		last_tick = now
+		return
+	samples.append(now-last_tick)
+	last_tick = now
+	frames += 1
+	if frames == 15:
+		_check_map()
+	var duration := (now-started)*0.000001
+	if duration >= SHOT_TIME * SHOTS.size():
+		samples.sort()
+		var p95 := samples[int(samples.size()*.95)]*.001
+		var fps := frames/duration
+		print("LAGOON frames=%d seconds=%.3f average=%.2f FPS p95=%.3f ms" % [frames,duration,fps,p95])
+		issue = issue or fps < 60.0 or waypoint != ROUTE.size()
+		print("SELF-CHECK ", "FAIL" if issue else "PASS")
+		get_tree().quit(1 if issue else 0)
+
+
+func _check_map() -> void:
+	var scatter := 0
+	var detail := 0
+	for node in $Island.get_children():
+		if node is MultiMeshInstance3D:
+			if node.name.begins_with("P_"):
+				scatter += node.multimesh.instance_count
+			else:
+				detail += node.multimesh.instance_count
+	issue = scatter != 984 or detail != 7103
+	_check_highlands()
+	_check_spring()
+	trial = _new_body()
+	print("LAGOON scatter=",scatter," groundcover=",detail)
+	var space := get_world_3d().direct_space_state
+	for test in [[40.5,-7.0,"Terrain_Body",1.85], [41.6,10.86,"P_Pier_i_Body",1.22],
+			[52.4,7.0,"Landing_Body",1.07], [0.0,0.0,"Terrain_Body",-1.0]]:
+		var pos := Vector3(test[0], 30.0, test[1])
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(pos,pos-Vector3.UP*65))
+		var ok: bool = not hit.is_empty() and hit.collider.name == test[2]
+		if ok:
+			ok = hit.position.y < 0.0 if test[3] < 0 else absf(hit.position.y-test[3]) < 0.23
+		print("PROBE ",pos, " ", hit.get("position","miss")," ", "PASS" if ok else "FAIL")
+		issue = issue or not ok
+
+
+func _check_spring() -> void:
+	var space := get_world_3d().direct_space_state
+	var origin := Vector3(-30.4,12,-30.4)
+	var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin,origin+Vector3.UP*11))
+	var bed := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin,origin-Vector3.UP*9))
+	var ceiling: float = top.get("position",Vector3.ZERO).y
+	var bottom: float = bed.get("position",Vector3.ZERO).y
+	var clear := true
+	for i in range(37):
+		var t := i/36.
+		var p := Vector3(-30.4,9.622-10.02*t*t,-2.+5.68*t)
+		var q := PhysicsRayQueryParameters3D.create(p+Vector3.UP*2,p-Vector3.UP*8)
+		var rock := space.intersect_ray(q)
+		if not rock.is_empty() and rock.position.y>=p.y:
+			clear = false
+	var counts := [0,0,0]
+	for site in ecology.sites:
+		counts[ecology.FOOD.find(site.item)] += 1
+	print("SPRING bed=",bottom," ceiling=",ceiling," flow_clear=",clear," sites=",counts," dens=",ecology.dens.size())
+	issue = issue or not clear or bottom<8.7 or bottom>9.4 or ceiling<17 or ceiling>21.6
+	issue = issue or counts!=[90,45,47] or ecology.dens.size()!=19
+
+
+func _check_highlands() -> void:
+	var space := get_world_3d().direct_space_state
+	var center: Vector3 = $BadgerArena/MK_BossBadger.global_position
+	var low := INF
+	var high := -INF
+	var blocked := 0
+	var samples_count := 0
+	for x in range(-20,21):
+		for z in range(-20,21):
+			if x*x+z*z > 400:
+				continue
+			samples_count += 1
+			var start := center+Vector3(x*.5, 6.0, z*.5)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start,start-Vector3.UP*10))
+			if hit.is_empty() or hit.collider.name != "Terrain_Body":
+				blocked += 1
+			else:
+				low = minf(low,hit.position.y)
+				high = maxf(high,hit.position.y)
+	print("ARENA center=",center," points=",samples_count," blocked=",blocked," height=",low,"..",high)
+	issue = issue or blocked != 0 or low < 23.355 or high > 23.605
+	var mask: Texture2D = $Water.mesh.material.get_shader_parameter("water_zone_mask")
+	var bounds: Vector4 = $Water.mesh.material.get_shader_parameter("water_zone_bounds")
+	var pixels := mask.get_image()
+	for p: Vector3 in [Vector3.ZERO,Vector3(-4,0,14),Vector3(18,0,24),Vector3(-22,0,16),Vector3(4,0,85)]:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*3,p-Vector3.UP*30))
+		var shallow := water_zones.depth_at(p) == Zone.Depth.SHALLOW
+		var uv := (Vector2(p.x,p.z)-Vector2(bounds.x,bounds.y))/Vector2(bounds.z,bounds.w)
+		var masked := Rect2(0,0,1,1).has_point(uv) and pixels.get_pixelv(Vector2i(uv*Vector2(pixels.get_size()))).r > .5
+		var height: float = hit.get("position",Vector3.UP).y
+		print("ZONE ",p," bed=",height," shallow=",shallow," mask=",masked)
+		issue = issue or shallow != masked or shallow != (p.z < 50) or height >= 0.0 or (shallow and height < -1.7) or (not shallow and height > -3.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if checking or capture:
+			print("CANCELLED")
+			get_tree().quit(1)
+			return
+		get_tree().quit()
+		return
+	if capture or checking:
+		return
+	if walker != null and ecology.action(event):
+		return
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			tour = false
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if event.pressed or walker != null else Input.MOUSE_MODE_VISIBLE
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			speed = clampf(speed * (1.3 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/1.3), 1, 60)
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		camera.rotation.y -= event.relative.x * 0.0025
+		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.0025, -1.52, 1.52)
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key: int = event.physical_keycode
+		if key in [KEY_C,KEY_G,KEY_O,KEY_P]:
+			_release_walk()
+			_start_walk()
+			var pose: Array = {
+				KEY_C:[Vector3(-26.9,10.38,-9),Vector3(-30,10.3,-23)],
+				KEY_G:[Vector3(34.6,1.78,-5.43),Vector3(33.55,2.28,-7.33)],
+				KEY_O:[Vector3(36.58,2.54,-22.44),Vector3(36.63,5.75,-24.66)],
+				KEY_P:[Vector3(38.43,2.13,-19.12),Vector3(40.1,6.7,-19.35)]
+			}[key]
+			walker.position = pose[0]
+			camera.position = walker.position + Vector3.UP*1.62
+			camera.look_at(pose[1])
+		elif key == KEY_B:
+			_release_walk()
+			_start_walk()
+			walker.position = $BadgerArena/MK_BadgerEntry.global_position + Vector3.UP*.13
+			camera.position = walker.position + Vector3.UP*1.62
+			camera.look_at($BadgerArena.global_position + Vector3.UP*1.15)
+		elif key == KEY_F:
+			if walker == null:
+				_start_walk()
+			else:
+				_release_walk()
+		elif key in [KEY_R,KEY_J,KEY_K,KEY_L] or (key >= KEY_1 and key <= KEY_9):
+			_release_walk()
+			drift = Vector3.ZERO
+			tour = key == KEY_R
+			var shot := key-KEY_1 if key<=KEY_9 else 9+[KEY_J,KEY_K,KEY_L].find(key)
+			playhead = 0.0 if tour else (shot+0.38)*SHOT_TIME
+			_tour_pose(playhead)
+		elif key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_E,KEY_Q]:
+			tour = false
+
+
+func _fly(delta: float) -> void:
+	var axes := Input.get_vector("move_left","move_right","move_forward","move_back")
+	var dir := camera.basis*Vector3(axes.x,0,axes.y)
+	dir.y += float(Input.is_physical_key_pressed(KEY_E))-float(Input.is_physical_key_pressed(KEY_Q))
+	var target := dir.limit_length() * speed * (2.8 if Input.is_action_pressed("sprint") else 1.0)
+	drift = drift.lerp(target,1.0-exp(-delta*9.0))
+	camera.position += drift * delta
+	camera.position = camera.position.clamp(Vector3(-185, .48, -160),Vector3(185,190,220))
+
+
+func _start_walk() -> void:
+	tour = false
+	drift = Vector3.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	walker = _new_body()
+	camera.position = walker.position + Vector3.UP*1.62
+	camera.look_at(Vector3(33.0,2.9,-12.6))
+	camera.fov = 67
+	ecology.set_walker(walker)
+
+
+func _new_body() -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.height = 1.78
+	capsule.radius = .32
+	collision.shape = capsule
+	collision.position.y = .89
+	body.add_child(collision)
+	body.position = Vector3(40, 1.98, -2.5)
+	body.floor_snap_length = .36
+	add_child(body)
+	return body
+
+
+func _release_walk() -> void:
+	ecology.set_walker(null)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if walker != null:
+		walker.queue_free()
+		walker = null
+
+
+func _physics_process(delta: float) -> void:
+	if trial != null:
+		_trial_step(delta)
+	if walker == null:
+		return
+	var axis := Input.get_vector("move_left","move_right","move_forward","move_back")
+	var dir := Vector3(axis.x,0,axis.y).rotated(Vector3.UP,camera.rotation.y)
+	_step(walker,dir * (6.7 if Input.is_action_pressed("sprint") else 3.85),delta,Input.is_action_just_pressed("jump"))
+	camera.position = walker.position + Vector3.UP*(1.62+.026*axis.length()*sin(elapsed*11))
+
+
+func _step(body: CharacterBody3D, vel: Vector3, delta: float, jump: bool) -> void:
+	body.velocity.x = move_toward(body.velocity.x,vel.x,delta*22)
+	body.velocity.z = move_toward(body.velocity.z,vel.z,delta*22)
+	if body.position.y <= -.60:
+		body.velocity.y = (-.7-body.position.y)*4 + .24*sin(elapsed*2.34)
+	elif body.is_on_floor() and jump:
+		body.velocity.y = 5.15
+	else:
+		body.velocity.y -= 15.0*delta
+	body.move_and_slide()
+
+
+func _trial_step(delta: float) -> void:
+	trial_time += delta
+	var offset: Vector2 = ROUTE[waypoint] - Vector2(trial.position.x,trial.position.z)
+	_step(trial,Vector3(offset.x,0,offset.y).limit_length()*3.85,delta,false)
+	if waypoint>=25 and trial.position.y<=10.04:
+		print("WALK FAIL wet bank ",trial.position)
+		issue = true
+		trial.queue_free()
+		trial = null
+		return
+	if offset.length() < .27:
+		waypoint += 1
+		trial_time = 0.0
+		if waypoint == 22:
+			print("WALK PASS camp -> landing -> pier -> camp -> hill trail -> arena -> west edge")
+			trial.position = Vector3(3,1.68,-13.5)
+			trial.velocity = Vector3.ZERO
+	if trial_time > 7.0 or trial.position.y < .60:
+		print("WALK FAIL segment=",waypoint," at ",trial.position)
+		issue = true
+	elif waypoint == ROUTE.size():
+		print("WALK PASS beach -> shelf -> cave -> spring bank ",trial.position)
+	else:
+		return
+	trial.queue_free()
+	trial = null
+
+
+func _spring() -> void:
+	for entry: Array in [[Vector3(-32,12,-27), "53e7ff", 7.,15.], [Vector3(-24,13,-34), "ffb059", 5.,11.],
+			[Vector3(-34,12,-15), "6affde", 4.,10.], [Vector3(-28,13,-7),"ffd199",2.7,8.]]:
+		var lamp := OmniLight3D.new()
+		lamp.position = entry[0]
+		lamp.light_color = Color(entry[1])
+		lamp.light_energy = entry[2]
+		lamp.omni_range = entry[3]
+		add_child(lamp)
+	var pool := MeshInstance3D.new()
+	var patch := PlaneMesh.new()
+	patch.size = Vector2(10.7,8.)
+	pool.mesh = patch
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var foam := ShaderMaterial.new()
+	foam.shader = preload("spring.gdshader")
+	foam.set_shader_parameter("grain",preload("grain.res"))
+	foam.set_shader_parameter("impact",true)
+	pool.material_override = foam
+	pool.position = Vector3(-30.4,.115,3.36)
+	add_child(pool)
+	var mist := CPUParticles3D.new()
+	mist.amount = 184
+	mist.position = pool.position
+	mist.lifetime = .97
+	mist.preprocess = 1.
+	mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	mist.emission_box_extents = Vector3(1.87,.04,.52)
+	mist.direction = Vector3.UP
+	mist.spread = 63.
+	mist.gravity = Vector3(0,-9.8,0)
+	mist.initial_velocity_min = 2.6
+	mist.initial_velocity_max = 5.9
+	mist.scale_amount_min = .25
+	mist.scale_amount_max = 1.23
+	mist.scale_amount_curve = Curve.new()
+	mist.scale_amount_curve.add_point(Vector2(0,1))
+	mist.scale_amount_curve.add_point(Vector2(.87,0))
+	var bead := SphereMesh.new()
+	bead.radius = .069
+	bead.height = .164
+	bead.radial_segments = 5
+	bead.rings = 3
+	var pearl := StandardMaterial3D.new()
+	pearl.albedo_color = Color("dcffff")
+	pearl.emission_enabled = true
+	pearl.emission = Color("93c9d6")
+	bead.material = pearl
+	mist.mesh = bead
+	add_child(mist)

@@ -1,0 +1,68 @@
+VERIFY_LOADED res://assets/岛屿/椰影岛/椰影岛.tscn
+CoconutIsland [Node3D]
+  Terrain [Node3D]
+    SM_Terrain_CoconutIsland [MeshInstance3D] mesh=true surf=1 aabb=[P: (-5040.0, -14.0, -3500.0), S: (9660.0, 21.97067, 8540.0)]
+  TerrainBody [StaticBody3D]
+    TerrainShape [CollisionShape3D] faces=8926
+  Structures [Node3D]
+    SM_Struct_Campfire_01_001 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-1.176859, 0.0, -1.196284), S: (2.353718, 1.061532, 2.392568)]
+    SM_Struct_Crate_L_01 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-0.59103, 0.0, -0.59103), S: (1.18206, 0.9, 1.18206)]
+    SM_Struct_Crate_S_01 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-0.442555, 0.0, -0.442555), S: (0.88511, 0.6, 0.88511)]
+    SM_Struct_Crate_S_02 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-0.344874, 0.0, -0.344874), S: (0.689748, 0.6, 0.689748)]
+    SM_Struct_Hut_01_001 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-3.984878, 0.0, -4.104267), S: (7.528494, 4.795, 7.669213)]
+    SM_Struct_LogSeat_01_001 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-0.869741, 0.0, -0.869741), S: (1.753625, 0.6, 1.753625)]
+    SM_Struct_LogSeat_02 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-0.869741, 0.0, -0.883883), S: (1.753625, 0.6, 1.753625)]
+    SM_Struct_LogSeat_03 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-0.883883, 0.0, -0.883884), S: (1.753624, 0.6, 1.753625)]
+    SM_Struct_LogSeat_04 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-0.883883, 0.0, -0.869741), S: (1.753625, 0.6, 1.753625)]
+    SM_Struct_Pier_01_001 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-21.78144, 0.0, -8.29284), S: (43.56289, 7.6, 16.58568)]
+    SM_Struct_RodRack_01_001 [MeshInstance3D] mesh=true surf=1 aabb=[P: (-1.305109, 0.0, -1.211293), S: (2.496095, 2.584094, 2.293142)]
+  Instances [Node3D]
+    MM_veg_palm_b [MultiMeshInstance3D] instances=84 mesh=true
+    MM_veg_palm_a [MultiMeshInstance3D] instances=68 mesh=true
+    MM_veg_palm_c [MultiMeshInstance3D] instances=64 mesh=true
+    MM_veg_berry_bush_b [MultiMeshInstance3D] instances=22 mesh=true
+    MM_veg_berry_bush_a [MultiMeshInstance3D] instances=30 mesh=true
+    MM_veg_grass_tuft_b [MultiMeshInstance3D] instances=126 mesh=true
+    MM_veg_grass_tuft_a [MultiMeshInstance3D] instances=107 mesh=true
+    MM_rock_b [MultiMeshInstance3D] instances=14 mesh=true
+    MM_rock_a [MultiMeshInstance3D] instances=21 mesh=true
+    MM_rock_c [MultiMeshInstance3D] instances=14 mesh=true
+    MM_prop_driftwood_a [MultiMeshInstance3D] instances=18 mesh=true
+  Water [MeshInstance3D] mesh=true surf=1 aabb=[P: (-6000.013, 0.0, -6000.013), S: (12000.01, 0.0, 12000.01)]
+  Sun [DirectionalLight3D]
+  WorldEnvironment [WorldEnvironment]
+  Camera [Camera3D] current=true
+  Markers [Node3D]
+    MK_BoatBerth [Marker3D]
+    MK_BossBadger [Marker3D]
+    MK_CampFire [Marker3D]
+    MK_CampSeat_01 [Marker3D]
+    MK_CampSeat_02 [Marker3D]
+    MK_CampSeat_03 [Marker3D]
+    MK_CampSeat_04 [Marker3D]
+    MK_CrabArena [Marker3D]
+    MK_DeepSeaShark [Marker3D]
+    MK_FutureHutLanding [Marker3D]
+    MK_Grove_CW [Marker3D]
+    MK_Grove_E [Marker3D]
+    MK_Grove_NE [Marker3D]
+    MK_Grove_NW [Marker3D]
+    MK_NearShoreFishing [Marker3D]
+    MK_PierEnd [Marker3D]
+    MK_PierStart [Marker3D]
+    MK_PlayerSpawn [Marker3D]
+    MK_RabbitGuide [Marker3D]
+    MK_Sandbar_Mid [Marker3D]
+    MK_ShrubRow_N_End [Marker3D]
+    MK_ShrubRow_N_Start [Marker3D]
+    MK_ShrubRow_S_End [Marker3D]
+    MK_ShrubRow_S_Start [Marker3D]
+    MK_UnloadPoint [Marker3D]
+    MK_UrchinReef_01 [Marker3D]
+    MK_UrchinReef_02 [Marker3D]
+    MK_UrchinReef_03 [Marker3D]
+VERIFY_SUMMARY markers=28 multimesh_nodes=11 instances=568 mesh_instances=13
+RAY 营地 命中 y=1.12 节点=TerrainBody
+RAY 蜜獾空地 命中 y=1.70 节点=TerrainBody
+RAY 钳将军小岛 命中 y=1.50 节点=TerrainBody
+RAY 深海鲨点 命中 y=-11.20 节点=TerrainBody

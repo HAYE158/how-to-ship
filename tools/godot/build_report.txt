@@ -1,0 +1,1 @@
+SCENE_SAVED res://assets/岛屿/椰影岛/椰影岛.tscn instances=568 markers=28 collision_faces=8926 terrain_xf=[X: (1.0, 0.0, 0.0), Y: (0.0, 1.0, 0.0), Z: (0.0, 0.0, 1.0), O: (0.0, 0.0, 0.0)]
