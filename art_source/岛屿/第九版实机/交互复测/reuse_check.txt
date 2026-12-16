@@ -1,0 +1,39 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ISLAND real shrub in focus PASS
+ISLAND four slots plus one visible berry PASS
+ISLAND sixth item declined PASS
+ISLAND read back fifth item PASS
+ISLAND eat extra berry without removing slot 3 or 4 PASS
+ISLAND Q frees one slot PASS
+ISLAND berry enters free slot first PASS
+ISLAND accept fifth ordinary item PASS
+ISLAND Q puts down extra without changing slots PASS
+ISLAND open slot reconciled after crafting PASS
+ISLAND temporary ingredient used once PASS
+ISLAND bait transfer frees a slot and stows extra PASS
+ISLAND full hotbar can collect shell on beach PASS
+ISLAND sixth item remains in the world PASS
+ISLAND slot switch safely releases extra PASS
+DISPLAY rear 0.98699933290482 vs board 1.014
+ISLAND original scene clears backing PASS
+ISLAND visible outward faces Body PASS
+ISLAND visible outward faces Slide PASS
+ISLAND display unselected PASS
+ISLAND display highlighted PASS
+ISLAND display claim once PASS
+HUD bounds [P: (0.0, 0.0), S: (1920.0, 1920.0)] canvas [P: (0.0, 0.0), S: (1920.0, 1920.0)] window (64, 64)
+ISLAND shared full-screen crosshair PASS
+ISLAND one empty-scene click with feedback PASS
+ISLAND no nearby creature required PASS
+ISLAND inventory intercepts click PASS
+ISLAND other equipment returns to dot PASS
+ISLAND visible subject beyond interaction range PASS
+ISLAND all input checks completed PASS
+LOBSTER speed 1.14999890327454 .. 1.15000247955322 alignment 1.0 leg excursion 0.42363727092743
+ISLAND face and approach the water PASS
+ISLAND constant pace and walking legs PASS
+ISLAND returns to water PASS
+ISLAND crab keeps pause PASS
+ISLAND crab resumes sideways movement PASS
+REUSE-CHECK PASS

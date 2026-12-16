@@ -1,0 +1,122 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS: new island one has no shop bait
+PASS: T-32 fox default digest is 15s and alert radius exceeds prey radius
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: land roster does not include crab or lobster
+PASS: land roster does not include crab or lobster
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: land roster does not include crab or lobster
+PASS: wildlife starts inside its polygon
+PASS: habitat capacity and shell pickup-only behavior
+PASS: shell pickup uses region respawn interval
+PASS: shell respawns once at a valid random point
+PASS: room reset re-rolls wildlife locations
+PASS: jellyfish drifts slowly inside its beach zone
+PASS: small animal flees a nearby player
+PASS: small animal flees a nearby player
+PASS: rabbit steers around a trunk
+PASS: fox starts neutral
+PASS: nonlethal strike triggers sustained chase
+PASS: fox disengages at camp/outside grass
+PASS: raccoon steals the same ground food
+PASS: interrupting the raccoon puts exactly one food back
+PASS: ordinary badger responds inside its territory
+METRIC L21 turn180 rabbit: time=0.583s max_dyaw=0.1083 limit=0.1354
+PASS: L-21 rabbit max single-frame yaw <= turn_rate_max * dt * 1.25
+PASS: L-21 rabbit 180-deg turn time (0.583s) within [0.45, 0.70]s
+METRIC L21 turn180 fox: time=0.783s max_dyaw=0.075 limit=0.0938
+PASS: L-21 fox max single-frame yaw <= turn_rate_max * dt * 1.25
+PASS: L-21 fox 180-deg turn time (0.783s) within [0.70, 1.00]s
+METRIC L21 turn180 raccoon: time=0.9s max_dyaw=0.0633 limit=0.0792
+PASS: L-21 raccoon max single-frame yaw <= turn_rate_max * dt * 1.25
+PASS: L-21 raccoon 180-deg turn time (0.900s) within [0.80, 1.10]s
+METRIC L21 turn180 badger: time=1.283s max_dyaw=0.0433 limit=0.0542
+PASS: L-21 badger max single-frame yaw <= turn_rate_max * dt * 1.25
+PASS: L-21 badger 180-deg turn time (1.283s) within [1.10, 1.60]s
+METRIC L21 accel90 rabbit_wander: time=0.117s limit=0.2
+PASS: L-21 rabbit_wander accel to 90% speed (0.117s) <= 0.20s
+METRIC L21 accel90 rabbit_flee: time=0.2s limit=0.2
+PASS: L-21 rabbit_flee accel to 90% speed (0.200s) <= 0.20s
+METRIC L21 accel90 fox_wander: time=0.167s limit=0.3
+PASS: L-21 fox_wander accel to 90% speed (0.167s) <= 0.30s
+METRIC L21 accel90 fox_chase: time=0.283s limit=0.3
+PASS: L-21 fox_chase accel to 90% speed (0.283s) <= 0.30s
+METRIC L21 accel90 badger_wander: time=0.233s limit=0.5
+PASS: L-21 badger_wander accel to 90% speed (0.233s) <= 0.50s
+METRIC L21 accel90 badger_chase: time=0.433s limit=0.5
+PASS: L-21 badger_chase accel to 90% speed (0.433s) <= 0.50s
+PASS: L-21 badger slows to arc-turn when |delta| > 60 deg
+PASS: L-21 rabbit turns in place when |delta| > 60 deg
+METRIC L21 obstacle_avoid_1s: reversals=1 max_dyaw=0.1083
+PASS: L-21 obstacle avoidance yaw reversals in 1s (1) <= 2
+PASS: L-21 live obstacle avoidance single-frame yaw within limit
+PASS: L-21 turning torso roll (0.0176 rad) <= 0.12 rad
+PASS: L-21 stopping settles gait phase instead of freezing mid-step
+PASS: L-22 honey_badger.tscn has FrontLeft/FrontRight/HindLeft/HindRight hip pivots
+METRIC L22 badger: hip_diff=1.273 normal_pitch=-0.044 boss_pitch=-0.072 head_preturn=0.128
+PASS: L-22 badger hip pivots swing legs and paws alternately
+PASS: L-22 Boss badger leans forward heavier than ordinary badger
+PASS: L-22 badger head pre-turns into turn direction
+PASS: L-22 badger uses dedicated gait instead of generic land root bounce
+PASS: T-30 fox has split four legs and MouthSocket
+PASS: T-31 rabbit binds hop limb nodes
+PASS: T-29 grass animals wander within habitat and outside camp
+PASS: T-31 rabbit hops along parabolic arc during movement
+PASS: T-32 fox pounces live rabbit into MouthSocket without leaving ground corpse or quest credit
+PASS: T-32 carried rabbit digests and disappears after timer
+PASS: fox catches second rabbit for carry-hit test
+PASS: T-32 nonlethal strike keeps rabbit in fox mouth while chasing
+PASS: T-32 carrying fox drops independent meat and rabbit tokens
+PASS: one claim leaves the other token intact
+PASS: T-32 dual drop grants 1 fox meat + 1 rabbit once without hidden quest credit
+PASS: T-32 nearby player puts fox into STALK instead of pouncing live rabbit
+PASS: player killing rabbit leaves ground rabbit corpse
+PASS: T-32 stalking fox rushes out and snatches player-killed rabbit corpse
+PASS: T-32 player beating fox to rabbit corpse prevents duplication and counts 1 direct rabbit kill
+PASS: angler picks up the actual rod
+PASS: actual cast reaches bite
+PASS: reel finishes
+PASS: no-bait reel creates a 10 HP crab in the world
+PASS: crab travels sideways
+PASS: split crab animates walking legs while strafing
+PASS: aiming and pressing E picks up the live crab
+PASS: one ordinary pickup succeeds once
+PASS: actual cast reaches bite
+PASS: reel finishes
+PASS: no-bait cast can also produce lobster
+PASS: lobster flees facing its direction of motion
+PASS: split lobster animates walking legs while moving forward
+PASS: lobster travels into the water and escapes before its lifetime ends
+PASS: F puts rabbit into bait row
+PASS: B shows equipped bait without pausing
+PASS: actual cast reaches bite
+PASS: reel finishes
+PASS: rabbit bait is consumed and guarantees a non-hostile shallow fish
+PASS: caught fish can be stowed as the next bait
+PASS: actual cast reaches bite
+PASS: reel finishes
+PASS: deep fish keeps the tier guarantee and refuses live pickup
+PASS: deep fish attacks the canoe
+PASS: deep fish bites the player and changes health
+PASS: the equipped knife is ready to strike
+PASS: real weapon strike removes hostile fish
+PASS: killed fish drops one whole fish
+PASS: whole deep fish is picked up
+PASS: normal catch can also be killed with a weapon
+PASS: ordinary catch death creates one whole-item drop
+PASS: dead ordinary fish is picked up once
+PASS: returned to camp and started cooking the caught crab
+T28/T33 SINGLEPLAYER: PASS

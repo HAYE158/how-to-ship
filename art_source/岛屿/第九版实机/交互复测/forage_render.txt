@@ -1,0 +1,54 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+FORAGE waterfall view PASS
+FORAGE pool view PASS
+FORAGE undergrowth view PASS
+FORAGE den exit (33.55, 1.4567, -7.33) PASS
+FORAGE den exit (-59.2728, 9.6141, 2.1129) PASS
+FORAGE den exit (-32.5892, 2.3996, 63.5286) PASS
+FORAGE den exit (83.8053, 7.3893, -30.4319) PASS
+FORAGE den exit (-73.0282, 3.4833, 64.713) PASS
+FORAGE den exit (-78.4815, 4.6777, 31.6803) PASS
+FORAGE den exit (64.2325, 1.5314, 32.1452) PASS
+FORAGE den exit (-100.6314, 4.6844, 48.7051) PASS
+FORAGE den exit (-49.557, 4.1229, 51.0493) PASS
+FORAGE den exit (-42.3908, 23.4675, -31.3363) PASS
+FORAGE den exit (88.9655, 2.8098, 15.2939) PASS
+FORAGE den exit (-64.5374, 4.2167, 42.6311) PASS
+FORAGE den exit (-34.5793, 23.4485, -41.3821) PASS
+FORAGE den exit (-19.6928, 23.3679, -32.5656) PASS
+FORAGE den exit (6.1728, 11.0263, -57.1911) PASS
+FORAGE den exit (77.1338, 1.6811, 8.6355) PASS
+FORAGE den exit (88.8258, 6.9644, -33.1729) PASS
+FORAGE den exit (84.3789, 7.7753, -17.7097) PASS
+FORAGE den exit (-77.7221, 7.7945, 8.154) PASS
+FORAGE squirrels PASS
+FORAGE squirrel emerges PASS
+FORAGE cave arrival PASS
+FORAGE rabbit emerges PASS
+FORAGE rabbit returns PASS
+FORAGE orthographic 36 PASS
+VISIT (34.6, 1.468021, -5.43) aim 36
+FORAGE plant 36 PASS
+FORAGE collect 36 PASS
+FORAGE orthographic 37 PASS
+VISIT (38.43, 1.840937, -19.12) aim 37
+FORAGE plant 37 PASS
+FORAGE collect 37 PASS
+FORAGE orthographic 38 PASS
+VISIT (36.58, 2.034792, -22.44) aim 38
+FORAGE plant 38 PASS
+FORAGE collect 38 PASS
+FORAGE full bar preserves harvest PASS
+FORAGE switch interrupts bite PASS
+FORAGE safe drop PASS
+FORAGE recover dropped fruit PASS
+FORAGE mouth frame 0 PASS
+FORAGE mouth frame 1 PASS
+FORAGE mouth frame 2 PASS
+FORAGE cap PASS
+FORAGE cooldown PASS
+FORAGE regrow PASS
+FORAGE clean tour PASS
+FORAGE-CHECK PASS

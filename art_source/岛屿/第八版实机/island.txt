@@ -1,0 +1,75 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND viewport=(1920, 1080) vsync=0 GPU=NVIDIA GeForce RTX 4060 Laptop GPU
+ISLAND controller view toggle PASS
+ISLAND controller navigation PASS
+ISLAND first boat locked PASS
+ISLAND natural summit spawn PASS
+ISLAND free pole PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND full bag PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND guide no longer charges PASS
+ISLAND paid bench item PASS
+ISLAND territory encounter PASS
+ISLAND solo defeat PASS
+ISLAND respawn retains free retry PASS
+ISLAND boss 0 entrance PASS
+ISLAND boss 0 victory PASS
+ISLAND key dropped without upgrade PASS
+ISLAND physical key persists PASS
+ISLAND picked up at summit PASS
+ISLAND live delivery PASS
+ISLAND cabin landed PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND pre-victory seal 20 PASS
+ISLAND one free claim and formal rod PASS
+ISLAND consumed on success PASS
+ISLAND boss 1 entrance PASS
+ISLAND boss 1 victory PASS
+ISLAND first boat and proof PASS
+ISLAND interior smith open PASS
+ISLAND tide skill independent cooldown PASS
+ROW (23.0, 29.0) boat=(24.97647, 0.091664, 27.59571) reached=true
+ROW (19.55, 38.0) boat=(18.98338, 0.062292, 35.64088) reached=true
+ROW (19.55, 47.0) boat=(18.30514, 0.06977, 44.92091) reached=true
+ROW (16.0, 61.0) boat=(17.03359, 0.089901, 60.56684) reached=true
+ISLAND player turns through mouth PASS
+ISLAND single mouth -> deep water PASS
+ISLAND surface signal PASS
+ISLAND boss 2 entrance PASS
+ISLAND boss 2 victory PASS
+ISLAND departure settlement PASS
+ISLAND completed save reload PASS
+ISLAND elapsed=170.94 rendered=27.72 FPS
+ISLAND render budget FAIL
+at (41.6, 1.788359, -3.5) context= page= goal=离岛许可已签发 data={ "pole": true, "points": 0, "earned": 50, "melee": 0, "lure": false, "retry": false, "key": 3, "sidearm": true, "rod": true, "board": false, "boat": true, "pass": true, "sea": 0, "land": 0, "creel": 0, "game": 0, "caught": 5, "rabbits": 0, "gift": false, "deaths": 1, "receipt": true, "charm": true, "dash": true, "seconds": 149 }
+ISLAND-CHECK FAIL

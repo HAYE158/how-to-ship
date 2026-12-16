@@ -1,0 +1,37 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ISLAND sculpted source collider PASS
+FLOW dry 0.92422906804784 along (0.071358, 0.0, 0.974485) stone (0.056925, 0.0, 1.156714)
+ISLAND downhill flow and deflection PASS
+ISLAND foot depression PASS
+FLOW rain 0.9979490173231 wet current (0.085367, 0.0, 1.393407)
+ISLAND rain changes depth and drift PASS
+ISLAND fox split PASS
+ISLAND matching outline 15 PASS
+ISLAND matching outline 10 PASS
+ISLAND one empty slot, prey first PASS
+ISLAND save retains only unclaimed meat PASS
+ISLAND full with overflow leaves item PASS
+ISLAND remaining meat once PASS
+RABBIT (41.85, 1.873084, -4.94) -> (41.85, 1.936514, -5.9) token 1 health 0
+ISLAND small animal landed away from impact PASS
+ISLAND high hover PASS
+ISLAND impact and dust PASS
+ISLAND dust and rotor collected PASS
+ISLAND defeated 0 PASS
+ISLAND cleanup 0 PASS
+ISLAND defeated 1 PASS
+ISLAND cleanup 1 PASS
+ISLAND defeated 2 PASS
+ISLAND cleanup 2 PASS
+RAGDOLL chest (40.55688, 1.963117, -5.000139)
+ISLAND limited body motion PASS
+REVIVAL physics frames 240
+ISLAND 4 seconds, one respawn PASS
+ISLAND camera restored PASS
+RAGDOLL chest (0.47336, -0.217279, 11.54144)
+ISLAND limited body motion PASS
+REVIVAL physics frames 240
+ISLAND 4 seconds, one respawn PASS
+ISLAND camera restored PASS
+STAGING-CHECK PASS

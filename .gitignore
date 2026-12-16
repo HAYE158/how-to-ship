@@ -13,5 +13,9 @@
 .check/
 .checks/
 
+# 两段第九版实机录像仅留本地，截图和测试记录仍归档
+/art_source/岛屿/第九版实机/椰影湾演出实录.mp4
+/art_source/岛屿/第九版实机/交互复测/挂板与拾取及龙虾回水.mp4
+
 # Python 工具缓存
 tools/__pycache__/

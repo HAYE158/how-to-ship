@@ -1,16 +1,18 @@
 # AI-Coding 五大文档标准模板与 Prompt 套件
 
+> 在《如何开船》中，现行文件是 [PRD](../PRD.md)、[Design](../design.md)、[Dev](../docs/dev.md)、[README](../README.md) 和 [AI-Log](../docs/ai-log.md)。以下内容供套用模板时参考，文末目录树是新项目示例。
+
 本目录沉淀了面向通用软件与 **Godot 游戏引擎** 开发的 5 大标准文档纯骨架模板及配套 AI Prompt，适配 `dsh` 下的 **DeepSeek / Gemini / ChatGPT** 模型，支持跨项目直接复用。
 
 ## 1. 文件清单
 
 | 序号 | 文件路径 | 文档类型 | 核心作用 |
 | :--- | :--- | :--- | :--- |
-| 01 | `docs/docs_prompt/01-prd.md` | **PRD** | 收敛产品定位、MVP 范围、核心循环、可验收需求与平台约束 |
-| 02 | `docs/docs_prompt/02-design.md` | **Design** | 定义目录结构、Godot 场景树/节点设计、状态机、信号契约与数据结构 |
-| 03 | `docs/docs_prompt/03-dev.md` | **Dev** | 定义编码规范、AI 协作红线、文件路径级 WBS 任务拆解与验证清单 |
-| 04 | `docs/docs_prompt/04-readme.md` | **README** | 汇总项目定位、环境依赖、快速启动、键位操作、目录导航与署名信息 |
-| 05 | `docs/docs_prompt/05-ai-log.md` | **AI-Log** | 贯穿全流程记录每次 AI 辅助任务的上下文、决策、改动、验证与踩坑沉淀 |
+| 01 | [01-prd.md](01-prd.md) | **PRD** | 收敛产品定位、MVP 范围、核心循环、可验收需求与平台约束 |
+| 02 | [02-design.md](02-design.md) | **Design** | 定义目录结构、Godot 场景树/节点设计、状态机、信号契约与数据结构 |
+| 03 | [03-dev.md](03-dev.md) | **Dev** | 定义编码规范、AI 协作红线、文件路径级 WBS 任务拆解与验证清单 |
+| 04 | [04-readme.md](04-readme.md) | **README** | 汇总项目定位、环境依赖、快速启动、键位操作、目录导航与署名信息 |
+| 05 | [05-ai-log.md](05-ai-log.md) | **AI-Log** | 贯穿全流程记录每次 AI 辅助任务的上下文、决策、改动、验证与踩坑沉淀 |
 
 ## 2. 标准串联工作流
 

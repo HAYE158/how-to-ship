@@ -1,0 +1,17 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+NIGHT viewport=(1920, 1080) vsync=0 active animals=8 particles=1260
+NIGHT frames=1365 average=170.61 FPS p95=9.390 ms
+ISLAND lake performance PASS
+ISLAND camera settles PASS
+ISLAND incompatible cast keeps seal and natural actor PASS
+ISLAND provoke during same night PASS
+ISLAND not back before four seconds PASS
+ISLAND death clears natural encounter PASS
+ISLAND reload retains seal without repeating arrival PASS
+ISLAND active night challenge PASS
+ISLAND not back before four seconds PASS
+ISLAND active death clears without refund PASS
+ISLAND next night reaches cave without turning camera PASS
+NIGHT-CHECK PASS

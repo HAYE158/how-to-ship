@@ -1,0 +1,24 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS: water changes depth across the 10 m coastal boundary
+PASS: all water beyond the coastal band is deep
+PASS: moving the authored shallow area moves the boundary
+PASS: an authored deep override wins regardless of node order
+PASS: swimmer drowns after using all stamina
+PASS: existing cabin respawn restores full stamina
+PASS: swimmer drowns after using all stamina
+PASS: existing cabin respawn restores full stamina
+PASS: singleplayer drains full stamina in 10.00 s shallow and 6.67 s offshore
+PASS: player starts outside deep water
+PASS: fishing phase 4 reached
+PASS: bobber landing at (47.21598, 0.048728, 0.649574) selects the expected fish pool
+PASS: the bite rolls a fish from that zone
+PASS: fishing phase 0 reached
+PASS: selected pool produces a live fish with the expected behavior
+PASS: player starts outside deep water
+PASS: fishing phase 4 reached
+PASS: bobber landing at (56.87577, 0.05339, 6.879682) selects the expected fish pool
+PASS: the bite rolls a fish from that zone
+PASS: fishing phase 0 reached
+PASS: selected pool produces a live fish with the expected behavior
+T25 SINGLEPLAYER: PASS

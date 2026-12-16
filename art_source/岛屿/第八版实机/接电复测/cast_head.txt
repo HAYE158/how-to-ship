@@ -1,0 +1,42 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+CAST SETUP body=(103.1658, 0.73593, 15.95101) health=100.0 stun=0.0
+CAST outer quick from=(103.1658, 0.73593, 15.95101) target=(107.6, 0.08, 16.8) result=(107.5997, 0.08, 16.79991) phase=4 power=0.03921568627451
+FORAGE outer quick PASS
+CAST SETUP body=(33.7, 1.220599, 13.68) health=100.0 stun=0.0
+CAST inner quick from=(33.7, 1.220599, 13.68) target=(28.5, 0.08, 15.3) result=(28.5003, 0.08, 15.29988) phase=4 power=0.03921568627451
+FORAGE inner quick PASS
+CAST SETUP body=(-23.6, 10.28017, -28.0) health=100.0 stun=0.0
+CAST grotto quick from=(-23.6, 10.28017, -28.0) target=(-29.0, 10.04, -28.0) result=(-28.99971, 10.04, -28.0) phase=4 power=0.03921568627451
+FORAGE grotto quick PASS
+CAST SETUP body=(-26.9, 10.13396, -9.0) health=100.0 stun=0.0
+CAST stream quick from=(-26.9, 10.13396, -9.0) target=(-30.1, 9.755, -9.0) result=(-30.09982, 9.755, -9.0) phase=4 power=0.03921568627451
+FORAGE stream quick PASS
+CAST SETUP body=(-26.9, 10.08107, -6.0) health=100.0 stun=0.0
+CAST falls quick from=(-26.9, 10.08107, -6.0) target=(-30.4, 0.08, 5.4) result=(-30.39997, 0.08, 5.399932) phase=4 power=0.03921568627451
+FORAGE falls quick PASS
+CAST SETUP body=(103.1658, 0.73593, 15.95101) health=100.0 stun=0.0
+CAST outer full from=(103.1658, 0.73593, 15.95101) target=(117.6, 0.08, 16.8) result=(117.5992, 0.08, 16.79995) phase=4 power=1.0
+FORAGE outer full PASS
+CAST SETUP body=(33.7, 1.220599, 13.68) health=100.0 stun=0.0
+CAST inner full from=(33.7, 1.220599, 13.68) target=(18.0, 0.08, 15.3) result=(18.00027, 0.08, 15.29998) phase=4 power=1.0
+FORAGE inner full PASS
+CAST SETUP body=(-23.6, 10.28017, -28.0) health=100.0 stun=0.0
+CAST grotto full from=(-23.6, 10.28017, -28.0) target=(-33.0, 10.04, -28.0) result=(-32.99939, 10.04, -28.0) phase=4 power=1.0
+FORAGE grotto full PASS
+CAST SETUP body=(-26.9, 10.13396, -9.0) health=100.0 stun=0.0
+CAST stream full from=(-26.9, 10.13396, -9.0) target=(-30.1, 9.755, -9.0) result=(-30.09946, 9.755, -9.0) phase=4 power=1.0
+FORAGE stream full PASS
+CAST SETUP body=(-28.2, 9.815267, -2.3) health=100.0 stun=0.0
+CAST falls full from=(-28.2, 9.815267, -2.3) target=(-30.4, 0.08, 5.4) result=(-30.39991, 0.08, 5.399831) phase=4 power=1.0
+FORAGE falls full PASS
+CAST SETUP body=(-26.9, 10.08107, -6.0) health=100.0 stun=0.0
+CAST blocked by cliff full from=(-26.9, 10.08107, -6.0) target=(-30.4, 0.08, 5.4) result=(-27.5656, 9.974111, -3.832069) phase=6 power=1.0
+FORAGE blocked by cliff full PASS
+CAST SETUP body=(33.7, 1.220599, 13.68) health=100.0 stun=0.0
+CAST canoe obstruction quick from=(33.7, 1.220599, 13.68) target=(32.9, 0.08, 18.75) result=(32.95827, 0.419637, 18.38085) phase=6 power=0.03921568627451
+FORAGE canoe obstruction quick PASS
+CAST SETUP body=(41.6, 1.788646, -3.5) health=100.0 stun=0.0
+CAST dry camp quick from=(41.6, 1.788646, -3.5) target=(45.6, 0.07, -3.5) result=(44.19094, 1.577842, -3.5) phase=6 power=0.03921568627451
+FORAGE dry camp quick PASS
+CAST-CHECK PASS count=13

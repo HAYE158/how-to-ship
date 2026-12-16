@@ -1,0 +1,78 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND viewport=(1920, 1080) vsync=0 GPU=NVIDIA GeForce RTX 4060 Laptop GPU
+ISLAND controller view toggle PASS
+ISLAND controller navigation PASS
+ISLAND first boat locked PASS
+ISLAND natural summit spawn PASS
+ISLAND free pole PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ERROR: WASAPI: GetBufferSize error
+   at: thread_func (drivers/wasapi/audio_driver_wasapi.cpp:778)
+WARNING: WASAPI: Current output_device invalidated, closing output_device
+   at: thread_func (drivers/wasapi/audio_driver_wasapi.cpp:849)
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND full bag PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND guide no longer charges PASS
+ISLAND paid bench item PASS
+ISLAND territory encounter PASS
+ISLAND solo defeat PASS
+ISLAND respawn retains free retry PASS
+ISLAND boss 0 entrance PASS
+ISLAND boss 0 victory PASS
+ISLAND key dropped without upgrade PASS
+ISLAND physical key persists PASS
+ISLAND picked up at summit PASS
+ISLAND live delivery PASS
+ISLAND cabin landed PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND pre-victory seal 20 PASS
+ISLAND one free claim and formal rod PASS
+ISLAND consumed on success PASS
+ISLAND boss 1 entrance PASS
+ISLAND boss 1 victory PASS
+ISLAND first boat and proof PASS
+ISLAND interior smith open PASS
+ISLAND tide skill independent cooldown PASS
+ROW (23.0, 29.0) boat=(24.97543, 0.15545, 27.59711) reached=true
+ROW (19.55, 38.0) boat=(18.98761, 0.074243, 35.64094) reached=true
+ROW (19.55, 47.0) boat=(18.30242, 0.09038, 44.91769) reached=true
+ROW (16.0, 61.0) boat=(17.03393, 0.124923, 60.5647) reached=true
+ISLAND player turns through mouth PASS
+ISLAND single mouth -> deep water PASS
+ISLAND surface signal PASS
+ISLAND boss 2 entrance PASS
+ISLAND boss 2 victory PASS
+ISLAND departure settlement PASS
+ISLAND completed save reload PASS
+ISLAND elapsed=147.27 rendered=214.70 FPS
+ISLAND render budget PASS
+ISLAND-CHECK PASS

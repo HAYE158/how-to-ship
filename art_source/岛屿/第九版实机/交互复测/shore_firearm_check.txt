@@ -1,0 +1,40 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS: T-34 firearms_albedo.png <= 512x512 and has no alpha
+PASS: T-34 scene registered for 手枪
+PASS: T-34 手枪 has required sockets and albedo texture
+PASS: T-34 ortho icon registered and valid for 手枪
+PASS: T-34 scene registered for 步枪
+PASS: T-34 步枪 has required sockets and albedo texture
+PASS: T-34 ortho icon registered and valid for 步枪
+PASS: T-34 scene registered for 狙击枪
+PASS: T-34 狙击枪 has required sockets and albedo texture
+PASS: T-34 ortho icon registered and valid for 狙击枪
+PASS: T-35 10m stationary first-shot precision for pistol
+PASS: T-35 10m stationary first-shot precision for rifle
+PASS: T-35 10m stationary first-shot precision for sniper
+PASS: T-35 rifle first 3 shots yaw offset <= +-0.10 deg
+PASS: T-35 rifle recoil capped at max_recoil_deg
+PASS: T-35 rifle recoil resets after cease-fire
+PASS: T-35 moving expands spread significantly
+PASS: T-35 counter-strafe recovers to stationary accuracy within 0.2s
+PASS: T-37 WeaponModDef enforces non-empty stat+drawback and no price
+PASS: T-37 each firearm has fixed 1 mod slot
+PASS: T-37 PlayerWeaponState equips owned mod
+PASS: T-37 PlayerWeaponState supports unequipping to empty slot
+PASS: T-37 resolve_effective applies mastery handling (no damage) and mod stat+drawback
+PASS: T-36 test scene has weapon stand for pistol
+PASS: T-36 picked up pistol
+PASS: T-36 test scene has weapon stand for rifle
+PASS: T-36 picked up rifle
+PASS: T-36 test scene has weapon stand for sniper
+PASS: T-36 picked up sniper
+PASS: T-36 selected pistol
+PASS: T-36 authoritative pistol shot deducts 1 round
+PASS: T-36 empty mag rejects firing
+PASS: T-36 R starts reload
+PASS: T-36 switching slot interrupts reload without refilling magazine
+PASS: T-36 full reload refills pistol magazine to 12
+PASS: T-36 sniper formal headshot=238 and test override=10
+PASS: T-36 sniper fires with test damage override
+T38 FIREARM SINGLEPLAYER: PASS

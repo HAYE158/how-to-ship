@@ -1,0 +1,23 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND single board charge PASS
+ISLAND prior complete save fallback PASS
+ISLAND recovered file committed PASS
+ISLAND legacy retained on v3 migration PASS
+ISLAND legacy refund once PASS
+ISLAND camp skills independent PASS
+ISLAND dropped rod PASS
+ISLAND single camp recovery PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND transfer shellfish to bait PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND shallow bait catches only live fish PASS
+ISLAND live fish cannot enter inventory PASS
+ISLAND defeated fish picked once PASS
+ISLAND direct fish delivery PASS
+ISLAND harmless escape 25 PASS
+ISLAND harmless escape 26 PASS

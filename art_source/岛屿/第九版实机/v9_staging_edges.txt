@@ -1,0 +1,30 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+ISLAND Q frees one slot PASS
+ISLAND meat first preserves prey and discarded shell PASS
+ISLAND fox loot gives no quest credit PASS
+ISLAND two free slots still take one PASS
+ISLAND stacked drops settle apart PASS
+ISLAND aim selects separated item PASS
+ISLAND bag clears white rim PASS
+ISLAND white rim returns to same item PASS
+ISLAND stale selection never grabs another item PASS
+WADING 2.85m downstream=45 upstream=61 frames
+ISLAND current affects player travel PASS
+OBSTACLE downstream (-0.005722, 0.029213, 1.185326, 0.007543) -> (-0.050548, 0.319078, 1.29644, 0.570959)
+ISLAND bed obstruction changes downstream speed PASS
+DRIFT t=50.0 pos=(16.61519, 2.042125, -20.26074)
+DRIFT t=54.0 pos=(15.64426, 1.45782, -16.55718)
+DRIFT t=58.0 pos=(15.84642, 0.84223, -12.55703)
+DRIFT t=62.0 pos=(14.63967, 0.217421, -8.77428)
+DRIFT t=66.0 pos=(14.63967, 0.221876, -8.77428)
+ISLAND branch reaches outlet PASS
+ISLAND occupied foundation delays release PASS
+ISLAND poison triggers one death during hoist PASS
+ISLAND one landing and one respawn PASS
+ISLAND drowning hands off to third person PASS
+ISLAND water death cleaned PASS
+ISLAND on deck PASS
+ISLAND deck death stays by boat PASS
+ISLAND safe recovery from deck PASS
+STAGING-EDGES-CHECK PASS

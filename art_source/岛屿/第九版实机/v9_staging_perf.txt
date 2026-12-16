@@ -1,0 +1,15 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+STRESS landing+night frames=1464 average=185.25 FPS p95=8.658 ms
+DUST billboard envelope height=4.40 radius=8.15
+ISLAND clouds overlapped tide shake PASS
+ISLAND landing+night PASS
+ISLAND both events completed PASS
+STRESS rain+falls frames=691 average=172.41 FPS p95=8.976 ms
+ISLAND rain+falls PASS
+ISLAND rain was active PASS
+STRESS water+ragdoll frames=846 average=201.34 FPS p95=7.278 ms
+ISLAND water+ragdoll PASS
+ISLAND water recovery PASS
+STAGING-PERF-CHECK PASS

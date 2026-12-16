@@ -1,0 +1,238 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+PASS: entry waits for a game ID and frees the mouse
+PASS: blank game ID is rejected
+PASS: game ID is trimmed and saved
+PASS: valid game ID enters the game
+PASS: two players register through ENet
+PASS: both instances display 2/4 and the other actor
+PASS: other player's game ID is visible above their head
+PASS: local player has no overhead game ID
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: wildlife roster excludes fished shellfish
+PASS: wildlife roster excludes fished shellfish
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: wildlife roster excludes fished shellfish
+PASS: spawn is inside its habitat on both peers
+PASS: both peers use configured habitat capacity
+PASS: rod pickup replicates for 742323125
+PASS: water cast and bite replicate for 742323125
+PASS: both see the water impact
+PASS: bite_742323125
+PASS: reeling spawns a live crab tagged to its angler
+PASS: the crab is in the world before pickup
+PASS: live_crab_742323125
+PASS: picking up the live crab awards exactly one
+PASS: crab_in_pack_742323125
+PASS: player holds the crab before pressing F
+PASS: fish bait move replicates
+PASS: active bait appears beside the hotbar
+PASS: bait_visible_742323125
+PASS: returning bait restores exactly one crab
+PASS: player holds the rod again
+PASS: bait_returned_742323125
+PASS: raw crab removed and heating replicates
+PASS: heating_742323125
+PASS: good roast arrives on both instances
+PASS: good_roast_742323125
+PASS: cooked crab granted to correct backpack
+PASS: cooked_742323125
+PASS: shared camp points reach 10
+PASS: repeat pack cannot add points
+PASS: packed_742323125
+PASS: rod pickup replicates for 1
+PASS: water cast and bite replicate for 1
+PASS: both see the water impact
+PASS: bite_1
+PASS: reeling spawns a live crab tagged to its angler
+PASS: the crab is in the world before pickup
+PASS: live_crab_1
+PASS: picking up the live crab awards exactly one
+PASS: crab_in_pack_1
+PASS: fish bait move replicates
+PASS: bait_visible_1
+PASS: returning bait restores exactly one crab
+PASS: player holds the rod again
+PASS: bait_returned_1
+PASS: raw crab removed and heating replicates
+PASS: heating_1
+PASS: good roast arrives on both instances
+PASS: good_roast_1
+PASS: cooked crab granted to correct backpack
+PASS: cooked_1
+PASS: shared camp points reach 20
+PASS: repeat pack cannot add points
+PASS: packed_1
+PASS: guest receives a rabbit for bait
+PASS: guest holds the rabbit
+PASS: both see rabbit equipped as bait
+PASS: guest holds rod with bait
+PASS: natural bait is consumed by the time the bite replicates
+PASS: natural_bite_visible
+PASS: both see one guaranteed live fish from the guest cast
+PASS: live_fish_race
+PASS: a contested live fish is awarded exactly once
+PASS: guaranteed_fish_caught
+PASS: offshore bite selects deep pool
+PASS: deep_bite
+PASS: hostile fish spawns and is visible on both peers
+PASS: hostile fish cannot be picked up alive
+PASS: deep fish boat impact replicates
+PASS: boat_impact_visible
+PASS: hostile fish removal replicates
+PASS: deep_fish_removed
+PASS: guest takes one practice weapon
+PASS: guest held weapon replicates
+PASS: guest melee kills Boss on both instances
+PASS: one highlighted first-clear key
+PASS: boss_drop_visible
+PASS: guest receives Boss meat and its one key
+PASS: Boss drop removed on both instances
+PASS: boss_looted
+PASS: wander_shore_ready
+PASS: T-29 grass fox and rabbit wander replicate across LAN
+PASS: wander_verified
+PASS: T-32 fox pounces live rabbit into MouthSocket on both peers
+PASS: fox_pounced_rabbit
+PASS: both peers see carrying fox at chase landmark
+PASS: T-32 nonlethal strike triggers chase while keeping rabbit in mouth
+PASS: both peers see carrying fox move during pursuit
+PASS: fox_chased
+PASS: fox disengages outside grass while keeping carried rabbit
+PASS: fox_disengaged
+PASS: carrying fox reset to landmark for lethal test
+PASS: T-32 separate meat and rabbit on both peers
+PASS: fox_dual_race
+PASS: fox meat claimed once across LAN
+PASS: rabbit remains after fox claim
+PASS: race_rabbit
+PASS: separate rabbit claimed
+PASS: T-32 competing pickup on carrying fox awards 1 fox meat + 1 rabbit without duplication
+PASS: fox_dual_checked
+PASS: dual drop test items cleared from quickbars
+PASS: fox_dual_cleaned
+PASS: T-32 nearby player replicates fox STALK pose on both peers
+PASS: fox_stalking
+PASS: guest kills wild rabbit leaving ground corpse
+PASS: T-32 stalking fox snatches player-killed rabbit corpse across LAN
+PASS: fox_snatch_done
+PASS: L-21 both peers align initial fox pose
+PASS: steer_sync_start
+PASS: steer_turn_begun
+PASS: steer pose sample 0
+PASS: steer_done_0
+PASS: steer pose sample 1
+PASS: steer_done_1
+PASS: steer pose sample 2
+PASS: steer_done_2
+PASS: steer pose sample 3
+PASS: steer_done_3
+PASS: steer pose sample 4
+PASS: steer_done_4
+PASS: steer pose sample 5
+PASS: steer_done_5
+METRIC L21 LAN GUEST: max_pos_err=0.0m max_yaw_err=3.51deg max_frame_jump=5.68deg
+PASS: L-21 LAN turning position diff (0.000m) < 0.15m
+PASS: L-21 LAN turning yaw diff (3.51deg) < 10.0deg
+PASS: L-21 LAN no single-frame yaw snap during turn (5.68deg)
+PASS: steer_sync_verified
+PASS: T-38 guest pistol and host rifle pickup replicate
+PASS: T-38 held firearm states replicate on both peers
+PASS: T-38 guest sees host third-person rifle two-hand stance
+PASS: firearms_equipped
+PASS: T-38 authoritative pistol shot deducts exactly 1 round on both peers
+PASS: firearm_shot_synced
+PASS: T-38 guest Q drops pistol in both worlds
+PASS: pistol_race
+PASS: T-38 contested pistol drop consumed once
+PASS: T-38 competing pistol pickup produces exactly one pistol
+PASS: pistol_race_checked
+PASS: T-38 test firearms cleaned up
+PASS: firearms_done
+PASS: guest Q drops the weapon in both worlds
+PASS: racing
+PASS: one pickup consumes the shared drop
+PASS: competing requests plus a stale retry produce one weapon
+PASS: drop_resolved
+PASS: host_aboard
+PASS: local actor boards from the dock
+PASS: guest takes sole rowing seat on both instances
+PASS: row_out
+PASS: guest drives authoritative hull away from dock
+PASS: guest stops applying thrust
+PASS: guest sees host riding its interpolated deck
+PASS: return_trip
+PASS: guest uses reverse to reach dock
+PASS: both see canoe stopped within dock reach
+PASS: host_returned
+PASS: guest stands to exchange rower
+PASS: rower_freed
+PASS: host takes seat after guest
+PASS: rower_changed
+PASS: host reverses and turns the shared canoe
+PASS: canoe stops after host releases inputs
+PASS: guest passenger stays on deck of moving replica
+PASS: crew_tested
+PASS: host finishes checking the crew before guest leaves
+PASS: guest returns to offline state
+PASS: guest removes host actor when leaving
+PASS: rejoined guest sees restored room with shared score and one key
+PASS: other player's game ID is visible above their head
+PASS: local player has no overhead game ID
+PASS: rejoin is a fresh actor, shared key is still unique
+PASS: rejoined
+PASS: rejoined guest can pick the recovered key up in the cabin
+PASS: recovered_key
+PASS: T-39 LAN both peers see camp_level 0 before upgrade
+PASS: T-39/T-40 LAN blocks lv1 pistol claim and surfboard purchase at camp level 0
+PASS: T-39 LAN host leaves canoe rowing seat before camp check
+PASS: T-39 LAN host occupies camp log seat
+PASS: camp_seat_checked
+PASS: T-39 LAN guest holds camp_key
+PASS: T-39 LAN both peers sync camp_level == 1 and key consumed
+PASS: T-39 LAN level-1 unlocks replicated on both peers
+PASS: T-39 LAN camp upgrade cutscene RPC and level-1 hut replicated
+PASS: camp_upgraded
+PASS: T-39 LAN both host and guest receive 1 free pistol each
+PASS: T-39 LAN duplicate pistol claim blocked and 0 points charged
+PASS: pistols_claimed
+PASS: T-39 LAN wait disconnect cue
+PASS: T-39 LAN rejoined guest syncs camp_level 1 and pistol_claimed flag
+PASS: T-39 LAN guest rejoined with new peer_id
+PASS: T-39 LAN reconnected guest with same game_id cannot claim a second free pistol
+PASS: pistol_rejoin_checked
+PASS: T-40 LAN rabbit guide exists and is invulnerable on both peers
+PASS: T-40 LAN insufficient points surfboard buy rejected
+PASS: surfboard_rejected
+PASS: T-40 LAN guest buys field_knife (20 -> 10 pts)
+PASS: T-40 LAN double purchase blocked without extra deduction
+PASS: shop_checked
+PASS: T-40 LAN points ready for lure exchange
+PASS: T-40 LAN guest exchanges 1 badger lure (20 -> 0 pts)
+PASS: altar_initial
+PASS: T-40 LAN boss summoned (ACTIVE, 0 lures left)
+PASS: T-40 LAN duplicate summon blocked (strictly 1 boss)
+PASS: dup_summon_checked
+PASS: T-40 LAN guest defeated while host alive
+PASS: T-40 LAN single player down does NOT trigger party wipe
+PASS: single_down_checked
+PASS: T-40 LAN full party wipe transitions ACTIVE -> FREE_RETRY
+PASS: T-40 LAN both players respawn after wipe
+PASS: altar_retry
+PASS: T-40 LAN FREE_RETRY re-summons boss with 0 lures spent
+PASS: boss_retry_checked
+PASS: host shutdown returns guest to offline
+PASS: guest has no ghost actors after shutdown
+LAN GUEST: PASS

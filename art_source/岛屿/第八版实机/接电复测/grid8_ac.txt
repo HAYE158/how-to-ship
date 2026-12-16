@@ -1,0 +1,406 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND viewport=(1920, 1080) vsync=0 GPU=NVIDIA GeForce RTX 4060 Laptop GPU
+ISLAND controller view toggle PASS
+ISLAND controller navigation PASS
+ISLAND first boat locked PASS
+ISLAND natural summit spawn PASS
+ISLAND free pole PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND full bag PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND guide no longer charges PASS
+ISLAND paid bench item PASS
+ISLAND territory encounter PASS
+ISLAND solo defeat PASS
+ISLAND respawn retains free retry PASS
+ISLAND boss 0 entrance PASS
+ISLAND boss 0 victory PASS
+ISLAND key dropped without upgrade PASS
+ISLAND physical key persists PASS
+ISLAND picked up at summit PASS
+ISLAND live delivery PASS
+ISLAND cabin landed PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND raw material PASS
+ISLAND cooked item PASS
+ISLAND rabbit only pays on receipt PASS
+ISLAND pre-victory seal 20 PASS
+ISLAND one free claim and formal rod PASS
+ISLAND consumed on success PASS
+ISLAND boss 1 entrance PASS
+ISLAND boss 1 victory PASS
+ISLAND first boat and proof PASS
+ISLAND interior smith open PASS
+ISLAND tide skill independent cooldown PASS
+ROW (23.0, 29.0) boat=(24.97533, 0.15657, 27.59743) reached=true
+ROW (19.55, 38.0) boat=(18.98769, 0.076594, 35.64166) reached=true
+ROW (19.55, 47.0) boat=(18.30232, 0.093328, 44.91806) reached=true
+ROW (16.0, 61.0) boat=(17.03403, 0.126458, 60.56444) reached=true
+ISLAND player turns through mouth PASS
+ISLAND single mouth -> deep water PASS
+ISLAND surface signal PASS
+ISLAND boss 2 entrance PASS
+ISLAND boss 2 victory PASS
+ISLAND departure settlement PASS
+ISLAND completed save reload PASS
+ISLAND elapsed=146.71 rendered=210.03 FPS
+ISLAND render budget PASS
+ISLAND-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND single board charge PASS
+ISLAND prior complete save fallback PASS
+ISLAND recovered file committed PASS
+ISLAND legacy retained on v3 migration PASS
+ISLAND legacy refund once PASS
+ISLAND camp skills independent PASS
+ISLAND dropped rod PASS
+ISLAND single camp recovery PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND direct pickup PASS
+ISLAND transfer shellfish to bait PASS
+ISLAND water bite PASS
+ISLAND landed in world PASS
+ISLAND shallow bait catches only live fish PASS
+ISLAND live fish cannot enter inventory PASS
+ISLAND defeated fish picked once PASS
+ISLAND direct fish delivery PASS
+ISLAND harmless escape 25 PASS
+ISLAND harmless escape 26 PASS
+ISLAND one damage per pulse 27 PASS
+ISLAND one damage per pulse 28 PASS
+ISLAND fruit makes island bait PASS
+ISLAND cooking never credits points PASS
+ISLAND mixed meal one payment PASS
+ISLAND all 90 hedges share the local walker PASS
+ISLAND animal remains inside faded hedge PASS
+ISLAND third-person animal remains visible PASS
+ISLAND alternate paid display 1 PASS
+ISLAND withdraw requires no summons PASS
+ISLAND boss 0 entrance PASS
+ISLAND boss 0 victory PASS
+ISLAND alternate summit clear PASS
+ISLAND alternate paid display 2 PASS
+ISLAND withdraw requires no summons PASS
+ISLAND boss 0 entrance PASS
+ISLAND boss 0 victory PASS
+ISLAND alternate summit clear PASS
+ISLAND-OPTIONS-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND shared visual preset 6 PASS
+ISLAND shared visual preset 8 PASS
+ISLAND shared visual preset 9 PASS
+ISLAND shared visual preset 33 PASS
+ISLAND shared canoe PASS
+ISLAND inner water bite PASS
+ISLAND one visible meal PASS
+DEN (48.0, 2.223579, -19.0)
+DEN (62.0, 1.622227, 34.0)
+DEN (-81.0, 7.078579, 13.0)
+DEN (-73.0, 4.133331, 58.0)
+ECOLOGY fox=4 rabbit=12 shell=30 jelly=10
+ISLAND four habitats and tide line PASS
+ISLAND jelly contact PASS
+ISLAND slide and poison PASS
+ISLAND take jelly PASS
+CAVE body=(-23.6, 10.28017, -28.0) pos=(-28.85262, 10.01399, -28.0) water=10.039999961853 phase=4
+ISLAND grotto bite PASS
+ISLAND first night bubbles, retreat and shake PASS
+ISLAND neutral landfall PASS
+ISLAND provoke PASS
+ISLAND no boundary or timeout PASS
+ISLAND daybreak in place PASS
+ISLAND seal reserved PASS
+ISLAND seal consumed on landing PASS
+ISLAND summoned fight crosses dawn PASS
+ISLAND abandon no refund PASS
+ISLAND early victory queued PASS
+ISLAND unlock on upgrade persists PASS
+TIDE-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+LAND (29.6348, 3.88, -28.70001) target (29.64, 3.88, -28.7)
+LAND (28.90906, 4.92, -27.50492) target (28.90782, 4.92, -27.50578)
+LAND (27.51029, 5.96, -27.61519) target (27.51141, 5.96, -27.61662)
+LAND (26.9761, 7.0, -28.90911) target (26.97678, 7.0, -28.91138)
+LAND (27.88651, 8.219899, -29.97657) target (27.88817, 8.04, -29.97515)
+LAND (28.30191, 9.129587, -28.70135) target (28.3, 9.12, -28.7)
+LAND (27.77173, 9.129587, -27.8216) target (27.77, 9.12, -27.82)
+LAND (25.88991, 9.663555, -23.72231) target (25.86, 9.65, -23.72)
+LAND (25.31188, 10.78953, -22.50832) target (25.31, 10.77, -22.51)
+LAND (23.54039, 10.81, -27.3228) target (23.52, 10.81, -27.32)
+LAND (21.38065, 12.27413, -28.8808) target (21.37, 12.27, -28.91)
+LAND (21.37, 12.27413, -30.27069) target (21.37, 12.27, -30.27)
+GROUND (21.70118, 8.465995, -35.2516)
+CANOPY-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+FORAGE waterfall view PASS
+FORAGE pool view PASS
+FORAGE undergrowth view PASS
+FORAGE den exit (33.55, 1.4567, -7.33) PASS
+FORAGE den exit (-59.2728, 9.6141, 2.1129) PASS
+FORAGE den exit (-32.5892, 2.3996, 63.5286) PASS
+FORAGE den exit (83.8053, 7.3893, -30.4319) PASS
+FORAGE den exit (-73.0282, 3.4833, 64.713) PASS
+FORAGE den exit (-78.4815, 4.6777, 31.6803) PASS
+FORAGE den exit (64.2325, 1.5314, 32.1452) PASS
+FORAGE den exit (-100.6314, 4.6844, 48.7051) PASS
+FORAGE den exit (-49.557, 4.1229, 51.0493) PASS
+FORAGE den exit (-42.3908, 23.4675, -31.3363) PASS
+FORAGE den exit (88.9655, 2.8098, 15.2939) PASS
+FORAGE den exit (-64.5374, 4.2167, 42.6311) PASS
+FORAGE den exit (-34.5793, 23.4485, -41.3821) PASS
+FORAGE den exit (-19.6928, 23.3679, -32.5656) PASS
+FORAGE den exit (6.1728, 11.0263, -57.1911) PASS
+FORAGE den exit (77.1338, 1.6811, 8.6355) PASS
+FORAGE den exit (88.8258, 6.9644, -33.1729) PASS
+FORAGE den exit (84.3789, 7.7753, -17.7097) PASS
+FORAGE den exit (-77.7221, 7.7945, 8.154) PASS
+FORAGE squirrels PASS
+FORAGE squirrel emerges PASS
+FORAGE cave arrival PASS
+FORAGE rabbit emerges PASS
+FORAGE rabbit returns PASS
+FORAGE orthographic 36 PASS
+VISIT (34.6, 1.468021, -5.43) aim 36
+FORAGE plant 36 PASS
+FORAGE collect 36 PASS
+FORAGE orthographic 37 PASS
+VISIT (38.43, 1.840937, -19.12) aim 37
+FORAGE plant 37 PASS
+FORAGE collect 37 PASS
+FORAGE orthographic 38 PASS
+VISIT (36.58, 2.034792, -22.44) aim 38
+FORAGE plant 38 PASS
+FORAGE collect 38 PASS
+FORAGE full bar preserves harvest PASS
+FORAGE switch interrupts bite PASS
+FORAGE safe drop PASS
+FORAGE recover dropped fruit PASS
+FORAGE mouth frame 0 PASS
+FORAGE mouth frame 1 PASS
+FORAGE mouth frame 2 PASS
+FORAGE cap PASS
+FORAGE cooldown PASS
+FORAGE regrow PASS
+FORAGE clean tour PASS
+FORAGE-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+FORAGE spawn (-113.0, 0.823568, 3.65) PASS
+FORAGE high water PASS
+FORAGE A low shelf (-123.7133, -0.084305, -10.2084) PASS
+FORAGE opal exposed PASS
+FORAGE submerged opal protected PASS
+FORAGE full bar keeps opal PASS
+FORAGE opal pickup PASS
+FORAGE opal not edible PASS
+FORAGE A high return (-96.21964, 8.714629, -15.9999) PASS
+FORAGE no duplicate across tides PASS
+FORAGE opal placed PASS
+FORAGE opal recovered PASS
+FORAGE spawn (-24.0, 10.22885, -32.0) PASS
+FORAGE audio and wave PASS
+FORAGE shortcut starts locked PASS
+FORAGE B passage (-29.70044, 10.82987, -45.191) PASS
+FORAGE B ridge (-29.40939, 11.42092, -55.27061) PASS
+FORAGE vines opened PASS
+FORAGE B return (-30.33208, 10.39115, -37.60841) PASS
+FORAGE spawn (65.83, 1.767188, 36.26) PASS
+FORAGE C guide carries fruit PASS
+FORAGE guide track 14.0684080123901 PASS
+FORAGE guide reached cache PASS
+FORAGE C peel path (76.58968, 1.7736, 33.07323) PASS
+FORAGE hollow target PASS
+FORAGE C one portion PASS
+FORAGE spawn (65.83, 1.767188, 36.26) PASS
+FORAGE same-day persistence PASS
+FORAGE next day replacement PASS
+FORAGE shortcut remains unlocked PASS
+FORAGE close pursuit startles guide PASS
+EXPLORE-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+FORAGE spawn (59.2, 0.416615, 59.45) PASS
+FORAGE D reach chest (72.19675, 0.122794, 59.30593) PASS
+FORAGE full bar protects chest PASS
+FORAGE D journal + fruit PASS
+FORAGE D unique reward PASS
+FORAGE D return (59.54221, 1.278717, 48.5099) PASS
+FORAGE back on shore PASS
+FORAGE spawn (-11.85, 12.28288, -54.31) PASS
+FORAGE E switchbacks (-32.16275, 33.24087, -44.06464) PASS
+FORAGE E summit PASS
+FORAGE turn pages PASS
+FORAGE view 0 PASS
+FORAGE view 1 PASS
+FORAGE view 2 PASS
+FORAGE E descent (-11.89513, 12.4793, -54.09855) PASS
+FORAGE E exit PASS
+FORAGE spawn (16.8, 0.478698, -9.4) PASS
+FORAGE G dry approach PASS
+FORAGE G rain PASS
+FORAGE G drift begins PASS
+FORAGE G after rain PASS
+FORAGE G roots to shelter (20.16897, 1.738373, -17.23362) PASS
+FORAGE G shelter open PASS
+FORAGE G under cover PASS
+FORAGE G dry return (34.80108, 1.34644, -4.093285) PASS
+FORAGE G remains available PASS
+FORAGE spawn (33.7, 1.220312, 13.68) PASS
+FORAGE F single berth PASS
+FORAGE F board by day PASS
+ROW (23.0, 29.0) boat=(24.9751, 0.059715, 27.60149) reached=true
+ROW (19.55, 38.0) boat=(18.98333, 0.159365, 35.65602) reached=true
+ROW (19.55, 46.0) boat=(18.55608, 0.151411, 45.44904) reached=true
+FORAGE free rowing PASS
+FORAGE F lagoon mouth (18.73283, 0.143156, 45.92334) PASS
+FORAGE daylight PASS
+ROW (19.55, 38.0) boat=(17.69211, 0.216422, 39.63562) reached=true
+ROW (23.0, 29.0) boat=(21.46734, 0.093886, 30.89859) reached=true
+ROW (32.9, 18.75) boat=(31.79215, 0.084086, 18.99663) reached=true
+FORAGE reverse into berth PASS
+FORAGE F back to pier PASS
+FORAGE F moonlight PASS
+ROW (23.0, 29.0) boat=(23.8099, 0.083964, 26.68836) reached=true
+ROW (19.55, 38.0) boat=(19.3885, 0.183822, 35.53757) reached=true
+ROW (19.55, 46.0) boat=(18.38218, 0.168885, 43.89103) reached=true
+ROW (16.0, 59.0) boat=(17.59458, 0.196302, 57.13733) reached=true
+ROW (-1.0, 73.0) boat=(1.23498, 0.137791, 72.16237) reached=true
+ROW (-26.0, 85.0) boat=(-23.74689, 0.148619, 84.05318) reached=true
+ROW (-55.0, 90.0) boat=(-53.90803, 0.214062, 89.9762) reached=true
+FORAGE island to outer reef PASS
+ROW (-74.0, 90.0) boat=(-72.8661, 0.081867, 90.04597) reached=true
+FORAGE slow approach PASS
+FORAGE F school (-72.99163, 0.128853, 90.04454) PASS
+FORAGE F full inventory PASS
+FORAGE F missed bite PASS
+FORAGE F hook PASS
+REEF caught=0 day=0 cast=-1.0 slots=[40, 0, 0, 0] night=true
+FORAGE F one catch PASS
+ROW (-55.0, 90.0) boat=(-57.38789, 0.130262, 90.15169) reached=true
+ROW (-26.0, 85.0) boat=(-28.30272, 0.202447, 85.81275) reached=true
+ROW (-1.0, 73.0) boat=(-2.905238, 0.06841, 74.52596) reached=true
+ROW (16.0, 59.0) boat=(14.48787, 0.051482, 60.95284) reached=true
+ROW (19.55, 47.0) boat=(21.19917, 0.1475, 48.82255) reached=true
+ROW (19.55, 38.0) boat=(20.34199, 0.044212, 40.30034) reached=true
+ROW (23.0, 29.0) boat=(20.54317, 0.099462, 29.31626) reached=true
+ROW (32.9, 18.75) boat=(31.78864, 0.193959, 18.73344) reached=true
+FORAGE night reverse PASS
+FORAGE F night return PASS
+FORAGE F raw fish cannot be eaten PASS
+FORAGE F fish placed on pier PASS
+FORAGE F recover before boarding PASS
+FORAGE F day reset PASS
+VOYAGE-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND dusk departure PASS
+ROW (23.0, 29.0) boat=(24.97349, 0.131183, 27.59571) reached=true
+ROW (19.55, 38.0) boat=(18.98495, 0.062126, 35.64152) reached=true
+ROW (19.55, 46.0) boat=(18.2534, 0.096237, 43.90117) reached=true
+ROW (16.0, 59.0) boat=(17.66359, 0.054019, 57.22811) reached=true
+ROW (-1.0, 73.0) boat=(1.282068, 0.086836, 72.11755) reached=true
+ROW (-26.0, 85.0) boat=(-23.77347, 0.07493, 84.06281) reached=true
+ROW (-55.0, 90.0) boat=(-53.87335, 0.042167, 89.97072) reached=true
+ISLAND night crossing PASS
+ROW (-74.0, 90.0) boat=(-72.86135, 0.150374, 90.0434) reached=true
+ISLAND slow approach PASS
+REEF arrival=159.133333333358 elapsed=35.0333333333579 night=true school=true
+ISLAND school before dawn PASS
+ISLAND night bite takes priority over deep event PASS
+ISLAND one live catch on deck PASS
+ISLAND cannot pocket a live moonfin PASS
+ISLAND moonfin ready to pick up PASS
+REEF landed=163.133333333361 day=0 inventory=[1, 40, 0, 0]
+ISLAND one pickup before dawn PASS
+ROW (-55.0, 90.0) boat=(-57.37162, 0.146055, 90.13365) reached=true
+ROW (-26.0, 85.0) boat=(-28.2937, 0.207076, 85.79221) reached=true
+ROW (-1.0, 73.0) boat=(-2.885802, 0.13782, 74.5247) reached=true
+ROW (16.0, 59.0) boat=(14.49833, 0.060131, 60.93237) reached=true
+ROW (19.55, 47.0) boat=(21.20252, 0.148101, 48.82697) reached=true
+ROW (19.55, 38.0) boat=(20.34047, 0.070835, 40.29602) reached=true
+ROW (23.0, 29.0) boat=(20.54378, 0.076881, 29.31315) reached=true
+ROW (32.9, 18.75) boat=(31.78106, 0.220834, 18.73851) reached=true
+ISLAND return through inlet PASS
+ISLAND disembark with one moonfin PASS
+ISLAND moonfin survives save reload PASS
+REEF-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+FORAGE permanent wild shrubs, occupied dens 11 PASS
+FORAGE bearing shrubs, palms, orchard [30, 15, 18] PASS
+FORAGE hull samples across outlet 855 PASS
+SHORE-CHECK PASS
+
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+LAGOON gpu=NVIDIA GeForce RTX 4060 Laptop GPU viewport=(1920.0, 1080.0) vsync=0
+ARENA center=(-30.4, 23.48, -30.4) points=1257 blocked=0 height=23.4334392547607..23.5230903625488
+ZONE (0.0, 0.0, 0.0) bed=-1.14949512481689 shallow=true mask=true
+ZONE (-4.0, 0.0, 14.0) bed=-1.24475479125977 shallow=true mask=true
+ZONE (18.0, 0.0, 24.0) bed=-1.21488237380981 shallow=true mask=true
+ZONE (-22.0, 0.0, 16.0) bed=-1.25794172286987 shallow=true mask=true
+ZONE (4.0, 0.0, 85.0) bed=-4.34108638763428 shallow=false mask=false
+SPRING bed=8.96498870849609 ceiling=19.9434623718262 flow_clear=true sites=[30, 15, 18] dens=19
+LAGOON scatter=984 groundcover=7257
+PROBE (40.5, 30.0, -7.0) (40.5, 1.835627, -7.0) PASS
+PROBE (41.6, 30.0, 10.86) (41.6, 1.219999, 10.86) PASS
+PROBE (52.4, 30.0, 7.0) (52.4, 1.085392, 7.0) PASS
+PROBE (0.0, 30.0, 0.0) (0.0, -1.14949, 0.0) PASS
+WALK PASS camp -> landing -> pier -> camp -> hill trail -> arena -> west edge
+WALK PASS beach -> shelf -> cave -> spring bank (-22.52486, 10.42036, -29.76149)
+LAGOON frames=42757 seconds=209.001 average=204.58 FPS p95=7.024 ms
+SELF-CHECK PASS
+
+PASS - 0 Error, 0 Warning

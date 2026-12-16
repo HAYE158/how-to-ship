@@ -1,6 +1,6 @@
 # 统一调色板与材质规范（Stylized Palette v0.2）
 
-本项目《如何开船》采用**海岛低多边形暖调实用美学**：低金属度、哑光柔和漫反射、高可读性轮廓配色。所有小型动物、沙滩生物、道具、船只与营地资产统一从此 24 色调色板取色，并与 `docs/小型动物模型规范.md`（v0.2）配套使用。
+本项目《如何开船》采用**海岛低多边形暖调实用美学**：低金属度、哑光柔和漫反射、高可读性轮廓配色。所有小型动物、沙滩生物、道具、船只与营地资产统一从此 24 色调色板取色，并与 [小型动物模型规范](小型动物模型规范.md)（v0.3）配套使用。
 
 - **调色板资源**：`assets/materials/stylized_palette.tres`（`StylizedPalette`，继承自 Godot 4.7 内置 `ColorPalette`，支持编辑器取色器直接载入 `colors` 及脚本访问 `PALETTE` / `names` / `snap_color()`）
 - **脚本定义**：`scripts/resources/stylized_palette.gd`

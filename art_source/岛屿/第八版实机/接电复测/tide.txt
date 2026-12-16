@@ -1,0 +1,33 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+D3D12 12_0 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 4060 Laptop GPU
+
+ISLAND shared visual preset 6 PASS
+ISLAND shared visual preset 8 PASS
+ISLAND shared visual preset 9 PASS
+ISLAND shared visual preset 33 PASS
+ISLAND shared canoe PASS
+ISLAND inner water bite PASS
+ISLAND one visible meal PASS
+DEN (48.0, 2.223579, -19.0)
+DEN (62.0, 1.622227, 34.0)
+DEN (-81.0, 7.078579, 13.0)
+DEN (-73.0, 4.133331, 58.0)
+ECOLOGY fox=4 rabbit=12 shell=30 jelly=10
+ISLAND four habitats and tide line PASS
+ISLAND jelly contact PASS
+ISLAND slide and poison PASS
+ISLAND take jelly PASS
+CAVE body=(-23.6, 10.28017, -28.0) pos=(-28.85262, 10.01399, -28.0) water=10.039999961853 phase=4
+ISLAND grotto bite PASS
+ISLAND first night bubbles, retreat and shake PASS
+ISLAND neutral landfall PASS
+ISLAND provoke PASS
+ISLAND no boundary or timeout PASS
+ISLAND daybreak in place PASS
+ISLAND seal reserved PASS
+ISLAND seal consumed on landing PASS
+ISLAND summoned fight crosses dawn PASS
+ISLAND abandon no refund PASS
+ISLAND early victory queued PASS
+ISLAND unlock on upgrade persists PASS
+TIDE-CHECK PASS
