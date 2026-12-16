@@ -1,0 +1,74 @@
+extends "res://tools/lagoon/island_check.gd"
+## Campaign path, including the actual rod, deck, live catch, pickup and return trip.
+## Start with a licensed canoe. After dusk only steering and player inputs advance the run.
+const Rowing := preload("res://tools/lagoon/rowing_inputs.gd")
+const Route := preload("res://tools/lagoon/voyage_check.gd")
+
+
+func _run() -> void:
+	await _boot()
+	await _key(KEY_E)
+	ledger.key = game.state.Key.USED
+	game.state.crab_won = true
+	game.state.unlock_boat()
+	ledger.rod = true
+	var skiff = game.skiff
+	var water = game.angling
+	var clock = game.map.trails
+	await _key(KEY_F3)
+	for i in 3:
+		await _key(KEY_T)
+	await _key(KEY_E)
+	await _key(KEY_E)
+	_require(skiff.night and skiff.mode==2,"dusk departure")
+	var departure: float = clock.time
+	_require(await Rowing.steer(self,skiff,Route.MOUTH+Route.REEF.slice(0,4)),"night crossing")
+	await _show("reef_wake")
+	_require(await Rowing.steer(self,skiff,[Route.REEF.back()]),"slow approach")
+	await _key(KEY_E)
+	await _frames(8)
+	print("REEF arrival=", clock.time, " elapsed=", clock.time-departure, " night=", skiff.night, " school=", skiff.found)
+	_require(skiff.found and skiff.night and skiff.mode==1,"school before dawn")
+	await _slot(game.bag.slots.find(Items.Id.ROD))
+	await _aim(skiff.boat.position-skiff.boat.basis.z*6.)
+	await _bite()
+	for i in 220:
+		if water.phase==water.Phase.BITE or game.duel.kind>=0:
+			break
+		await physics_frame
+	_require(water.moon and water.deep and water.phase==water.Phase.BITE and water.catch_id==Items.Id.MOONFIN,"night bite takes priority over deep event")
+	await _show("reef_float")
+	await _bite()
+	await _frames(45)
+	_require(water.creatures.size()==1 and not game.bag.slots.has(Items.Id.MOONFIN),"one live catch on deck")
+	if water.creatures.is_empty():
+		return
+	var fish = water.creatures[0]
+	await _key(KEY_1)
+	await _aim(fish.node.position+Vector3.UP*.24)
+	await _key(KEY_E)
+	_require(skiff.mode==1 and fish.hp>0 and not game.bag.slots.has(Items.Id.MOONFIN),"cannot pocket a live moonfin")
+	for i in 2:
+		await _aim(fish.node.position+Vector3.UP*.24)
+		await _bite()
+		await _frames(25)
+	_require(fish.hp==0,"moonfin ready to pick up")
+	await _aim(fish.node.position+Vector3.UP*.24)
+	await _key(KEY_E)
+	print("REEF landed=",clock.time," day=",skiff.caught_day," inventory=",game.bag.slots)
+	_require(skiff.caught_day==clock.day and skiff.night and game.bag.slots.count(Items.Id.MOONFIN)==1 and water.creatures.is_empty(),"one pickup before dawn")
+	await _show("reef_landed")
+	await _key(KEY_E)
+	Input.action_press("sprint")
+	var back := await Rowing.steer(self,skiff,[Vector2(-55,90),Vector2(-26,85),Vector2(-1,73),Vector2(16,59),
+		Vector2(19.55,47),Vector2(19.55,38),Vector2(23,29),Vector2(32.9,18.75)],true)
+	Input.action_release("sprint")
+	_require(back,"return through inlet")
+	await _key(KEY_Q)
+	await _frames(10)
+	_require(skiff.mode==0 and game.body.position.distance_to(skiff.PIER)<2. and game.bag.slots.count(Items.Id.MOONFIN)==1,"disembark with one moonfin")
+	await _show("reef_home")
+	await _boot(true)
+	_require(game.bag.slots.count(Items.Id.MOONFIN)==1,"moonfin survives save reload")
+	print("REEF-CHECK ", "FAIL" if bad else "PASS")
+	quit(1 if bad else 0)

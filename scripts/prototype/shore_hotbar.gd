@@ -7,6 +7,9 @@ const FISH_ICON := preload("res://assets/UI/item_icons/flying_fish.png")
 const BAIT_ICON := preload("res://assets/UI/item_icons/bait_packet.png")
 ## 用现有物品模型和烤制材质，通过正交摄像机渲染的透明投影。
 const ICONS := {
+	Items.Id.SEA_BOX: preload("res://assets/UI/item_icons/bento_0.png"),
+	Items.Id.LAND_BOX: preload("res://assets/UI/item_icons/bento_1.png"),
+	Items.Id.MIX_BOX: preload("res://assets/UI/item_icons/bento_2.png"),
 	Items.Id.ROD: preload("res://assets/UI/item_icons/wood_rod.png"),
 	Items.Id.CRAB: preload("res://assets/UI/item_icons/raw_crab.png"),
 	Items.Id.GOOD_CRAB: preload("res://assets/UI/item_icons/good_roast_crab.png"),
@@ -30,6 +33,9 @@ const ICONS := {
 	Items.Id.BERRY: preload("res://assets/UI/item_icons/berry.png"),
 	Items.Id.COCONUT: preload("res://assets/UI/item_icons/coconut.png"),
 	Items.Id.TREE_FRUIT: preload("res://assets/UI/item_icons/tree_fruit.png"),
+	Items.Id.TIDE_SEAL: preload("res://assets/UI/item_icons/tide_seal.png"),
+	Items.Id.TIDE_OPAL: preload("res://assets/UI/item_icons/tide_opal.png"),
+	Items.Id.MOONFIN: preload("res://assets/UI/item_icons/moonfin.png"),
 	Items.Id.PISTOL: preload("res://assets/UI/item_icons/pistol.png"),
 	Items.Id.RIFLE: preload("res://assets/UI/item_icons/rifle.png"),
 	Items.Id.SNIPER: preload("res://assets/UI/item_icons/sniper.png"),

@@ -61,6 +61,8 @@ const BRACE_CONTACT_MARGIN := 0.065
 var _gravity: float = 9.8
 var _playing_action: StringName = &""
 var local_controlled := true
+## A host scene can own the camera and movement step while retaining this rig and its poses.
+var external_view: Camera3D
 var controls_enabled := true
 var pointer_captured := false
 var water_depth_at: Callable
@@ -157,7 +159,15 @@ func _ready() -> void:
 	_brace_probe = CapsuleShape3D.new()
 	_brace_probe.height = capsule.height + 2.0 * BRACE_CONTACT_MARGIN
 	_brace_probe.radius = capsule.radius + BRACE_CONTACT_MARGIN
-	set_pointer_captured(true)
+	if external_view:
+		camera.current = false
+		camera = external_view
+		camera.current = true
+		_base_fov = camera.fov
+		set_physics_process(false)
+		set_process_unhandled_input(false)
+	else:
+		set_pointer_captured(true)
 	apply_view_mode()
 
 
@@ -358,7 +368,7 @@ func _process(delta: float) -> void:
 			_pose_firearm(delta)
 		elif _held_item != &"" and _held_item != &"rod":
 			_pose_carried_item(delta)
-		if local_controlled and not Items.is_firearm_key(_held_item):
+		if local_controlled and not external_view and not Items.is_firearm_key(_held_item):
 			camera.fov = lerpf(camera.fov, _base_fov, clampf(delta * 14.0, 0.0, 1.0))
 		return
 	if _attack_elapsed >= 0.0:
@@ -403,7 +413,7 @@ func apply_view_mode() -> void:
 				if first_person else _body_shadow_modes[part]
 	_update_held_visibility()
 	_clear_melee_trail()
-	if not first_person and camera != null:
+	if not first_person and camera != null and not external_view:
 		camera.rotation = Vector3.ZERO
 		camera.position = Vector3.ZERO
 	view_changed.emit(first_person)
@@ -586,6 +596,8 @@ func _create_held_view(scene: PackedScene) -> void:
 		return
 	_view_item = scene.instantiate() as Node3D
 	camera.add_child(_view_item)
+	if _view_item is GeometryInstance3D:
+		_view_item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for part: GeometryInstance3D in _view_item.find_children("*", "GeometryInstance3D", true, false):
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ensure_view_arms()
@@ -803,7 +815,10 @@ func _update_held_visibility() -> void:
 		_view_arms.visible = first_person and not hide_for_scope and (_held_item != &"" or _rowing_seat != null)
 	if _hand_item != null:
 		_hand_item.visible = _rowing_seat == null
-		for part: GeometryInstance3D in _hand_item.find_children("*", "GeometryInstance3D", true, false):
+		var geometry := _hand_item.find_children("*", "GeometryInstance3D", true, false)
+		if _hand_item is GeometryInstance3D:
+			geometry.append(_hand_item)
+		for part: GeometryInstance3D in geometry:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY \
 					if local_controlled and first_person else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
@@ -1121,6 +1136,8 @@ func _update_view_feel(delta: float) -> void:
 
 
 func _apply_camera_feel(delta: float, target_kick: Vector3) -> void:
+	if external_view:
+		return
 	if not local_controlled or camera == null:
 		return
 	var dt := minf(delta, 0.05)

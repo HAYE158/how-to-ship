@@ -35,7 +35,7 @@ func _initialize() -> void:
 	var totals := {"terrain": 0, "prop": 0, "scatter": 0, "groundcover": 0}
 	for key: String in layout:
 		var spec: Dictionary = layout[key]
-		var mesh := _read_mesh(spec.buffers)
+		var mesh := _read_mesh(spec.buffers,key)
 		mesh.resource_name = key
 		if spec.category == "food":
 			var food := MeshInstance3D.new()
@@ -64,7 +64,7 @@ func _initialize() -> void:
 				if key in ["LagoonFalls","SpringPool"]:
 					item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_add(item, row[0].replace(".", "_"), xf)
-				if key not in ["SpringPool", "LagoonFalls", "Pennants", "BadgerPennant", "Rigging", "P_Campfire", "Porch", "OuterIslets", "Salvage", "SeatDetails"]:
+				if key not in ["ChartLid","RainBranch","RainCreek","RootGate","BriarL", "BriarR", "OrchardHollow", "SpringPool", "LagoonFalls", "Pennants", "BadgerPennant", "Rigging", "P_Campfire", "Porch", "OuterIslets", "Salvage", "SeatDetails"]:
 					var body := StaticBody3D.new()
 					_add(body, item.name + "_Body", xf)
 					var shape := CollisionShape3D.new()
@@ -86,7 +86,7 @@ func _initialize() -> void:
 			else:
 				if key.begins_with("P_Rock") or key.begins_with("P_Tree") or key.begins_with("P_Palm"):
 					_add_obstacle(key, mesh, xf)
-				var size := 24.0 if spec.category == "groundcover" else 48.0
+				var size := 16.0 if key=="Meadow" else (24.0 if spec.category=="groundcover" else 36.0)
 				var cell := Vector2i(floori(xf.origin.x / size), floori(xf.origin.z / size))
 				if not tiles.has(cell):
 					tiles[cell] = []
@@ -131,6 +131,20 @@ func _add_obstacle(key: String, mesh: Mesh, xf: Transform3D) -> void:
 		collision.transform = xf.orthonormalized().translated_local(Vector3.UP * trunk.height * .45)
 	habitat.add_child(collision, true)
 	collision.owner = root_map
+	if key.begins_with("P_Tree"):
+		# Thin, stepped crown surfaces, leaving the underside open to traversal.
+		var box := mesh.get_aabb()
+		var height := box.end.y * xf.basis.get_scale().y
+		var width := minf(box.size.x,box.size.z)*xf.basis.get_scale().x
+		for i in 2:
+			var top := CollisionShape3D.new()
+			var cap := CylinderShape3D.new()
+			cap.radius = width*(.36 if i==0 else .215)
+			cap.height = .23
+			top.shape = cap
+			top.position = xf.origin+Vector3.UP*(height*(.808 if i==0 else .944)-.11)
+			habitat.add_child(top,true)
+			top.owner = root_map
 
 
 func _batch(mesh: Mesh, key: String, category: String, cell: Vector2i, items: Array) -> void:
@@ -142,15 +156,23 @@ func _batch(mesh: Mesh, key: String, category: String, cell: Vector2i, items: Ar
 		mm.set_instance_transform(i, items[i])
 	var item := MultiMeshInstance3D.new()
 	item.multimesh = mm
+	if key in ["WildHedge","BerryHedge"]:
+		var hedge := shared.duplicate() as ShaderMaterial
+		hedge.set_shader_parameter("is_hedge",true)
+		item.material_override = hedge
 	item.extra_cull_margin = 0.6
-	if category == "groundcover" or key.begins_with("P_Coral"):
-		item.visibility_range_end = 85.0
-		item.visibility_range_end_margin = 10.0
+	if key in ["WalkDetails","SignalPoles","RidgeRibbon","FireflyReef","SightLine","RainPath"]:
+		# These batches are parts of landmarks, visible with their parent structures.
+		item.visibility_range_end = 0.
+	elif category == "groundcover" or key.begins_with("P_Coral"):
+		# Grass blades fade individually before their 16 m cell leaves the view.
+		item.visibility_range_end = 65.0 if key=="Meadow" else 85.0
+		item.visibility_range_end_margin = 3.0 if key=="Meadow" else 10.0
 		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_add(item, "%s_%d_%d" % [key, cell.x, cell.y], Transform3D.IDENTITY)
 
 
-func _read_mesh(buffers: Array) -> ArrayMesh:
+func _read_mesh(buffers: Array,key: String) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	var slots := [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV]
@@ -161,7 +183,11 @@ func _read_mesh(buffers: Array) -> ArrayMesh:
 		if i == 2:
 			arrays[slots[i]] = bytes.to_color_array()
 		elif i == 3:
-			arrays[slots[i]] = bytes.to_vector2_array()
+			var tags := bytes.to_vector2_array()
+			if key=="Meadow":
+				for j in tags.size():
+					tags[j].x = 2.125
+			arrays[slots[i]] = tags
 		else:
 			arrays[slots[i]] = bytes.to_vector3_array()
 	var mesh := ArrayMesh.new()

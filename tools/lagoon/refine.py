@@ -15,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 import highlands as high
 import grotto
+import exploration
+import voyage
 source = Path(bpy.data.filepath)
 assert source.name == 'lagoon_island.blend'
 stage = root / '.checks/lagoon'
@@ -327,10 +329,16 @@ place(old_sail.mesh('Salvage'),wreck.location,wreck.rotation_euler.z).rotation_e
 cairn = d.objects['P_Rock1'].data.copy()
 cairn.name='Cairn'
 high.dress_hill(Model,place,ground,library,grass,fern,blossom,[cairn],paint)
-harvest = grotto.ecology(Model,place,paint,ground,library,blossom,fern,stage)
+voyage.clear_ridge()
+harvest,fruit,sockets = grotto.ecology(Model,place,paint,ground,library,blossom,fern)
+exploration.shelf(geo,library)
+surface_height=voyage.reshape(geo,library)
+grotto.bake_harvest(harvest,fruit,sockets,place,stage)
 geo,path_weights = grotto.carve(terrain,paint)
 grotto.flow(Model,place,paint)
 grotto.vault_details(Model,place,paint,library,fern)
+exploration.dress(Model,place,paint,ground,library,harvest,fern)
+voyage.dress(Model,place,paint,library,harvest,surface_height)
 bpy.context.view_layer.update()
 
 # Build a portable staging buffer. Positions and instance axes both use (x,z,-y).
@@ -348,6 +356,38 @@ def write_block(data):
 
 def axis(ary):
     return ary[:,[0,2,1]] * np.array([1,1,-1],dtype='f')
+
+
+def terrain_gradients(mesh,ids,corners,inside,colors,faces):
+    # Average shared corners by area, keeping the two sides of each cave rim
+    # independent. A single diffusion pass softens isolated biome triangles.
+    normal=np.empty_like(faces)
+    polygons=ids.reshape(-1,3)
+    size=len(mesh.vertices)
+    area=np.empty(len(mesh.loop_triangles),'f')
+    mesh.loop_triangles.foreach_get('area',area)
+    for material in (0,1):
+        mask=np.repeat(inside==material,3)
+        keys=ids[mask]
+        weights=np.repeat(np.clip(area[inside==material],.002,3.),3)
+        total=np.maximum(np.bincount(keys,weights,minlength=size),1.e-8)
+        def average(values):
+            return np.stack([np.bincount(keys,w*weights,minlength=size)/total for w in values.T],axis=1)
+        normals=average(faces[mask])
+        normals/=np.maximum(1.e-7,np.linalg.norm(normals,axis=1,keepdims=True))
+        normal[mask]=normals[keys]
+        if material==0:
+            base=average(colors[mask,:3])
+            around=base[polygons[inside==0]].mean(axis=1)
+            base=.46*base+.54*average(np.repeat(around,3,axis=0))
+            colors[mask,:3]=base[keys]
+        else:
+            colors[mask]=(.154,.198,.218,1)
+    original=np.empty_like(colors)
+    original[corners]=colors
+    mesh.color_attributes['Col'].data.foreach_set('color',original.ravel())
+    mesh.polygons.foreach_set('use_smooth',np.ones(len(mesh.polygons),dtype=bool))
+    return normal
 
 
 def convert(mesh):
@@ -377,7 +417,7 @@ def convert(mesh):
         mesh.loop_triangles.foreach_get('material_index',inside)
         vault=np.repeat(inside==1,3)
         uv[vault,0]=9
-        colors[vault]=(.154,.198,.218,1)
+        normals=terrain_gradients(mesh,ids,corners,inside,colors,normals)
         # Bake soft grounding under foliage, seats and crates into the sand.
         shade = np.ones(len(geo.vertices),'f')
         positions = np.array([v.co.xy[:] for v in geo.vertices],dtype='f')
@@ -409,10 +449,15 @@ def convert(mesh):
                 uv[sel,0] = 4
             if tag.startswith('Rock') or tag in ('Earth','GrassCap'):
                 uv[sel,0] = 6
+            if mesh.name in ('SpringShale','Calcite') and tag.startswith('Rock'):
+                uv[sel,0] = 9
             if tag.startswith('Leaf'):
                 uv[sel,0] = 7
             if tag.startswith('Frond'):
                 uv[sel,0] = 8
+            if mesh.name == 'RidgeRibbon':
+                uv[sel,0] = 5
+                uv[sel,1] = np.clip(-xyz[sel,0]*.47,0,1)
             if mesh.name == 'Pennants':
                 uv[sel,0] = 5
                 uv[sel,1] = np.tile([0.,0.,1.], count)[sel]
@@ -438,6 +483,15 @@ for col, batch in [(d.collections['Props'],'prop'),(detail,'prop'),
     for obj in sorted(col.objects,key=lambda o:o.name):
         include(obj, batch)
 assert sum(len(g['instances']) for g in groups.values() if g['category']=='scatter') == 984
+sites=json.loads((stage/'sites.json').read_text(encoding='utf8'))
+for category,prefix,expected in [(-1,'WildHedge',60),(0,'BerryHedge',30),(1,'P_Palm',15),(2,'P_TreeFruit',18)]:
+    plants=[s for s in sites if s['type']==category]
+    bases=[row[1][9:12] for key,g in groups.items() if key.startswith(prefix) for row in g['instances']]
+    assert len(plants)==expected
+    for site in plants:
+        assert bool(site['points'])==(category>=0)
+        assert sum(math.dist(site['base'],p)<.002 for p in bases)==1, site['base']
+print('ALIGNED',len(sites),'plant origins within 2 mm')
 # Seamless, band-limited noise at three scales for material grain, clouds and swells.
 noise_rng = np.random.default_rng(992)
 freq = np.fft.fftfreq(256)*256
@@ -452,5 +506,5 @@ out.close()
 (stage/'layout.json').write_text(json.dumps(groups,ensure_ascii=False),encoding='utf-8')
 print('BATCHES',len(groups),'GROUNDCOVER',len(library.objects))
 bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(source.with_name('lagoon_island_v3.blend')),
+bpy.ops.wm.save_as_mainfile(filepath=str(source.with_name('lagoon_island_v6.blend')),
                            compress=True, copy=True)

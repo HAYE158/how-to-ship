@@ -1,0 +1,130 @@
+extends RefCounted
+## One local, non-replicated selection for the prompt, outline and use action.
+var run
+var outline := preload("res://scripts/prototype/focus_rim.gd").material()
+var saved := {}
+var current: Node3D
+var winner := {}
+var best := INF
+
+func clear() -> void:
+	for part in saved:
+		if is_instance_valid(part) and part.material_overlay==outline:
+			part.material_overlay = saved[part]
+	saved.clear()
+	current = null
+	winner = {}
+
+func _meshes(root: Node3D) -> Array:
+	var parts := root.find_children("*","MeshInstance3D",true,false)
+	if root is MeshInstance3D:
+		parts.append(root)
+	return parts
+
+func offer(node: Node3D, at: Vector3, reach: float, radius: float, kind: String, data, label: String) -> void:
+	if not node.is_visible_in_tree() or node.is_queued_for_deletion():
+		return
+	var eye: Vector3 = run.cam.position
+	var dir: Vector3 = -run.cam.basis.z
+	var delta := at-eye
+	var offset := delta.cross(dir).length()
+	if delta.dot(dir)<.01 or offset>radius or run.body.position.distance_to(at)>reach:
+		return
+	var wall: Dictionary = run.ray(eye,at)
+	if wall and wall.position.distance_to(at)>.32:
+		return
+	var score := 10.+offset/delta.length()+.002*delta.length()
+	for part: MeshInstance3D in _meshes(node):
+		if not part.is_visible_in_tree() or not part.mesh or part.mesh is TorusMesh:
+			continue
+		var local := part.global_transform.affine_inverse()
+		var hit = part.get_aabb().intersects_ray(local*eye,local.basis*dir)
+		if hit!=null:
+			score = minf(score,eye.distance_to(part.to_global(hit)))
+	if current==node:
+		score -= .002
+	if score<best:
+		best = score
+		winner = {"kind":kind,"node":node,"data":data,"label":label,"point":at,"reach":reach,"radius":radius}
+
+func scan() -> void:
+	best = INF
+	winner = {}
+	var ang = run.angling
+	var bag = run.bag
+	if run.busy() or run.map.voyage.book.visible or run.duel.kind>=0 or run.skiff.mode==2 or ang.phase or bag.throwing>=0.:
+		clear()
+		return
+	for drop in bag.drops:
+		if not drop.air:
+			offer(drop.node,drop.node.position+Vector3.UP*.15,3.05,.59,"drop",drop,"拾取"+bag.label(drop.item))
+	for f in ang.creatures:
+		if f.hp<=0 and not f.get("falling",false):
+			offer(f.node,f.node.position+Vector3.UP*.2,3.05,.55,"fish",f,"拾取"+bag.label(f.item))
+	if not run.skiff.mode:
+		for m in run.fauna.marine:
+			if m.sleep<=0.:
+				offer(m.node,m.node.position+Vector3.UP*.13,2.84,.49,"animal",m,"拾取"+bag.label(m.id))
+		for site in run.fauna._sites:
+			if site.token and is_instance_valid(site.loot_visual):
+				offer(site.loot_visual,site.root.position+Vector3.UP*.2,2.8,.52,"animal",{"site":site,"id":site.loot[0]},"拾取"+bag.label(site.loot[0]))
+		for entry in run.camp.props:
+			var label: String = entry.label
+			if run.data.key==run.State.Key.HELD and entry.key in ["build","cook"]:
+				label = "使用营地钥匙"
+			offer(entry.get("visual",entry.node),entry.node.to_global(entry.offset),entry.reach,.71 if entry.key=="guide" else .58,"camp",entry,label)
+		for fruit in run.life.sites+run.life.finds:
+			if not fruit.available or fruit.fruits.is_empty() or absf(fruit.base.y-run.body.position.y)>1.44:
+				continue
+			var reach: float = 2.1 if fruit.loose or fruit.special else run.life.REACH
+			if (fruit.base-run.body.position).slide(Vector3.UP).length()>reach:
+				continue
+			for mesh in fruit.fruits:
+				offer(mesh,mesh.global_position,4.6,.6,"fruit",fruit,"采集"+bag.label(fruit.item))
+		var trip = run.map.voyage
+		if not trip.book.owned[0]:
+			offer(trip.chest,trip.chest.position,2.51,.82,"chest",null,"打开宝箱")
+		if run.data.boat and run._near(run.PIER,2.24):
+			offer(run.skiff.boat,run.skiff.boat.position,5.,2.4,"boat",null,"登上木舟")
+	if winner.get("kind")=="camp":
+		run.camp.focus = winner.data
+	if winner.get("node")==current and is_instance_valid(current):
+		return
+	var chosen := winner
+	clear()
+	winner = chosen
+	if winner:
+		current = winner.node
+		for part: MeshInstance3D in _meshes(current):
+			if part.mesh and not part.mesh is TorusMesh and part.is_visible_in_tree():
+				saved[part] = part.material_overlay
+				part.material_overlay = outline
+
+func use() -> bool:
+	if winner.is_empty():
+		return false
+	var choice := winner
+	var obj = choice.data
+	clear()
+	if not is_instance_valid(choice.node) or not choice.node.is_visible_in_tree() or choice.node.is_queued_for_deletion() or not run.in_sight(choice.point,choice.reach,choice.radius):
+		return true
+	match choice.kind:
+		"drop":
+			if run.bag.drops.has(obj) and not obj.air:
+				run.bag.pick(obj)
+		"fish":
+			if run.angling.creatures.has(obj):
+				run.angling.selected = obj
+				run.angling.pickup()
+		"animal":
+			run.fauna.selected = obj
+			run.fauna.take()
+		"camp":
+			run.camp.focus = obj
+			run.camp.use()
+		"fruit":
+			if obj.available and obj.fruits.has(choice.node):
+				run.life.collect(obj,choice.node)
+		"chest","boat":
+			return false
+	return true

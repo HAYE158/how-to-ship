@@ -378,9 +378,10 @@ func _fox_predation_and_templates() -> void:
 			"T-32 nonlethal strike keeps rabbit in fox mouth while chasing")
 	_wildlife.damage(fox_idx, 10, 1)
 	_coast._publish()
-	_check(fox.health == 0 and fox.token > 0 and fox.loot == PackedInt32Array([Item.FOX_MEAT, Item.RABBIT])
-			and fox.loot_visual.has_node("ExtraLoot1"),
-			"T-32 killing carrying fox spawns dual drop [FOX_MEAT, RABBIT]")
+	var extras := _drops_for(Item.RABBIT)
+	_check(fox.health == 0 and fox.token > 0 and fox.loot == PackedInt32Array([Item.FOX_MEAT])
+			and extras.size()==1 and extras[0]!=fox.token,
+			"T-32 carrying fox drops independent meat and rabbit tokens")
 	var dual_token: int = fox.token
 	var fox_drop_pos: Vector3 = fox.pickup.global_position
 	var stand_floor = _wildlife._floor_at(fox_drop_pos + Vector3(0.6, 0, 0), 1, fox_drop_pos.y)
@@ -388,6 +389,9 @@ func _fox_predation_and_templates() -> void:
 	await physics_frame
 	_coast._send_action(&"loot", dual_token)
 	_coast._send_action(&"loot", dual_token)
+	_check(_angler.items.count(Item.FOX_MEAT)==1 and not _angler.items.has(Item.RABBIT)
+			and _drops_for(Item.RABBIT)==extras, "one claim leaves the other token intact")
+	_coast._send_action(&"loot",extras[0])
 	_check(_angler.items.count(Item.FOX_MEAT) == 1 and _angler.items.count(Item.RABBIT) == 1
 			and _coast._rabbit_quest_count == 0,
 			"T-32 dual drop grants 1 fox meat + 1 rabbit once without hidden quest credit")

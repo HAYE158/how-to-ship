@@ -3,6 +3,10 @@ const ShoreZones := preload("res://scripts/prototype/shore_water_zones.gd")
 const Zone := preload("res://assets/水/water_zone.gd")
 var water_zones := ShoreZones.new()
 var ecology := preload("ecology.gd").new()
+var trails := preload("exploration.gd").new()
+var voyage := preload("voyage.gd").new()
+const Campaign := preload("island_run.gd")
+var campaign: Campaign
 ## Each shot has a start, end, focus and vertical angle. Keep the camera outside foliage.
 const SHOTS := [
 	[Vector3(9, 10, 34), Vector3(25, 7, 39), Vector3(38, 2.8, -3), 49.0],
@@ -17,11 +21,18 @@ const SHOTS := [
 	[Vector3(-21, 3.1, 22), Vector3(-32, 2.8, 17), Vector3(-30.4, 8.85, -2), 55.0],
 	[Vector3(-28.5, 11.35, -15), Vector3(-25.8, 11.52, -23), Vector3(-31.4, 12.1, -30.3), 68.0],
 	[Vector3(35.1, 2.74, -3.1), Vector3(33.1, 2.6, -3.96), Vector3(32.9, 2.34, -7.52), 47.0],
+	[Vector3(-113.9, 2.63, 7.9), Vector3(-123, 1.91, 6.8), Vector3(-118.5,1.20,0), 53.0],
+	[Vector3(-26,11.9,-29), Vector3(-30,11.6,-32.5), Vector3(-30,11.31,-38), 66.0],
+	[Vector3(76.4,3.08,35.77),Vector3(78.68,2.63,34.34),Vector3(77.57,2.34,31.94), 49.0],
+	[Vector3(58.82,1.7,59.4),Vector3(60,1.56,59.55),Vector3(67,1.76,59.45), 51.0],
+	[Vector3(-34.3,35.18,-41.91),Vector3(-30.8,35.21,-41.72),Vector3(-30,10,26), 94.0],
+	[Vector3(-55,3.1,86),Vector3(-65,1.67,90),Vector3(-74,.26,90), 52.0],
+	[Vector3(15.4,2.59,-7.3),Vector3(14.35,3.65,-13.1),Vector3(17.5,1.8,-17.62), 56.0],
 ]
+const TOUR_ORDER := [0,1,2,3,18,4,5,6,7,8,9,11,17,10,12,13,14,15,16]
 const SHOT_TIME := 11.0
 const STAGE := "res://.checks/lagoon/"
 @onready var camera: Camera3D = $Camera
-@onready var boat: Node3D = $Sloop
 @onready var fire: OmniLight3D = $Hearth
 var elapsed := 0.0
 var playhead := 0.0
@@ -51,8 +62,10 @@ var issue := false
 var captured := 0
 
 
+var flow := preload("island_flow.gd").new()
+
 func _ready() -> void:
-	_spring()
+	var foam := _spring()
 	water_zones.build($WaterZones, $Water.mesh.material)
 	var args := OS.get_cmdline_user_args()
 	checking = args.has("--self-check")
@@ -60,6 +73,12 @@ func _ready() -> void:
 	storyboard = args.has("--storyboard")
 	add_child(ecology)
 	ecology.setup(camera,$Island.get_meta("harvest_sites"),checking or capture or storyboard or has_meta("forage_check"))
+	add_child(trails)
+	trails.setup(ecology,$Island,$Water.mesh.material,capture or storyboard)
+	add_child(voyage)
+	voyage.setup(self)
+	add_child(flow)
+	flow.setup(self,foam)
 	if storyboard:
 		capture = true
 		sheet = Image.create_empty(1600, 180*SHOTS.size(), false, Image.FORMAT_RGB8)
@@ -76,10 +95,20 @@ func _ready() -> void:
 			get_tree().quit(1)
 			return
 	_tour_pose(0.0)
+	if not checking and not capture and not args.has("--tour") and (not has_meta("forage_check") or has_meta("demo_check")):
+		campaign = Campaign.new()
+		_start_walk()
+		add_child(campaign)
+		campaign.setup(self)
 
 
 func _tour_pose(time: float) -> void:
-	var shot: Array = SHOTS[int(time / SHOT_TIME) % SHOTS.size()]
+	var index := int(time / SHOT_TIME) % SHOTS.size()
+	if capture:
+		voyage.preview = 136. if index==17 else (66. if index==18 else 10.)
+	elif tour:
+		index = TOUR_ORDER[index]
+	var shot: Array = SHOTS[index]
 	var t := fmod(time, SHOT_TIME) / SHOT_TIME
 	var eased := smoothstep(0.0, 1.0, t)
 	var start: Vector3 = shot[0]
@@ -91,9 +120,6 @@ func _tour_pose(time: float) -> void:
 
 func _process(delta: float) -> void:
 	elapsed += delta
-	boat.position.y = 0.052 * sin(elapsed * 1.55) + 0.021 * sin(elapsed * 2.6)
-	boat.rotation.z = 0.036 * sin(elapsed * 1.36)
-	boat.rotation.x = 0.018 * sin(elapsed * 1.74)
 	fire.light_energy = 3.24 + 0.57 * sin(elapsed * 6.3) + 0.34 * sin(elapsed * 17.1)
 	if tour and not capture:
 		_tour_pose(playhead)
@@ -162,7 +188,8 @@ func _check_map() -> void:
 				scatter += node.multimesh.instance_count
 			else:
 				detail += node.multimesh.instance_count
-	issue = scatter != 984 or detail != 7103
+	# The original single RushBank instance was promoted to a sculpted mesh.
+	issue = scatter != 984 or detail != 7256 or not $Island.has_node("RushBank") or not $Island.has_node("SpringVent_Body")
 	_check_highlands()
 	_check_spring()
 	trial = _new_body()
@@ -199,7 +226,7 @@ func _check_spring() -> void:
 		counts[ecology.FOOD.find(site.item)] += 1
 	print("SPRING bed=",bottom," ceiling=",ceiling," flow_clear=",clear," sites=",counts," dens=",ecology.dens.size())
 	issue = issue or not clear or bottom<8.7 or bottom>9.4 or ceiling<17 or ceiling>21.6
-	issue = issue or counts!=[90,45,47] or ecology.dens.size()!=19
+	issue = issue or counts!=[30,15,18] or ecology.dens.size()!=19
 
 
 func _check_highlands() -> void:
@@ -237,6 +264,12 @@ func _check_highlands() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if campaign:
+		event = campaign.controls.adapt_event(event)
+		if campaign.action(event):
+			return
+	if not checking and not capture and voyage.action(event):
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if checking or capture:
 			print("CANCELLED")
@@ -259,11 +292,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*0.0025, -1.52, 1.52)
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
-		if key in [KEY_C,KEY_G,KEY_O,KEY_P]:
-			_release_walk()
-			_start_walk()
+		if key in [KEY_C,KEY_G,KEY_O,KEY_P,KEY_U,KEY_I,KEY_Y,KEY_F1,KEY_F2,KEY_F3,KEY_F4]:
+			if not campaign:
+				_release_walk(true)
+				_start_walk()
+			else:
+				campaign.travel(0)
 			var pose: Array = {
+				KEY_F1:[Vector3(59.2,.47,59.45),Vector3(68,1.84,59.45)],
+				KEY_F2:[Vector3(-11.85,12.61,-54.31),Vector3(-14,21.8,-43.7)],
+				KEY_F3:[voyage.fishing.PIER+Vector3.UP*.08,voyage.fishing.MOOR+Vector3.UP*.28],
+				KEY_F4:[Vector3(16.8,1.03,-9.4),Vector3(14.6,.2,-10.5)],
 				KEY_C:[Vector3(-26.9,10.38,-9),Vector3(-30,10.3,-23)],
+				KEY_U:[Vector3(-113,1.45,3.65),Vector3(-118.6,.58,.68)],
+				KEY_I:[Vector3(-24,11.07,-32),Vector3(-30.23,10.69,-36.8)],
+				KEY_Y:[Vector3(65.83,2.15,36.26),Vector3(65.83,2.06,32.49)],
 				KEY_G:[Vector3(34.6,1.78,-5.43),Vector3(33.55,2.28,-7.33)],
 				KEY_O:[Vector3(36.58,2.54,-22.44),Vector3(36.63,5.75,-24.66)],
 				KEY_P:[Vector3(38.43,2.13,-19.12),Vector3(40.1,6.7,-19.35)]
@@ -272,7 +315,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			camera.position = walker.position + Vector3.UP*1.62
 			camera.look_at(pose[1])
 		elif key == KEY_B:
-			_release_walk()
+			_release_walk(true)
 			_start_walk()
 			walker.position = $BadgerArena/MK_BadgerEntry.global_position + Vector3.UP*.13
 			camera.position = walker.position + Vector3.UP*1.62
@@ -306,8 +349,23 @@ func _fly(delta: float) -> void:
 func _start_walk() -> void:
 	tour = false
 	drift = Vector3.ZERO
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	walker = _new_body()
+	# Scripted input must not warp or read the desktop pointer.
+	if not has_meta("forage_check") and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if campaign:
+		var pilot := preload("res://assets/角色/player.tscn").instantiate() as Player
+		pilot.external_view = camera
+		var preview := pilot.get_node("Avatar")
+		preview.starting_outfit = preload("res://assets/角色/rain_vest.tscn")
+		preview.starting_headwear = preload("res://assets/角色/dock_cap.tscn")
+		preview.skin_color = Color("ffbc89")
+		pilot.floor_snap_length = .36
+		pilot.floor_max_angle = deg_to_rad(49.)
+		pilot.collision_mask = 1
+		add_child(pilot)
+		walker = pilot
+	else:
+		walker = _new_body()
 	camera.position = walker.position + Vector3.UP*1.62
 	camera.look_at(Vector3(33.0,2.9,-12.6))
 	camera.fov = 67
@@ -325,13 +383,16 @@ func _new_body() -> CharacterBody3D:
 	body.add_child(collision)
 	body.position = Vector3(40, 1.98, -2.5)
 	body.floor_snap_length = .36
+	body.floor_max_angle = deg_to_rad(49.)
 	add_child(body)
 	return body
 
 
-func _release_walk() -> void:
+func _release_walk(repositioning := false) -> void:
+	voyage.reset_view()
 	ecology.set_walker(null)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if not repositioning:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if walker != null:
 		walker.queue_free()
 		walker = null
@@ -340,24 +401,31 @@ func _release_walk() -> void:
 func _physics_process(delta: float) -> void:
 	if trial != null:
 		_trial_step(delta)
-	if walker == null:
+	if walker == null or voyage.busy() or (campaign and campaign.busy()):
 		return
 	var axis := Input.get_vector("move_left","move_right","move_forward","move_back")
 	var dir := Vector3(axis.x,0,axis.y).rotated(Vector3.UP,camera.rotation.y)
-	_step(walker,dir * (6.7 if Input.is_action_pressed("sprint") else 3.85),delta,Input.is_action_just_pressed("jump"))
+	var pace := campaign.pace() if campaign else (6.7 if Input.is_action_pressed("sprint") else 3.85)
+	_step(walker,(campaign.move_velocity(dir) if campaign else dir * pace),delta,Input.is_action_just_pressed("jump") and (not campaign or campaign.fauna.stun<=0.))
 	camera.position = walker.position + Vector3.UP*(1.62+.026*axis.length()*sin(elapsed*11))
 
 
 func _step(body: CharacterBody3D, vel: Vector3, delta: float, jump: bool) -> void:
+	var previous_y := body.position.y
+	var current := flow.current(body.position)
+	if current.length_squared()>.001:
+		vel += current.limit_length(1.45)*.62
 	body.velocity.x = move_toward(body.velocity.x,vel.x,delta*22)
 	body.velocity.z = move_toward(body.velocity.z,vel.z,delta*22)
 	if body.position.y <= -.60:
 		body.velocity.y = (-.7-body.position.y)*4 + .24*sin(elapsed*2.34)
-	elif body.is_on_floor() and jump:
-		body.velocity.y = 5.15
+	elif (body.is_on_floor() or (campaign and campaign.camp.on_crown)) and jump:
+		body.velocity.y = 6.6 if campaign else 5.15
 	else:
 		body.velocity.y -= 15.0*delta
 	body.move_and_slide()
+	if campaign and body==walker:
+		campaign.camp.land_on_crown(body,previous_y)
 
 
 func _trial_step(delta: float) -> void:
@@ -388,18 +456,21 @@ func _trial_step(delta: float) -> void:
 	trial = null
 
 
-func _spring() -> void:
-	for entry: Array in [[Vector3(-32,12,-27), "53e7ff", 7.,15.], [Vector3(-24,13,-34), "ffb059", 5.,11.],
-			[Vector3(-34,12,-15), "6affde", 4.,10.], [Vector3(-28,13,-7),"ffd199",2.7,8.]]:
+func _spring() -> ShaderMaterial:
+	for entry: Array in [[Vector3(-31,13.1,-27), "91d5de", 4.6,16.], [Vector3(-24,13,-34), "ffcf96", 2.34,11.],
+			[Vector3(-34,12,-15), "99dcce", 2.5,11.], [Vector3(-28,13,-7),"ffd199",2.3,8.]]:
 		var lamp := OmniLight3D.new()
 		lamp.position = entry[0]
 		lamp.light_color = Color(entry[1])
 		lamp.light_energy = entry[2]
+		lamp.light_specular = .18
 		lamp.omni_range = entry[3]
 		add_child(lamp)
 	var pool := MeshInstance3D.new()
 	var patch := PlaneMesh.new()
 	patch.size = Vector2(10.7,8.)
+	patch.subdivide_width = 52
+	patch.subdivide_depth = 39
 	pool.mesh = patch
 	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var foam := ShaderMaterial.new()
@@ -438,3 +509,4 @@ func _spring() -> void:
 	bead.material = pearl
 	mist.mesh = bead
 	add_child(mist)
+	return foam

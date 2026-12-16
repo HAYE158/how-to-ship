@@ -1,0 +1,423 @@
+extends Node3D
+## One ledger across the HUD, rotating preview, live catches, throw arcs and turn-ins.
+signal settled(item: int, value: int)
+const Items := preload("res://scripts/prototype/shore_items.gd")
+const I := Items.Id
+const Bait := preload("res://scripts/prototype/shore_bait.gd")
+const Bar := preload("res://scripts/prototype/shore_hotbar.gd")
+const PRICE := {I.SCALLOP_SHELL:2,I.JELLYFISH:4,I.FOX_MEAT:8,I.CRAB:6,I.LOBSTER:6,I.SEA_BOX:10,I.LAND_BOX:12,I.RABBIT:8,I.SQUIRREL:8,I.BADGER_MEAT:8,
+	I.BERRY:1,I.COCONUT:3,I.TREE_FRUIT:2,I.FISH_DEEP_GRAY:10,I.FISH_DEEP_CYAN:14,I.FISH_DEEP_VIOLET:18,I.FISH_DEEP_GOLD:24,I.MOONFIN:16,I.FISH_SILVER:9,I.FISH_BLUE:12,I.FISH_RED:17,I.FISH_GOLD:23}
+const LAND := [I.FOX_MEAT,I.RABBIT,I.SQUIRREL,I.BADGER_MEAT]
+var run
+var life
+var slots: Array[int]
+var bait := Bait.new()
+var panel := preload("res://scripts/prototype/shore_player_panel.gd").new()
+var drops: Array[Dictionary] = []
+var preview: Array[Node3D] = []
+var throwing := -1.
+var saved_id := -1
+var selected_id := -1
+var overflow := 0
+var avatar: Player
+var baked := {}
+var recent := ""
+var last_mode := 0
+var previous_slot := -1
+
+
+func setup(host, layer: CanvasLayer) -> void:
+	run = host
+	life = host.life
+	life.journey = host
+	avatar = host.body
+	slots = life.slots
+	var inv: Dictionary = run.state.inventory
+	if inv.has("slots"):
+		slots.assign(inv.slots.map(func(id): return int(id)))
+		bait.items = PackedInt32Array(inv.bait)
+		bait.counts = PackedInt32Array(inv.counts)
+		bait.active = int(inv.active)
+		overflow = int(inv.get("overflow",0))
+		for raw: Array in inv.get("dropped",[]):
+			spawn(int(raw[0]),Vector3(raw[1],raw[2],raw[3]))
+	else:
+		var d: Dictionary = run.data
+		if d.pole:
+			slots[0] = I.ROD
+		if d.melee>=0:
+			slots[1] = run.Camp.SHOP_CATALOG[d.melee].item_id
+		if d.sidearm:
+			slots[2] = I.PISTOL
+		# Counts from v1 have no species information. Keep them as unprocessed camp stock.
+		d.sea += d.creel
+		d.land += d.game
+		d.creel = 0
+		d.game = 0
+	layer.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	panel._avatar.wear_outfit(preload("res://assets/角色/rain_vest.tscn"))
+	panel._avatar.equip(DockhandAvatar.EquipmentSlot.HEAD,preload("res://assets/角色/dock_cap.tscn"))
+	panel._quickbar.slot_chosen.connect(select_slot)
+	panel.closed.connect(toggle)
+	panel.bait_chosen.connect(_choose_bait)
+	panel.bait_moved.connect(_swap)
+	for i in 14:
+		var dot: Node3D = run.art.shape(self,Vector3.ZERO,Vector3.ONE*.038,"fff7c1")
+		dot.hide()
+		preview.append(dot)
+	sync()
+
+
+func sync(commit := true) -> void:
+	# Reconcile old saves and slots freed by a recipe before persisting.
+	if overflow and slots.has(0):
+		var free := slots.find(0)
+		slots[free] = overflow
+		overflow = 0
+		life.equip(free if life.selected<0 else life.selected)
+	var world := []
+	for drop in drops:
+		var p: Vector3 = drop.node.position
+		world.append([drop.item,p.x,p.y,p.z])
+	run.state.inventory = {"slots":slots,"bait":Array(bait.items),"counts":Array(bait.counts),"active":bait.active,"dropped":world,"overflow":overflow}
+	recent = str(slots)
+	if panel.visible:
+		panel.update_inventory(PackedInt32Array(slots),life.selected,bait.items,bait.counts,bait.active)
+		panel.show_notice(label(held()) if held() else "空手")
+	if commit:
+		run.state.commit()
+
+
+func toggle() -> void:
+	panel.set_open(not panel.visible,avatar.avatar,"椰影湾")
+	if not run.test:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if panel.visible else Input.MOUSE_MODE_CAPTURED
+	throwing = -1.
+	sync(false)
+
+
+func carries(id: int) -> bool:
+	return slots.has(id) or overflow==id
+
+
+func can_receive(id: int) -> bool:
+	return slots.has(0) or Items.can_hold_extra(id,overflow)
+
+
+func held() -> int:
+	# A forced encounter may temporarily select equipment without discarding cargo.
+	if overflow and not (run.duel.kind>=0 and life.selected>=0):
+		return overflow
+	return slots[life.selected] if life.selected>=0 else 0
+
+
+func select_slot(index: int) -> void:
+	if overflow:
+		var p: Vector3 = run.safe_ground()
+		if not p.is_finite():
+			run.notice("附近无空地")
+			return
+		spawn(overflow,p)
+		overflow = 0
+	throwing = -1.
+	life.equip(-1 if index==life.selected else index)
+	sync()
+
+
+func receive(id: int) -> bool:
+	var index := slots.find(0)
+	if index<0:
+		if Items.can_hold_extra(id,overflow):
+			overflow = id
+			life.equip(-1)
+		else:
+			run.notice("物品栏和双手已满，按 Q 放下手中物品")
+			life.blocked = .44
+			return false
+	else:
+		var was_empty := held()==0
+		slots[index] = id
+		if was_empty:
+			life.equip(index)
+	sync()
+	return true
+
+
+func take() -> int:
+	var id := held()
+	if overflow and life.selected<0:
+		overflow = 0
+		life.equip(-1)
+	elif life.selected>=0:
+		slots[life.selected] = 0
+		life.equip(-1)
+	return id
+
+
+func current_bait() -> int:
+	return bait.items[bait.active] if bait.active>=0 else 0
+
+
+func _choose_bait(idx: int) -> void:
+	bait.active = idx if bait.items[idx] and bait.active!=idx else -1
+	sync()
+
+
+func load_bait() -> void:
+	if not Items.is_bait(held()):
+		run.notice("选中虾、蟹或自然饵")
+		return
+	if not bait.add(held()):
+		run.notice("饵盒已满")
+		return
+	bait.active = bait.items.find(held())
+	take()
+	sync()
+	run.tone(728)
+
+
+func _swap(a: Vector2i,b: Vector2i,expected: Vector2i) -> void:
+	if a==b:
+		return
+	var first: int = slots[a.y] if a.x==0 else bait.items[a.y]
+	var second: int = slots[b.y] if b.x==0 else bait.items[b.y]
+	if Vector2i(first,second)!=expected or (a.x and second and not Items.is_bait(second)) or (b.x and not Items.is_bait(first)):
+		return
+	if a.x==b.x and a.x:
+		bait.swap(a.y,b.y)
+	else:
+		for p in [a,b]:
+			var id := second if p==a else first
+			if p.x:
+				if id:
+					bait.put(p.y,id,1)
+				else:
+					bait.consume(p.y)
+			else:
+				slots[p.y] = id
+		life.equip(life.selected)
+	sync()
+
+
+func cook(mixed := false) -> void:
+	var id := held()
+	var sea := id in [I.CRAB,I.LOBSTER,I.MOONFIN] or Items.fish_tier(id)>0
+	var land := id in LAND
+	if mixed:
+		var meat := -1
+		var seafood := -1
+		for i in slots.size():
+			if slots[i] in LAND:
+				meat = i
+			if slots[i] in [I.CRAB,I.LOBSTER]:
+				seafood = i
+		# Consume a temporary ingredient when the other half is in a slot.
+		if meat>=0 and seafood>=0:
+			slots[meat] = 0
+		elif meat>=0 and overflow in [I.CRAB,I.LOBSTER]:
+			overflow = 0
+			seafood = meat
+		elif seafood>=0 and overflow in LAND:
+			overflow = 0
+		else:
+			run.notice("拼盒需要生虾蟹与山味各一份")
+			return
+		slots[seafood] = I.MIX_BOX
+		life.equip(seafood)
+	elif sea or land:
+		take()
+		receive(I.LAND_BOX if land else I.SEA_BOX)
+	elif run.data.sea>0 or run.data.land>0:
+		var key := "sea" if run.data.sea>0 else "land"
+		if not can_receive(I.SEA_BOX):
+			run.notice("请先放下手中物品")
+			return
+		run.data[key] -= 1
+		receive(I.SEA_BOX if key=="sea" else I.LAND_BOX)
+	else:
+		run.notice("手持食材再加工")
+		return
+	sync()
+	run.notice("加工完成 · 抛给白耳朵结款")
+	run.tone(760)
+
+
+func value(id: int) -> int:
+	return 28 if id==I.MIX_BOX else PRICE.get(id,0)
+
+
+func label(id: int) -> String:
+	if id==I.ROD and run.data.rod:
+		return "正式鱼竿"
+	return {I.SEA_BOX:"潮汐便当",I.LAND_BOX:"山林便当",I.MIX_BOX:"海陆拼盒"}.get(id,Items.LABELS[id])
+
+
+func spaced(at: Vector3, ignore: Node3D = null) -> Vector3:
+	for i in 17:
+		var offset := Vector2.from_angle(i*2.4)*(.56+.052*i)
+		var candidate: Vector3 = at if i==0 else run.effects.landing(at,Vector3(offset.x,0,offset.y))
+		var free := true
+		for other in drops:
+			if other.node!=ignore and not other.air and other.node.position.distance_to(candidate)<.52:
+				free = false
+				break
+		if free:
+			return candidate
+	return at
+
+
+func spawn(id: int, pos: Vector3, v := Vector3.ZERO) -> Dictionary:
+	var model: Node3D = run.art.item(self,id,.44)
+	Items.tint_fish(model.get_child(0),id)
+	var bounds := Items.model_bounds(model,model)
+	model.scale *= clampf(.65/maxf(bounds.get_longest_axis_size(),.01),.12,1.15)
+	if id in [I.RABBIT,I.SQUIRREL]:
+		var child := model.get_child(0) as Node3D
+		child.rotate_z(1.32)
+		var lying := Items.model_bounds(model,model)
+		child.position -= Vector3(lying.get_center().x,lying.position.y,lying.get_center().z)
+	model.position = pos if v.length_squared()>0. else spaced(pos)
+	var drop := {"node":model,"item":id,"v":v,"air":v.length_squared()>0.,"time":0.}
+	drops.append(drop)
+	return drop
+
+
+func recall() -> void:
+	var owned := []
+	if run.data.pole:
+		owned.append(I.ROD)
+	if run.data.melee>=0:
+		owned.append(run.Camp.SHOP_CATALOG[run.data.melee].item_id)
+	if run.data.sidearm:
+		owned.append(I.PISTOL)
+	for id in owned:
+		if carries(id):
+			continue
+		if not can_receive(id):
+			run.notice("请先放下手中物品")
+			return
+		for drop in drops.duplicate():
+			if drop.item==id:
+				drops.erase(drop)
+				drop.node.queue_free()
+		run.focus.clear()
+		receive(id)
+		run.notice("已找回  ·  "+label(id))
+		return
+	run.notice("随身装备已齐全")
+
+
+func pick(drop: Dictionary) -> void:
+	if not drops.has(drop):
+		return
+	var id: int = drop.item
+	if not can_receive(id):
+		run.notice("物品栏和双手已满，按 Q 放下手中物品")
+		return
+	drops.erase(drop)
+	drop.node.queue_free()
+	receive(id)
+	run.tone(826)
+	run.notice(label(id)+"  ·  已拾取",.85)
+
+
+func _origin() -> Vector3:
+	return avatar.position+Vector3.UP*1.32-run.cam.basis.z*.47
+
+
+func _velocity() -> Vector3:
+	var aim: Vector3 = -run.cam.basis.z
+	var dir := aim.slide(Vector3.UP).normalized()
+	var power := 6.2+minf(1.,throwing)*4.3
+	var v := dir*power+Vector3.UP*(3.+aim.y*power)+avatar.velocity*.29
+	var dest: Vector3 = run.BUNNY+Vector3.UP*.72-_origin()
+	if value(held()) and dest.length()<6.3 and aim.dot(dest.normalized())>.73:
+		var duration := clampf(dest.length()/power,.29,.83)
+		v = dest/duration+Vector3.UP*6.5*duration
+	return v
+
+
+func release() -> void:
+	if throwing<0.:
+		return
+	var quick := throwing<.18
+	var velocity := Vector3.ZERO if quick else _velocity()
+	var p: Vector3 = run.safe_ground() if quick else _origin()
+	throwing = -1.
+	if not p.is_finite() or not Items.can_drop(held()):
+		run.notice("无法在这里放下")
+		return
+	var id := take()
+	spawn(id,p,velocity)
+	sync()
+
+
+func _step_air(drop: Dictionary,dt: float) -> void:
+	var node: Node3D = drop.node
+	var old := node.position
+	var next: Vector3 = old+drop.v*dt+Vector3.DOWN*6.5*dt*dt
+	drop.v.y -= dt*13.
+	drop.time += dt
+	var hit: Dictionary = run.ray(old,next)
+	if hit:
+		next = hit.position
+	var mouth: Vector3 = run.BUNNY+Vector3.UP*.71
+	if Geometry3D.get_closest_point_to_segment(mouth,old,next).distance_to(mouth)<.83:
+		var gain := value(drop.item)
+		if gain>0:
+			run.data.points += gain
+			run.data.earned += gain
+			drops.erase(drop)
+			node.queue_free()
+			run.talk("收到了！  +%d 点"%gain)
+			run.tone(912,.34)
+			settled.emit(drop.item,gain)
+			sync()
+			return
+		run.talk("这件还是留给你吧。")
+	node.position = next
+	node.rotation.y += dt*5.5
+	if hit or next.y<.07 or drop.time>3.:
+		node.position.y = maxf(.08,node.position.y)
+		node.position = spaced(node.position,node)
+		drop.air = false
+		sync()
+
+
+func tick(dt: float) -> void:
+	if run.skiff.mode!=last_mode:
+		if last_mode==1 and life.selected>=0:
+			previous_slot = life.selected
+		if run.skiff.mode==2:
+			life.equip(-1)
+		elif overflow:
+			life.equip(-1)
+		elif life.selected<0 and previous_slot>=0:
+			life.equip(previous_slot)
+		last_mode = run.skiff.mode
+	var id := held()
+	if run.skiff.mode==2 or life.hand:
+		id = 0
+	if id!=selected_id:
+		selected_id = id
+		avatar.show_held_item(Items.KEYS[id],true)
+	if recent!=str(slots):
+		sync()
+	if throwing>=0.:
+		throwing += dt
+	var visible_path := throwing>=.18
+	var p := _origin()
+	for i in preview.size():
+		var dot := preview[i]
+		dot.visible = visible_path
+		if visible_path:
+			var t := (i+1)*.058
+			var next := _origin()+_velocity()*t+Vector3.DOWN*6.5*t*t
+			var hit: Dictionary = run.ray(p,next)
+			dot.position = hit.get("position",next)
+			visible_path = hit.is_empty() and next.y>.07
+			p = next
+	for drop in drops.duplicate():
+		if drop.air:
+			_step_air(drop,dt)

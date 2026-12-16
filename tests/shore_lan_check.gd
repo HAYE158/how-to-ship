@@ -89,6 +89,11 @@ func _run() -> void:
 			"both instances display 2/4 and the other actor")
 	_check_game_ids()
 	_check_habitats()
+	if args.has("focus-only"):
+		await _check_local_focus()
+		print("FOCUS-LAN ", "HOST" if _host else "GUEST", " ", "PASS" if _failures==0 else "FAIL")
+		quit(int(_failures!=0))
+		return
 	await _fish_and_pack(_guest_id, 10)
 	await _fish_and_pack(1, 20)
 	await _check_natural_bait()
@@ -372,15 +377,20 @@ func _check_fox() -> void:
 		_aim(fox.hurtbox.global_position)
 		await _pause(0.45)
 		_coast._send_action(&"melee")
-	await _until("T-32 lethal hit on carrying fox replicates dual drop [FOX_MEAT, RABBIT]", func():
-		return (fox.health == 0 and fox.token > 0
-				and fox.loot == PackedInt32Array([Item.FOX_MEAT, Item.RABBIT])))
+	await _until("T-32 separate meat and rabbit on both peers", func():
+		return (fox.health==0 and fox.token>0 and fox.loot==PackedInt32Array([Item.FOX_MEAT])
+				and _rabbit_drop(fox.root.position)>0))
+	var extra := _rabbit_drop(fox.root.position)
 	var dual_token: int = fox.token
 	var drop_spot: Vector3 = fox.pickup.global_position
 	await _place(drop_spot + Vector3(0.65, 0, 0))
 	await _meet(&"fox_dual_race")
 	_coast._send_action(&"loot", dual_token)
-	await _until("dual fox drop claimed once across LAN", func(): return fox.token == 0)
+	await _until("fox meat claimed once across LAN", func(): return fox.token == 0)
+	_check(_coast._wildlife._drops.has(extra),"rabbit remains after fox claim")
+	await _meet(&"race_rabbit")
+	_coast._send_action(&"loot",extra)
+	await _until("separate rabbit claimed",func(): return not _coast._wildlife._drops.has(extra))
 	_coast._send_action(&"loot", dual_token)
 	await _pause(0.22)
 	var fox_meat_total: int = _items(1).count(Item.FOX_MEAT) + _items(_guest_id).count(Item.FOX_MEAT)
@@ -851,11 +861,12 @@ func _check_camp_shop_and_boss() -> void:
 		_coast._send_action(&"exchange_lure")
 	await _until("T-40 LAN guest exchanges 1 badger lure (20 -> 0 pts)", func():
 		return (_points() == 0 and _coast.get_badger_lures() == 1))
+	await _approach_altar(&"altar_initial")
 	if not _host:
-		await _near_prop(&"boss_summon")
 		_coast._send_action(&"boss_summon")
 	await _until("T-40 LAN boss summoned (ACTIVE, 0 lures left)", func():
-		return (_coast.get_boss_state() == CampDefs.BossState.ACTIVE and _coast.get_badger_lures() == 0 and _coast._wildlife.count_active_bosses() == 1))
+		return (_coast._snapshot.size() == 2 and _coast.get_boss_state() == CampDefs.BossState.ACTIVE
+				and _coast.get_badger_lures() == 0 and _coast._wildlife.count_active_bosses() == 1))
 	if not _host:
 		_coast._send_action(&"boss_summon")
 	await _pause(0.18)
@@ -883,11 +894,12 @@ func _check_camp_shop_and_boss() -> void:
 	await _until("T-40 LAN both players respawn after wipe", func():
 		return (not bool(_state(1).get("drowned", true)) and not bool(_state(_guest_id).get("drowned", true))))
 	await _pause(0.45)
+	await _approach_altar(&"altar_retry")
 	if not _host:
-		await _near_prop(&"boss_summon")
 		_coast._send_action(&"boss_summon")
 	await _until("T-40 LAN FREE_RETRY re-summons boss with 0 lures spent", func():
-		return (_coast.get_boss_state() == CampDefs.BossState.ACTIVE and _coast.get_badger_lures() == 0 and _coast._wildlife.count_active_bosses() == 1))
+		return (_coast._snapshot.size() == 2 and _coast.get_boss_state() == CampDefs.BossState.ACTIVE
+				and _coast.get_badger_lures() == 0 and _coast._wildlife.count_active_bosses() == 1))
 	await _meet(&"boss_retry_checked")
 
 
@@ -918,6 +930,16 @@ func _loose_token(item: int) -> int:
 		if _coast._wildlife._drops[token].item == item:
 			return token
 	return 0
+
+
+# 位置和交互分属两个网络通道。等房主收到访客落点，再从访客端发一次交互。
+func _approach_altar(stage: StringName) -> void:
+	if _host:
+		await _until(str(stage) + " guest in range on host", func():
+			return _coast._in_range(_coast._anglers[_guest_id].position, &"boss_summon"))
+	else:
+		await _near_prop(&"boss_summon")
+	await _meet(stage)
 
 
 func _near_prop(action: StringName) -> void:
@@ -980,3 +1002,53 @@ func _check(value: bool, label: String) -> void:
 		_failures += 1
 		printerr("FAIL: ", label)
 		quit(1)
+
+func _rabbit_drop(at: Vector3) -> int:
+	for key in _coast._wildlife._drops:
+		var other = _coast._wildlife._drops[key]
+		if other.item==Item.RABBIT and other.root.position.distance_to(at)<1.3:
+			return key
+	return 0
+
+
+func _check_local_focus() -> void:
+	var fox = _site_of(Item.FOX_MEAT)
+	var fauna = _coast._wildlife
+	var at := Vector3(10.2,2.9,1.5)
+	await _place(at+Vector3(.93 if _host else -.93,0,1.16))
+	await _meet(&"near_drops")
+	if _host:
+		fox.root.global_position = at
+		fox.generation += 1
+		fox.carried_item = Item.RABBIT
+		fauna.damage(fauna._sites.find(fox),fox.health,1)
+		_coast._publish()
+	if not await _until("replicated two tokens",func(): return fox.token>0 and _rabbit_drop(at)>0):
+		return
+	var rabbit := _rabbit_drop(at)
+	var meat: int = fox.token
+	var selected = fox if _host else fauna._drops[rabbit]
+	var other = fauna._drops[rabbit] if _host else fox
+	await _pause(.24)
+	_aim(selected.pickup.global_position)
+	await _pause(.39)
+	await _meet(&"aimed_at_different_items")
+	_check(fauna._focused==selected,"each peer selects its own object")
+	for obj in [selected,other]:
+		var mesh = obj.loot_visual.find_children("*","MeshInstance3D",true,false).front()
+		_check((mesh.material_overlay==fauna._outline)==(obj==selected),"white rim is local to one visual")
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://.checks/lagoon/lan_"+("host" if _host else "guest")+".png")
+	await _meet(&"local_rim")
+	_coast._send_action(&"loot",meat)
+	await _until("both see meat removed",func(): return fox.token==0)
+	_check(fauna._drops.has(rabbit),"unclaimed prey still visible")
+	await _meet(&"meat_taken")
+	_coast._send_action(&"loot",rabbit)
+	await _until("both see prey removed",func(): return not fauna._drops.has(rabbit))
+	await _pause(.23)
+	for item in [Item.FOX_MEAT,Item.RABBIT]:
+		_check(_items(1).count(item)+_items(_guest_id).count(item)==1,"single grant despite racing")
+	await _meet(&"complete")
+	await _pause(.23)

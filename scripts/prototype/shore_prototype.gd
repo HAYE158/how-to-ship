@@ -18,6 +18,7 @@ const Props := preload("res://scripts/prototype/shore_props.gd")
 const Hud := preload("res://scripts/prototype/shore_hud.gd")
 const MeleeAttack := preload("res://scripts/prototype/melee_attack.gd")
 const FirearmDefs := preload("res://scripts/prototype/firearm_defs.gd")
+const ShotFX := preload("res://scripts/prototype/shore_shot_fx.gd")
 const FirearmRules := preload("res://scripts/prototype/firearm_rules.gd")
 const UpgradeDefs := preload("res://scripts/prototype/weapon_upgrade_defs.gd")
 const Wildlife := preload("res://scripts/prototype/shore_wildlife.gd")
@@ -1226,60 +1227,13 @@ func _receive_firearm_shot(
 	var muzzle: Vector3 = actor.firearm_muzzle_world_position() if actor != null else hit_pos
 	if actor != null:
 		actor.play_firearm_recoil(pitch_kick, yaw_kick, bolt_dur)
-	_spawn_firearm_vfx(muzzle, hit_pos, is_headshot)
+	ShotFX.play(self, muzzle, hit_pos, is_headshot)
 	if target_idx >= 0:
 		var lbl := ("爆头 -%d" if is_headshot else "-%d") % damage
 		_props.practice.show_hit(target_idx, muzzle, weapon_id == &"sniper" or is_headshot, lbl, is_headshot)
 		_props.practice.show_bullet_impact(hit_pos, hit_normal, is_headshot)
 	if id == multiplayer.get_unique_id() and hit_anything:
 		_hud.show_firearm_hit(is_headshot, is_instant_scope)
-
-
-func _spawn_firearm_vfx(muzzle: Vector3, hit_pos: Vector3, is_headshot: bool) -> void:
-	# 短暂枪口火光
-	var flash := MeshInstance3D.new()
-	var flash_sphere := SphereMesh.new()
-	flash_sphere.radius = 0.055
-	flash_sphere.height = 0.11
-	flash_sphere.radial_segments = 8
-	flash_sphere.rings = 4
-	var flash_mat := StandardMaterial3D.new()
-	flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flash_mat.albedo_color = Color("#ffe599")
-	flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	flash_sphere.material = flash_mat
-	flash.mesh = flash_sphere
-	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(flash)
-	flash.global_position = muzzle
-	var ft := create_tween()
-	ft.tween_property(flash_mat, "albedo_color:a", 0.0, 0.06)
-	ft.tween_callback(flash.queue_free)
-
-	# 0.08s 淡出细曳光弹道线
-	var dist := muzzle.distance_to(hit_pos)
-	if dist < 0.25:
-		return
-	var beam := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.006
-	cyl.bottom_radius = 0.006
-	cyl.height = dist
-	cyl.radial_segments = 6
-	var beam_mat := StandardMaterial3D.new()
-	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_mat.albedo_color = Color("#ffe066") if is_headshot else Color("#ffd58c")
-	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cyl.material = beam_mat
-	beam.mesh = cyl
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(beam)
-	var dir := (hit_pos - muzzle).normalized()
-	beam.global_position = muzzle.lerp(hit_pos, 0.5)
-	beam.global_basis = Basis(Quaternion(Vector3.UP, dir))
-	var bt := create_tween()
-	bt.tween_property(beam_mat, "albedo_color:a", 0.0, 0.08)
-	bt.tween_callback(beam.queue_free)
 
 
 func _pickup_loot(id: int, angler: Angler, token: int) -> void:
@@ -1320,7 +1274,7 @@ func _give_item(angler: Angler, item: int) -> bool:
 		if was_empty_handed:
 			angler.active = slot
 		return true
-	if angler.overflow != Item.EMPTY or not Items.can_drop(item) or angler.hands_busy(Time.get_ticks_msec()):
+	if not Items.can_hold_extra(item, angler.overflow) or angler.hands_busy(Time.get_ticks_msec()):
 		angler.tell("快捷栏已满，先腾出空位再拾取。")
 		return false
 	angler.active = -1

@@ -5,7 +5,6 @@
 [ext_resource type="Shader" path="res://assets/岛屿/lagoon_island/lagoon_water.gdshader" id="3"]
 [ext_resource type="Texture2D" path="res://assets/岛屿/lagoon_island/grain.res" id="4"]
 [ext_resource type="Shader" path="res://assets/岛屿/lagoon_island/sky.gdshader" id="5"]
-[ext_resource type="PackedScene" path="res://assets/船/帆船/single_mast_sailboat.tscn" id="6"]
 [ext_resource type="Script" path="res://assets/岛屿/lagoon_island/wildlife.gd" id="7"]
 [ext_resource type="Script" path="res://assets/水/water_zone_area.gd" id="8"]
 [ext_resource type="Script" path="res://assets/水/water_zone.gd" id="9"]
@@ -74,7 +73,7 @@ collision_mask = 0
 [node name="Shelf" type="CollisionPolygon3D" parent="WaterZones/LagoonShallows"]
 rotation_degrees = Vector3(90, 0, 0)
 depth = 4.0
-polygon = PackedVector2Array(-46, 15, -39, 10, -31, 7, -21, 3, -8, 1, -3, -6, 7, -6, 13, -1, 23, 3, 29, 8, 34, 12, 35, 19, 30, 24, 26, 30, 18, 35, 5, 37, -8, 35, -21, 33, -34, 29, -42, 24)
+polygon = PackedVector2Array(-53, 15, -47, 3, -34, -3, -23, -7, -10, -9, 8, -10, 20, -9, 32, -6, 41, -1, 44, 12, 42, 20, 35, 27, 29, 34, 26, 44, 25, 51, 14, 51, 12, 41, 3, 39, -13, 40, -31, 35, -46, 28)
 
 [node name="BadgerArena" type="Node3D" parent="."]
 position = Vector3(-30.4, 23.48, -30.4)
@@ -103,7 +102,7 @@ light_energy = 1.64
 shadow_enabled = true
 shadow_bias = 0.027
 shadow_normal_bias = 0.86
-directional_shadow_max_distance = 148.0
+directional_shadow_max_distance = 112.0
 directional_shadow_blend_splits = true
 
 [node name="Hearth" type="OmniLight3D" parent="."]
@@ -111,10 +110,6 @@ position = Vector3(40.5, 3.07, -7)
 light_color = Color(1, 0.441, 0.109, 1)
 light_energy = 3.3
 omni_range = 6.1
-
-[node name="Sloop" parent="." instance=ExtResource("6")]
-position = Vector3(32.9, 0, 18.75)
-rotation_degrees = Vector3(0, 70, 0)
 
 [node name="Camera" type="Camera3D" parent="."]
 current = true

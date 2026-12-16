@@ -16,6 +16,7 @@ const PICKUP_DISTANCE := 2.8
 const GROUND_LAYER := 1
 const BOAT_LAYER := 1 << 7
 const ESCAPE_DEPTH := 0.38
+const LOBSTER_WALK_SPEED := 1.15
 const POUNCE_DURATION_MS := 680
 ## L-21 转向与起停测试常量（试玩调优后迁入 SpeciesDef.behavior_params）。
 const REPLICA_INTERP_RATE := 24.0
@@ -123,7 +124,7 @@ var _next_token := 1
 var _boss_key_issued := false
 var _focused: Site
 var _floating_keys: Array[Node3D] = []
-var _outline := _highlight_material(Color("#c1f6c8"), 0.025)
+var _outline := preload("res://scripts/prototype/focus_rim.gd").material()
 var _key_glow := _highlight_material(Color("#ffd25c"), 0.018)
 
 
@@ -682,7 +683,7 @@ func _tick_fleeing_catch(site: Site, delta: float, now: int) -> bool:
 	var position := site.root.global_position
 	if now >= site.escape_ready_at and float(_water_depth.call(position)) > ESCAPE_DEPTH:
 		return true
-	var target_speed := 0.85 if site.item == Item.CRAB else 1.15
+	var target_speed := 0.85 if site.item == Item.CRAB else LOBSTER_WALK_SPEED
 	var desired_heading := _heading_of(site.escape_direction)
 	var move_dir := steer_toward(site, desired_heading, target_speed, delta)
 	var next := position + move_dir * site.speed * delta
@@ -1514,6 +1515,8 @@ func _make_drop(token: int, item: int, rod: int, pose: Transform3D) -> void:
 	var site := Site.new()
 	site.item = item
 	site.rod = rod
+	site.small = item in [Item.RABBIT,Item.SQUIRREL]
+	site.name = Items.LABELS[item]
 	site.token = token
 	site.loot = PackedInt32Array([item])
 	site.root = Node3D.new()
@@ -1541,6 +1544,19 @@ func _spawn_loot(site: Site, loot: PackedInt32Array) -> void:
 	site.token = _next_token
 	_next_token += 1
 	site.loot = loot
+	if site.boss or loot.size()<2:
+		return
+	# Split at the source so every ordinary item has its own replicated token.
+	site.loot = loot.slice(0,1)
+	for i in range(1,loot.size()):
+		var at := site.root.global_position
+		for j in 8:
+			var offset := Vector2.from_angle(TAU*(j/8.0+i*.382))*.76
+			var ground := _floor_at(at+Vector3(offset.x,0,offset.y),1,at.y)
+			if ground and ground.normal.y>.6 and absf(ground.position.y-at.y)<.55:
+				at = ground.position
+				break
+		drop_item(loot[i],-1,Transform3D(Basis.IDENTITY,at))
 
 
 func _find_loot(token: int) -> Site:

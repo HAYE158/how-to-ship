@@ -1,0 +1,304 @@
+extends Node3D
+## Static display pieces and interaction points share the same transform.
+const Items := preload("res://scripts/prototype/shore_items.gd")
+const I := Items.Id
+var run
+var art
+var props: Array[Dictionary] = []
+var focus := {}
+var fixtures: Node3D
+var post: Node3D
+var board: Node3D
+var pole: Node3D
+var wall: Node3D
+var ropes: Array[Node3D] = []
+var tickets: Array[Node3D] = []
+var hedge_shader: ShaderMaterial
+const CROWN_LAYER := 1 << 9
+var on_crown := false
+var stamp := -1
+
+
+func spot(node: Node3D, key: String, label: String, offset := Vector3.ZERO, reach := 3.55) -> void:
+	props.append({"node":node,"key":key,"label":label,"offset":offset,"reach":reach})
+
+
+func display(parent: Node3D, id: int, pos: Vector3, size: float) -> Node3D:
+	var model: Node3D = art.item(parent,id,1.)
+	model.scale *= size/Items.model_bounds(model,model).get_longest_axis_size()
+	model.position = pos
+	return model
+
+
+func wood(parent: Node3D, p: Vector3, s: Vector3, paint := "8e5133") -> Node3D:
+	return art.shape(parent,p,s,paint,1)
+
+
+func _stand(p: Vector3) -> Node3D:
+	var root: Node3D = art.anchor(self,p)
+	for i in [-1.,1.]:
+		wood(root,Vector3(i*.47,.39,0),Vector3(.08,.86,.095))
+	wood(root,Vector3(0,.77,0),Vector3(1.16,.105,.51),"c3854e")
+	return root
+
+
+func setup(host) -> void:
+	run = host
+	art = run.art
+	for batch in run.map.get_node("Island").get_children():
+		if batch.name.begins_with("WildHedge_") or batch.name.begins_with("BerryHedge_"):
+			if not hedge_shader:
+				hedge_shader = batch.material_override.duplicate() as ShaderMaterial
+			batch.material_override = hedge_shader
+	pole = display(self,I.ROD,Vector3(41.49,1.79,-6.12),1.97)
+	pole.rotation.z = -.2
+	spot(pole,"pole","拾取木杆",Vector3(0,.55,0))
+	art.circle(self,Vector3(41.49,1.88,-6.12),.24,"ffca54")
+	spot(run.guide,"guide","白耳朵",Vector3.UP*.91)
+	spot(art.anchor(self,run.FIRE+Vector3.UP*.51),"cook","篝火加工",Vector3.ZERO,4.4)
+	for i in 4:
+		var p: Vector3 = run.SEATS[i]+Vector3.UP*.53
+		var radial := Vector3(p.x-run.FIRE.x,0,p.z-run.FIRE.z).normalized()
+		var side := radial.cross(Vector3.UP)
+		spot(art.anchor(self,p+side*.57),"seat"+str(i),"坐下休息",Vector3.ZERO,2.4)
+		if i<3:
+			var offer: Dictionary = run.Camp.SHOP_CATALOG[i]
+			var model := display(self,offer.item_id,p-side*.39+Vector3.UP*.085,.86)
+			var b := Items.model_bounds(model,model)
+			var axis := Vector3.UP if b.size.y>b.size.z and b.size.y>b.size.x else (Vector3.RIGHT if b.size.x>b.size.z else Vector3.BACK)
+			model.quaternion = Quaternion(axis,side)
+			model.position -= model.basis*b.get_center()
+			spot(model,"buy"+str(i),"%s · %d 点"%[offer.label,offer.price],b.get_center(),3.15)
+	var pot: Node3D = art.anchor(self,Vector3(39.4,1.69,-6.24))
+	art.shape(pot,Vector3(0,.16,0),Vector3(.52,.32,.52),"276e6f",3)
+	art.shape(pot,Vector3(0,.34,0),Vector3(.57,.09,.57),"ffc267",3)
+	art.shape(pot,Vector3(0,.42,0),Vector3(.13,.11,.13),"593c2d")
+	spot(pot,"bait","制作初级饵 · 果实 ×1",Vector3.UP*.28,2.65)
+	post = art.anchor(self,run.HUT)
+	wood(post,Vector3(0,.52,0),Vector3(.11,1.19,.11))
+	wood(post,Vector3(0,.94,0),Vector3(1.07,.38,.095),"b17441")
+	art.shape(post,Vector3(0,.97,.067),Vector3(.24,.24,.058),"ffca54",1,.78)
+	spot(post,"build","营地地基",Vector3.UP*.9)
+	spot(run.key_model,"key","营地钥匙",Vector3.ZERO,3.23)
+	spot(run.token,"proof","首胜印记")
+	_furnish()
+	# Only accept downward contacts on canopy surfaces so undergrowth stays walkable.
+	var surfaces := StaticBody3D.new()
+	surfaces.collision_layer = CROWN_LAYER
+	add_child(surfaces)
+	for collider in run.map.get_node("Island/Habitat").get_children():
+		if collider is CollisionShape3D and collider.shape is CylinderShape3D and is_equal_approx(collider.shape.height,.23):
+			collider.reparent(surfaces)
+	_steps()
+	# The fire and benches have separate interaction anchors in the baked map.
+	for entry in props:
+		if entry.key=="cook" or entry.key.begins_with("seat"):
+			var at: Vector3 = entry.node.global_position
+			for part in run.map.get_node("Island").get_children():
+				if part is MeshInstance3D and (part.name.begins_with("P_Campfire") if entry.key=="cook" else part.name.begins_with("P_Bench")) and part.position.distance_to(at)<1.7:
+					entry.visual = part
+					break
+	refresh()
+
+
+func _furnish() -> void:
+	var home: Node3D = run.lodge
+	home.rotation.y = -2.53
+	home.scale = Vector3.ONE*1.38
+	home.get_node("Sign").hide()
+	fixtures = art.anchor(self,run.HUT)
+	fixtures.rotation.y = home.rotation.y
+	fixtures.scale = home.scale
+	var grill := _stand(Vector3.ZERO)
+	grill.reparent(fixtures,false)
+	grill.position = Vector3(-2.46,.05,-.68)
+	wood(grill,Vector3(0,.86,0),Vector3(1.24,.15,.63),"334349")
+	for j in 10:
+		wood(grill,Vector3(-.52+j*.115,.955,0),Vector3(.046,.065,.65),"596367")
+		if j%2:
+			art.shape(grill,Vector3(-.52+j*.115,.944,0),Vector3(.105,.052,.43),"ffca54")
+	for side in [-1.,1.]:
+		wood(grill,Vector3(side*.72,1.,.31),Vector3(.07,2.14,.07))
+	for i in 9:
+		var x := (i-4)*.16
+		var y := 1.83+.21*x*x
+		wood(grill,Vector3(x,y,.31),Vector3(.17,.02,.024),"f3bd76").rotation.z = x*.42
+		if i%2:
+			var ticket := wood(grill,Vector3(x,y-.12,.292),Vector3(.205,.26,.015),"f7deac")
+			ticket.rotation.z = sin(i)*.13
+			tickets.append(ticket)
+			wood(grill,Vector3(x,y,.27),Vector3(.043,.119,.058),"d55d3c")
+	spot(grill,"mixed","烤架 · 海陆拼盒",Vector3.UP*.95)
+	for side in [-1.,1.]:
+		for h in [.46,1.14,1.78]:
+			wood(home,Vector3(side*1.29,h,.62),Vector3(.32,.061,.78))
+			for j in 3:
+				art.shape(home,Vector3(side*1.26,h+.16,.37+j*.25),Vector3(.161,.26,.14),["22666b","c97134","debb76"][j],3)
+	wood(home,Vector3(-.69,.42,.74),Vector3(.79,.82,.54),"87553e")
+	wood(home,Vector3(-.69,.86,.74),Vector3(.93,.09,.65),"d29359")
+	wood(home,Vector3(-.19,1.45,1.08),Vector3(1.4,.88,.052),"6a3924")
+	var board_front := 1.037-.046*.5
+	for i in 5:
+		wood(home,Vector3(-.19,1.13+i*.16,1.037),Vector3(1.31,.148,.046),"906541" if i%2 else "996a44")
+	# Keep the entire rotated display in front of the slats, including its back faces.
+	wall = display(home,I.PISTOL,Vector3.ZERO,.71)
+	wall.rotation.y = PI*.5
+	var bounds := Items.model_bounds(wall,home)
+	wall.position = Vector3(-.19,1.45,board_front-.027)-Vector3(bounds.get_center().x,bounds.get_center().y,bounds.end.z)
+	spot(wall,"buy3","营地赠礼 · 免费",Items.model_bounds(wall,wall).get_center(),3.51)
+	wood(home,Vector3(.015,.113,-.29),Vector3(1.66,.027,1.22),"256563")
+	for i in [-1.,1.]:
+		wood(home,Vector3(0,.137,-.29+i*.5),Vector3(1.65,.018,.046),"e5b164")
+		art.shape(home,Vector3(i*.96,1.92,-.85),Vector3(.18,.28,.18),"fff7c1",3)
+	var lamp := OmniLight3D.new()
+	lamp.light_color=Color("ffcf93")
+	lamp.light_energy=2.46
+	lamp.omni_range=4.2
+	home.add_child(lamp)
+	lamp.position=Vector3(0,1.97,-.48)
+	run.bear.reparent(home,false)
+	run.bear.position = Vector3(.68,.1,.43)
+	run.bear.scale = Vector3.ONE*.68
+	run.bear.rotation.y = .45
+	spot(run.bear,"smith","熊铁匠",Vector3.UP*1.22,2.81)
+	var gear := display(fixtures,I.ROD,Vector3(1.67,.08,-1.28),1.95)
+	gear.rotation.z = -.22
+	spot(gear,"buy4","正式竿 · 20 点",Vector3.UP*.82)
+	board = preload("res://assets/冲浪板/surfboard.tscn").instantiate()
+	fixtures.add_child(board)
+	board.position = Vector3(2.41,1.05,-1.05)
+	board.rotation.x = 1.32
+	spot(board,"buy5","冲浪板 · 30 点")
+	var stall := _stand(Vector3.ZERO)
+	stall.reparent(fixtures,false)
+	stall.position = Vector3(-1.46,.03,-2.11)
+	wood(stall,Vector3(0,.84,0),Vector3(.91,.066,.44),"225c62")
+	var seal := display(stall,I.TIDE_SEAL,Vector3(0,1.17,0),.58)
+	seal.rotation.x = -1.17
+	spot(seal,"seal","潮汐之印 · 20 点",Vector3.ZERO,3.15)
+
+
+func _steps() -> void:
+	# Shelf fungi provide a climb up the first branch without filling the trunk corridor.
+	for i in 6:
+		var a := i*1.1
+		var point := Vector3(28.3,3.81+1.04*i,-28.7)+Vector3(cos(a),0,sin(a))*1.34
+		if i==5:
+			point = Vector3(23.52,10.74,-27.32)
+		var shelf := StaticBody3D.new()
+		shelf.collision_layer = CROWN_LAYER
+		add_child(shelf)
+		shelf.position = point
+		var trunk := Vector3(28.3,point.y-.68,-28.7) if i<5 else Vector3(21.37,9.37,-28.91)
+		var branch := point-Vector3.UP*.21-trunk
+		var stem: Node3D = art.shape(self,trunk+branch*.5,Vector3(.31,branch.length()+.12,.31),"784428",3)
+		stem.quaternion = Quaternion(Vector3.UP,branch.normalized())
+		var shape := CollisionShape3D.new()
+		var disk := CylinderShape3D.new()
+		disk.radius = .83
+		disk.height = .14
+		shape.shape = disk
+		shelf.add_child(shape)
+		art.shape(shelf,Vector3.DOWN*.06,Vector3(1.72,.31,1.72),"e4a555")
+		art.shape(shelf,Vector3.DOWN*.137,Vector3(1.58,.22,1.58),"ffe6b1")
+		art.shape(shelf,Vector3.UP*.034,Vector3(1.39,.14,1.39),"af6032")
+		for j in 7:
+			art.shape(shelf,Vector3(cos(j*2.4)*.51,.089,sin(j*2.4)*.49),Vector3(.16,.034,.126),"f8c780")
+
+
+func land_on_crown(body: CharacterBody3D, previous_y: float) -> void:
+	on_crown = false
+	if body.velocity.y>0. or body.position.y<2.:
+		return
+	var p := body.position
+	var query := PhysicsRayQueryParameters3D.create(Vector3(p.x,previous_y+.061,p.z),p-Vector3.UP*.048,CROWN_LAYER)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit and hit.normal.y>.8:
+		body.position.y = hit.position.y
+		body.velocity.y = 0.
+		on_crown = true
+
+
+func refresh() -> void:
+	fixtures.visible = run.state.level()==1
+	post.visible = not fixtures.visible and run.cut<0.
+	pole.visible = not run.data.pole
+	wall.visible = not run.data.sidearm
+	for entry in props:
+		if entry.key.begins_with("buy") and entry.key!="buy3":
+			var i := int(entry.key.right(1))
+			entry.node.visible = not (run.data.melee>=0 if i<3 else run.state.owned(i))
+
+
+func scan() -> void:
+	focus = {}
+	if fixtures.visible:
+		for ticket in tickets:
+			ticket.rotation.x = .074*sin(3.*run.elapsed+ticket.position.x*3.8)
+	if hedge_shader:
+		hedge_shader.set_shader_parameter("walker_center",run.body.position+Vector3.UP*.74)
+
+
+func use() -> void:
+	var key: String = focus.key
+	var held: int = run.bag.held()
+	if key=="pole":
+		if run.bag.receive(I.ROD):
+			run.data.pole = true
+			run.notice("木杆 · 已入栏")
+	elif key=="guide":
+		run.chat()
+	elif key in ["cook","build"] and run.data.key==run.State.Key.HELD:
+		run._upgrade()
+	elif key=="build":
+		run.notice("山顶钥匙能唤来小屋")
+	elif key=="cook" or key=="mixed":
+		run.bag.cook(key=="mixed")
+	elif key=="seal":
+		if run.data.points<20:
+			run.notice("还差 %d 点"%(20-run.data.points))
+		elif not run.bag.bait.add(I.TIDE_SEAL):
+			run.notice("先腾出一个饵格")
+		else:
+			run.data.points -= 20
+			run.bag.bait.active = run.bag.bait.items.find(I.TIDE_SEAL)
+			run.bag.sync()
+			run.notice("潮汐之印 · 已装饵")
+	elif key=="bait":
+		if held in run.life.FOOD and run.bag.bait.add(I.BAIT_BEGINNER):
+			run.bag.take()
+			run.bag.bait.active = run.bag.bait.items.find(I.BAIT_BEGINNER)
+			run.bag.sync()
+			run.notice("初级鱼饵 · 已装饵")
+		else:
+			run.notice("需要一份果实与一个空饵格")
+	elif key.begins_with("seat"):
+		run.rest = int(key.right(1))
+		run.body.velocity = Vector3.ZERO
+		run.cam.position = run.SEATS[run.rest]+Vector3.UP*1.26
+		run.cam.look_at(run.FIRE+Vector3.UP*.63)
+	elif key.begins_with("buy"):
+		var idx := int(key.right(1))
+		if idx<4 and not run.bag.can_receive(run.Camp.SHOP_CATALOG[idx].item_id):
+			run.notice("请先放下手中物品")
+			return
+		var owned: bool = run.state.owned(idx)
+		var message: String = run.state.buy(idx)
+		if not owned and run.state.owned(idx) and idx<4:
+			run.bag.receive(run.Camp.SHOP_CATALOG[idx].item_id)
+		run.notice(message)
+	elif key=="key":
+		run.data.key = run.State.Key.HELD
+		run.key_model.hide()
+		run.notice("营地钥匙 · 已收入行囊")
+	elif key=="proof":
+		run._receipt()
+		run.notice("熊铁匠已开工" if run.state.level() else "首胜已记录 · 升营后开放木舟")
+	elif key=="smith":
+		if run.data.boat:
+			run.menu("smith")
+		else:
+			run.notice("等钳将军的潮印到了再来吧。")
+	run.state.commit()
+	refresh()
+	run.tone(772)

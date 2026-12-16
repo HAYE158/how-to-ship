@@ -1,0 +1,237 @@
+extends Control
+const Icons := preload("res://scripts/prototype/shore_hotbar.gd")
+const Items := preload("res://scripts/prototype/shore_items.gd")
+const INK := Color("102f30f2")
+const PINE := Color("1d4849")
+const LEAF := Color("9edfc3")
+const PAPER := Color("fff3d4")
+const GOLD := Color("ffc667")
+const RED := Color("ff7856")
+var face := SystemFont.new()
+var run
+var mid: Vector2
+var styles := {}
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	face.font_names = PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","SimHei"])
+
+
+func _box(rect: Rect2, color: Color, radius := 14, border := Color.TRANSPARENT) -> void:
+	var key := [color,radius,border]
+	if not styles.has(key):
+		var style := StyleBoxFlat.new()
+		style.bg_color = color
+		style.set_corner_radius_all(radius)
+		if border.a>0.:
+			style.border_color = border
+			style.set_border_width_all(2)
+		styles[key] = style
+	draw_style_box(styles[key],rect)
+
+
+func _say(p: Vector2, s: String, fs := 22, color := PAPER, width := -1., align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string(face,p+Vector2(0,fs*.36),s,align,width,fs,color)
+
+
+func _center(p: Vector2, s: String, fs := 22, color := PAPER, width := 520.) -> void:
+	_say(p-Vector2(width*.5,0),s,fs,color,width,HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _bar(p: Vector2, w: float, progress: float, color: Color, h := 9.) -> void:
+	draw_line(p,p+Vector2(w,0),Color("071f24"),h+3,true)
+	draw_line(p,p+Vector2(w*clampf(progress,0.,1.),0),color,h,true)
+
+
+func _gem(p: Vector2, r: float, c: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r*.73,p+Vector2.DOWN*r,p+Vector2.LEFT*r*.73]),c)
+
+
+func _player() -> void:
+	var d: Dictionary = run.data
+	_box(Rect2(38,34,325,88),INK,22,Color("75ab9566"))
+	draw_circle(Vector2(80,78),26,Color("355855"))
+	_gem(Vector2(80,78),19,RED)
+	_say(Vector2(125,62),"生命  %d"%maxi(0,ceili(run.life.health)),20)
+	draw_circle(Vector2(250,63),10,GOLD)
+	draw_circle(Vector2(250,63),5,Color("ad6526"))
+	_say(Vector2(269,62),str(d.points),21,GOLD)
+	_bar(Vector2(124,93),209,run.life.health*.01,RED)
+	if run.fauna.poison>0.:
+		_box(Rect2(40,125,122,40),Color("103437ea"))
+		_say(Vector2(57,152),"眩晕" if run.fauna.stun>0. else "中毒  %d 秒"%ceili(run.fauna.poison),18,Color("c3ff9e"))
+	if run.breath<10.:
+		_bar(Vector2(55,140),290,run.breath*.1,LEAF)
+	var pack = run.bag
+	var id: int = pack.current_bait()
+	if (d.pole or pack.overflow) and run.skiff.mode!=2:
+		_box(Rect2(mid.x+191,size.y-116,162,76),INK,18)
+		if id:
+			var image: Texture2D = Icons.FISH_ICON if Items.fish_tier(id)>0 else (Icons.BAIT_ICON if Items.is_shop_bait(id) else Icons.ICONS.get(id))
+			if image:
+				draw_texture_rect(image,Rect2(mid.x+202,size.y-103,48,48),false,Items.fish_tint(id))
+			_say(Vector2(mid.x+257,size.y-78),"饵 ×%d"%pack.bait.counts[pack.bait.active],18,GOLD)
+		else:
+			_say(Vector2(mid.x+230,size.y-78),"空钩",19,LEAF)
+		var name_text: String = pack.label(pack.held()) if pack.held() else "空手"
+		_box(Rect2(40,size.y-107,265,66),INK,18)
+		_say(Vector2(62,size.y-75),name_text,21)
+		_say(Vector2(198,size.y-75),"B  行囊",18,LEAF)
+		if d.dash:
+			_bar(Vector2(56,size.y-49),232,1.-run.recharge/1.48,LEAF,3.)
+		if pack.overflow and run.life.selected<0:
+			var y := size.y-(222. if d.charm and d.boat and pack.held()==Items.Id.PISTOL else 164.)
+			_box(Rect2(40,y,265,46),INK,14)
+			_say(Vector2(62,y+22),"临时手持    Q  放下",18,GOLD)
+	if d.charm and d.boat and pack.held()==Items.Id.PISTOL:
+		_box(Rect2(40,size.y-164,265,48),INK,14)
+		var status := "生效 %.1f 秒"%run.tide_charge if run.tide_charge>0. else ("恢复 %.1f 秒"%run.tide_ready if run.tide_ready>0. else "已就绪")
+		_say(Vector2(62,size.y-141),"R   潮印    "+status,18,GOLD if run.tide_charge>0. else LEAF)
+	if run.duel.kind<0:
+		_box(Rect2(size.x-434,34,396,88),INK,22,Color("75ab9566"))
+		_gem(Vector2(size.x-396,77),17,GOLD)
+		_say(Vector2(size.x-365,60),"椰影湾   /   营地 %d 级"%run.state.level(),17,LEAF)
+		_say(Vector2(size.x-365,92),run.goal,22)
+		if run.page=="":
+			_box(Rect2(size.x-182,size.y-95,142,51),INK,18)
+			_center(Vector2(size.x-111,size.y-70),"Y   航图" if run.controls.pad else "M   航图",20,GOLD)
+		if run.destination!=Vector3.ZERO and run.page=="" and run.skiff.mode==0 and not run.angling.phase:
+			_marker()
+
+
+func _marker() -> void:
+	var at_world: Vector3 = run.destination+Vector3.UP*1.9
+	var cam: Camera3D = run.cam
+	var dist := cam.position.distance_to(at_world)
+	if dist<3. or cam.is_position_behind(at_world):
+		return
+	var p := cam.unproject_position(at_world)
+	if p.x<60 or p.x>size.x-60 or p.y<170 or p.y>size.y-260:
+		return
+	_box(Rect2(p-Vector2(40,45),Vector2(80,31)),INK,13)
+	_center(p-Vector2(0,30),"%d m"%roundi(dist),17,PAPER)
+	p.y += 4.*sin(run.elapsed*3.)
+	_gem(p,16,INK)
+	_gem(p,12,GOLD)
+	_gem(p,5,INK)
+
+
+func _fight() -> void:
+	var boss = run.duel
+	if boss.phase==boss.Phase.DEFEATED:
+		if boss.clock<.32:
+			_box(Rect2(Vector2(mid.x-307,36),Vector2(614,96)),INK,20)
+			_center(Vector2(mid.x,71),boss.NAMES[boss.kind],26,PAPER)
+			_bar(Vector2(mid.x-278,106),556,0.,RED,13)
+		return
+	var p := Vector2(mid.x,93)
+	_box(Rect2(p-Vector2(307,57),Vector2(614,108)),INK,20)
+	_center(p-Vector2(0,27),boss.NAMES[boss.kind],27,PAPER)
+	if boss.kind==1:
+		_say(p+Vector2(188,-26),"引潮" if run.tides.manual else "至天明",18,LEAF)
+	else:
+		_say(p+Vector2(221,-26),"%d s"%ceili(boss.remaining),18,LEAF)
+	_bar(p+Vector2(-278,13),556,boss.hp/boss.VITALITY[boss.kind],RED,13)
+	_bar(p+Vector2(-278,32),556,boss.clock/boss.span,LEAF if boss.phase==boss.Phase.OPEN else GOLD,4)
+	var danger: bool = boss.phase in [boss.Phase.TELL,boss.Phase.STRIKE]
+	var accent := RED if danger else (LEAF if boss.phase==boss.Phase.OPEN else GOLD)
+	_box(Rect2(mid.x-103,154,206,44),INK,17,accent)
+	_center(Vector2(mid.x,176),boss.text,21,accent)
+	var focus := mid+Vector2(0,5)
+	draw_arc(focus,16,0,TAU,32,Color("fffde4ac"),2.,true)
+	draw_circle(focus,3.,accent)
+	if boss.strike_mark>0.:
+		for i in 4:
+			var d := Vector2.RIGHT.rotated(PI*.25+i*PI*.5)
+			draw_line(focus+d*7,focus+d*(18+boss.strike_mark*62),GOLD if boss.flash>0 else PAPER,3,true)
+	if boss.hurt>0.:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(.87,.14,.06,boss.hurt*.53))
+	if boss.phase==boss.Phase.OPEN:
+		draw_arc(mid,23.,0.,TAU,48,LEAF,2.5,true)
+
+
+func panel_rect() -> Rect2:
+	var h: float = 190.+run.choices.size()*68.
+	return Rect2(mid-Vector2(334,h*.5),Vector2(668,h))
+
+
+func close_area() -> Rect2:
+	return Rect2(panel_rect().position+Vector2(592,21),Vector2(50,50))
+
+
+func at(p: Vector2) -> int:
+	var rel := p-panel_rect().position-Vector2(36,145)
+	if rel.x<0. or rel.x>596. or rel.y<0. or rel.y>=68.*run.choices.size() or fmod(rel.y,68.)>58.:
+		return -1
+	return floori(rel.y/68.)
+
+
+func _panel() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("061e2595"))
+	var r := panel_rect()
+	var p := r.position
+	_box(Rect2(p+Vector2(0,12),r.size),Color("051b2252"),29)
+	_box(r,INK,29,Color("779b87"))
+	draw_arc(p+Vector2(63,60),22,0,TAU,40,GOLD,2,true)
+	_gem(p+Vector2(63,60),15,GOLD)
+	_say(p+Vector2(111,59),run.title,32)
+	_say(p+Vector2(42,110),run.subtitle,20,LEAF)
+	var x := close_area().get_center()
+	for d in [Vector2(9,9),Vector2(-9,9)]:
+		draw_line(x-d,x+d,PAPER,2,true)
+	for i in run.choices.size():
+		var entry: Array = run.choices[i]
+		var pos := p+Vector2(36,145+i*68)
+		var picked: bool = i==run.index
+		var c := INK if picked else PAPER
+		_box(Rect2(pos,Vector2(596,58)),GOLD if picked else PINE,14)
+		_say(pos+Vector2(24,28),entry[0],22,c)
+		_say(pos+Vector2(318,28),entry[1],20,INK if picked else LEAF,250,HORIZONTAL_ALIGNMENT_RIGHT)
+
+
+func _draw() -> void:
+	mid = size*.5
+	if run.revival>0.:
+		var point := Vector2(mid.x,size.y-99)
+		_box(Rect2(point-Vector2(131,30),Vector2(262,60)),INK,22)
+		_center(point,"返回营地    %d"%ceili(run.revival),22,PAPER)
+		return
+	_player()
+	if run.duel.kind>=0:
+		_fight()
+	elif run.prompt!="" and run.page=="" and run.speech_left<=0.:
+		var tag := "A" if run.controls.pad else "E"
+		if run.angling.phase!=0 or run.prompt=="深海抛竿":
+			tag = "X" if run.controls.pad else "左键"
+		if run.prompt=="等待浮标":
+			tag = "···"
+		var point := mid+Vector2(0,223)
+		_box(Rect2(point-Vector2(121,27),Vector2(242,54)),INK,18)
+		_center(point+Vector2(-77,0),tag,19,GOLD)
+		_center(point+Vector2(23,0),run.prompt,21,PAPER)
+	if run.cooldown_hint>0.:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(.86,.16,.1,run.cooldown_hint*.57))
+	if run.page=="" and run.speech_left>0.:
+		var mouth: Vector3 = run.guide.to_global(Vector3(0,.82,-.41))
+		if not run.cam.is_position_behind(mouth) and run.ray(run.cam.position,mouth).is_empty():
+			var pt: Vector2 = run.cam.unproject_position(mouth)
+			if Rect2(Vector2.ZERO,size).has_point(pt):
+				var side := 1 if pt.x<mid.x else -1
+				var pos := (pt+Vector2(side*261,-95)).clamp(Vector2(244,90),size-Vector2(244,116))
+				draw_colored_polygon(PackedVector2Array([pt+Vector2(side*26,-11),pos+Vector2(-side*152,30),pos+Vector2(-side*195,5)]),PAPER)
+				_box(Rect2(pos-Vector2(224,49),Vector2(448,98)),PAPER,25)
+				_say(pos+Vector2(-196,-22),"白耳朵",17,Color("a6592c"))
+				_center(pos+Vector2(0,13),run.speech,20,INK,430)
+	var fish: Dictionary = run.angling.target
+	if fish and fish.hp>0 and run.page=="":
+		_box(Rect2(mid+Vector2(-102,-101),Vector2(204,54)),INK,13)
+		_center(mid-Vector2(0,83),run.bag.label(fish.item),18,GOLD)
+		_bar(mid+Vector2(-81,-59),162,float(fish.hp)/fish.max,LEAF,6.)
+	if run.page!="":
+		_panel()
+	if run.duration>0. or run.state.io_issue:
+		var p := Vector2(mid.x, size.y-75 if run.page!="" else size.y-230)
+		_box(Rect2(p-Vector2(209,25),Vector2(418,50)),INK,18)
+		_center(p,"存档写入失败" if run.state.io_issue else run.note,21,GOLD)

@@ -8,7 +8,7 @@ enum Id {
 	FISH_SILVER, FISH_BLUE, FISH_RED, FISH_GOLD,
 	FISH_DEEP_GRAY, FISH_DEEP_CYAN, FISH_DEEP_VIOLET, FISH_DEEP_GOLD,
 	PISTOL, RIFLE, SNIPER,
-	BERRY, COCONUT, TREE_FRUIT,
+	BERRY, COCONUT, TREE_FRUIT, TIDE_OPAL, MOONFIN, SEA_BOX, LAND_BOX, MIX_BOX, TIDE_SEAL,
 }
 
 const SLOT_COUNT := 8
@@ -28,7 +28,7 @@ const KEYS: Array[StringName] = [
 	&"fish_silver", &"fish_blue", &"fish_red", &"fish_gold",
 	&"fish_deep_gray", &"fish_deep_cyan", &"fish_deep_violet", &"fish_deep_gold",
 	&"pistol", &"rifle", &"sniper",
-	&"berry", &"coconut", &"tree_fruit",
+	&"berry", &"coconut", &"tree_fruit", &"tide_opal", &"moonfin", &"sea_box", &"land_box", &"mix_box", &"tide_seal",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
@@ -37,7 +37,7 @@ const LABELS := [
 	"银纹飞鱼", "蓝鳍飞鱼", "赤尾飞鱼", "金鳍飞鱼",
 	"深水灰鳍鱼", "深水青纹鱼", "深水紫鳍鱼", "深水金背鱼",
 	"手枪", "步枪", "狙击枪",
-	"红串浆果", "椰子", "蜜金果",
+	"红串浆果", "椰子", "蜜金果", "潮纹珠贝", "月鳍鱼", "潮汐便当", "山林便当", "海陆拼盒", "潮汐之印",
 ]
 const FOOD := {
 	Id.BERRY: {"satiety": 12, "health": 2, "regrow": 75.0, "stack_limit": 1},
@@ -57,6 +57,10 @@ const FIREARM_SCENES: Dictionary[StringName, PackedScene] = {
 	&"sniper": preload("res://assets/道具/sniper.tscn"),
 }
 const PICKUP_SCENES: Dictionary[int, PackedScene] = {
+	Id.TIDE_SEAL: preload("res://assets/岛屿/lagoon_island/tide_seal.scn"),
+	Id.SEA_BOX: preload("res://assets/岛屿/lagoon_island/bento_0.scn"),
+	Id.LAND_BOX: preload("res://assets/岛屿/lagoon_island/bento_1.scn"),
+	Id.MIX_BOX: preload("res://assets/岛屿/lagoon_island/bento_2.scn"),
 	Id.CRAB: preload("res://assets/beach_crab/beach_crab.glb"),
 	Id.RABBIT: preload("res://assets/动物/white_rabbit.tscn"),
 	Id.SQUIRREL: preload("res://assets/动物/squirrel.tscn"),
@@ -72,6 +76,8 @@ const PICKUP_SCENES: Dictionary[int, PackedScene] = {
 	Id.BERRY: preload("res://assets/岛屿/lagoon_island/BerryCluster.scn"),
 	Id.COCONUT: preload("res://assets/岛屿/lagoon_island/Coconut.scn"),
 	Id.TREE_FRUIT: preload("res://assets/岛屿/lagoon_island/OrchardFruit.scn"),
+	Id.TIDE_OPAL: preload("res://assets/岛屿/lagoon_island/TideOpal.scn"),
+	Id.MOONFIN: preload("res://assets/岛屿/lagoon_island/Moonfin.scn"),
 }
 
 
@@ -99,6 +105,11 @@ static func can_drop(item: int) -> bool:
 	return item > Id.EMPTY and item < KEYS.size() and item != Id.CAMP_KEY
 
 
+## The hand can carry one ordinary item after the last slot is filled.
+static func can_hold_extra(item: int, overflow: int) -> bool:
+	return overflow == Id.EMPTY and can_drop(item)
+
+
 static func is_shop_bait(item: int) -> bool:
 	return item >= Id.BAIT_BEGINNER and item <= Id.BAIT_MASTER
 
@@ -108,7 +119,7 @@ static func is_natural_bait(item: int) -> bool:
 
 
 static func is_bait(item: int) -> bool:
-	return is_shop_bait(item) or is_natural_bait(item)
+	return item == Id.TIDE_SEAL or is_shop_bait(item) or is_natural_bait(item)
 
 
 static func fish_tier(item: int) -> int:

@@ -22,12 +22,30 @@ function Invoke-LagoonCheck {
     }
     if ($report -notmatch 'Godot Engine v4\.7\.2\.stable' -or
         ($Name -eq 'check' -and $report -notmatch 'SELF-CHECK PASS') -or
-        ($Name -eq 'forage' -and $report -notmatch 'FORAGE-CHECK PASS')) {
+        ($Name -eq 'tide' -and $report -notmatch 'TIDE-CHECK PASS') -or
+        ($Name -eq 'canopy' -and $report -notmatch 'CANOPY-CHECK PASS') -or
+        ($Name -eq 'reuse' -and $report -notmatch 'REUSE-CHECK PASS') -or
+        ($Name -eq 'options' -and $report -notmatch 'ISLAND-OPTIONS-CHECK PASS') -or
+        ($Name -eq 'island' -and $report -notmatch 'ISLAND-CHECK PASS') -or
+        ($Name -eq 'forage' -and $report -notmatch 'FORAGE-CHECK PASS') -or
+        ($Name -eq 'explore' -and $report -notmatch 'EXPLORE-CHECK PASS') -or
+        ($Name -eq 'voyage' -and $report -notmatch 'VOYAGE-CHECK PASS') -or
+        ($Name -eq 'reef' -and $report -notmatch 'REEF-CHECK PASS') -or
+        ($Name -eq 'shore' -and $report -notmatch 'SHORE-CHECK PASS')) {
         throw "Incomplete run or wrong Godot version. See $log"
     }
 }
 
-Invoke-LagoonCheck -Name "normal" -Options @("--quit-after", "300")
+Invoke-LagoonCheck -Name "normal" -Options @("--quit-after", "300", "--", "--fresh")
+Invoke-LagoonCheck -Name "island" -Options @("--quit-after", "90000", "--script", "res://tools/lagoon/island_check.gd")
+Invoke-LagoonCheck -Name "reuse" -Options @("--fixed-fps", "60", "--quit-after", "2400", "--script", "res://tools/lagoon/reuse_check.gd")
+Invoke-LagoonCheck -Name "options" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/island_options_check.gd")
+Invoke-LagoonCheck -Name "tide" -Options @("--fixed-fps", "60", "--quit-after", "4800", "--script", "res://tools/lagoon/tide_check.gd")
+Invoke-LagoonCheck -Name "canopy" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/canopy_check.gd", "--", "--fresh")
 Invoke-LagoonCheck -Name "forage" -Options @("--quit-after", "6000", "--script", "res://tools/lagoon/forage_check.gd")
+Invoke-LagoonCheck -Name "explore" -Options @("--fixed-fps", "60", "--quit-after", "5400", "--script", "res://tools/lagoon/explore_check.gd")
+Invoke-LagoonCheck -Name "voyage" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/voyage_check.gd")
+Invoke-LagoonCheck -Name "reef" -Options @("--fixed-fps", "60", "--quit-after", "9500", "--script", "res://tools/lagoon/reef_check.gd")
+Invoke-LagoonCheck -Name "shore" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/shore_check.gd")
 Invoke-LagoonCheck -Name "check" -Options @("--", "--self-check")
 Write-Output "PASS - 0 Error, 0 Warning"

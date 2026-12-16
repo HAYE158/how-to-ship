@@ -11,7 +11,7 @@ const Items := preload("res://scripts/prototype/shore_items.gd")
 const FishingRules := preload("res://scripts/prototype/shore_fishing_rules.gd")
 const AVATAR := preload("res://assets/角色/dockhand.tscn")
 const PREVIEW_TARGET := Vector3(0.0, 0.94, 0.0)
-const SLOT_SIZE := Vector2(66, 74)
+const SLOT_SIZE := Vector2(76, 87)
 const INK := Color("#e9f9f8")
 const MINT := Color("#a7e4d9")
 
@@ -142,7 +142,7 @@ func _build_bait_shop(parent: Container) -> void:
 
 
 func _fit_inventory() -> void:
-	var slots_width := maxf(390.0, _quickbar.get_combined_minimum_size().x)
+	var slots_width := maxf(486.0, maxf(_bait_bar.get_combined_minimum_size().x,_quickbar.get_combined_minimum_size().x)+18.)
 	_rows.custom_minimum_size.x = clampf(size.x - 264.0, 334.0, slots_width)
 
 
@@ -157,13 +157,13 @@ func _setup_row(parent: Container, row: Hotbar, inventory_row: int) -> void:
 
 func _build_preview(parent: Container) -> void:
 	var card := PanelContainer.new()
-	card.custom_minimum_size.x = 192
+	card.custom_minimum_size.x = 245
 	card.add_theme_stylebox_override("panel", _glass_frame(Color("#29454b"), 12, 4))
 	parent.add_child(card)
 	var layout := VBoxContainer.new()
 	card.add_child(layout)
 	var view := SubViewportContainer.new()
-	view.custom_minimum_size.y = 215
+	view.custom_minimum_size.y = 289
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.stretch = true
 	view.gui_input.connect(_preview_input)

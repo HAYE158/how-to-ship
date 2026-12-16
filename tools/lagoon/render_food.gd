@@ -27,7 +27,7 @@ func _render() -> void:
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.position = Vector3(-.56,.68,2.0)
 	cam.look_at(Vector3(0,.02,0))
-	for row: Array in [["BerryCluster","berry",.46],["Coconut","coconut",.72],["OrchardFruit","tree_fruit",.61]]:
+	for row: Array in [["BerryCluster","berry",.46],["Coconut","coconut",.72],["OrchardFruit","tree_fruit",.61],["TideOpal","tide_opal",1.04],["Moonfin","moonfin",1.34]]:
 		var model: MeshInstance3D = load("res://assets/岛屿/lagoon_island/"+row[0]+".scn").instantiate()
 		viewport.add_child(model)
 		model.rotation_degrees = Vector3(-8,7,-19)

@@ -83,7 +83,7 @@ def carve(terrain,paint):
     # A closed cutter with a shallow U-shaped bed, benches and a vaulted ceiling.
     # Its cross-section widens under the arena. All heights are authored in metres.
     verts,faces=[],[]
-    sections = list(range(-4,40))
+    sections = list(range(-4,59))
     for y in sections:
         lake = smooth((y-14)/10)*smooth((39-y)/5)
         water = surface(y)
@@ -96,11 +96,26 @@ def carve(terrain,paint):
         ring = [(mid-half,floor+.16),(mid-bank,floor),(mid-w,water+.01),
                 (mid-.76*w-.02,bed+.1),(mid,bed),(mid+.76*w+.02,bed+.13),
                 (mid+w,water+.01),(mid+bank,floor),(mid+half,floor+.13)]
+        if y>=37:
+            ring=[(mid+half*(j-4)/4, floor+.105*abs((j-4)/4)**3) for j in range(9)]
         for i in range(17):
             a = i*pi/16
             radius = half+.34*sin(i*4.6+y*.57)+.14*sin(i+y*1.74)
             top = (5.45+2.43*lake)*sin(a)**.81+.43*sin(i*2+y*.56)+.18*cos(i*1.64+y*2.71)
             ring.append((mid+radius*cos(a),floor+1.32+top))
+        if y>=38:
+            # Keep a single watertight cutter. Narrow the north end into a
+            # winding, dry fissure, continuing through the northern hillside.
+            t = smooth((y-37)/3)
+            x = -30.4+1.23*sin((y-38)*.365)+.95*smooth((y-45)/6)
+            floor = 10.39+1.03*smooth((y-38)/16)
+            width = 1.86+.22*cos(.84*y)
+            passage = [(x+width*(i-4)/4, y, floor+.08*abs((i-4)/4)**3) for i in range(9)]
+            for i in range(17):
+                a = i*pi/16
+                r = width+.21*sin(i*2.7+y*.8)
+                passage.append((x+r*cos(a),y,floor+1.5+(2.47+.34*cos(y))*sin(a)**.81+.21*sin(i*2+y*.7)))
+            ring = [(u+(q-u)*t,z+(h-z)*t) for (u,z),(q,_,h) in zip(ring,passage)]
         ring_start=len(verts)
         verts.extend((u,y,z) for u,z in ring)
         count=len(ring)
@@ -297,20 +312,15 @@ def brushwood(Model,paint):
     return shrub,tree,m.mesh('DriftTimber')
 
 
-def ecology(Model,place,paint,ground,library,blossom,fern,stage):
-    import json
+def ecology(Model,place,paint,ground,library,blossom,fern):
     harvest=d.collections.new('Lagoon • Harvest preview')
     bpy.context.scene.collection.children.link(harvest)
     fruit=foods(Model,paint)
     hedge,snag,log=brushwood(Model,paint)
-    sites=[]
+    candidates=[[],[],[]]
     def register(index,o,points,animal=0):
-        def godot(p):
-            return [round(c,4) for c in (p[0],p[2],-p[1])]
-        locations=[o.matrix_world @ Vector(p) for p in points]
-        sites.append(dict(type=index,base=godot(o.location),points=list(map(godot,locations)),animal=animal))
-        for p in locations[:3]:
-            place(fruit[index],p,R.random()*tau,1,harvest)
+        # Keep distribution independent of preview rotations and later cave dressing.
+        candidates[index].append((o,points,animal,[R.random()*tau for p in points[:3]]))
     objects=sorted(d.collections['Scatter'].objects,key=lambda o:o.name)
     obstacles=[(*o.location.xy,min(3.4,max(.8,o.dimensions.x*.47))) for o in objects
                if o.name.startswith(('P_Tree','P_Palm','P_Rock','P_Bush'))]
@@ -380,7 +390,8 @@ def ecology(Model,place,paint,ground,library,blossom,fern,stage):
                 bm.to_mesh(o.data)
                 bm.free()
             register(1,o,palms[name])
-        if name.startswith('P_Tree') and (R.random()<.21 or hypot(o.location.x-36.6,o.location.y-24.7)<2):
+        if name.startswith('P_Tree') and (R.random()<.21 or hypot(o.location.x-36.6,o.location.y-24.7)<2
+                                         or (72<o.location.x<85 and -42<o.location.y<-29)):
             if name not in variants:
                 mesh=o.data.copy()
                 mesh.name=name.replace('Tree','TreeFruit')
@@ -401,10 +412,52 @@ def ecology(Model,place,paint,ground,library,blossom,fern,stage):
                 variants[name]=(mesh,points)
             o.data,points=variants[name]
             register(2,o,points)
-    print('HABITAT replaced',len(patches)-1,'logs',len(logs),'sites',
+    sockets=[]
+    foliage=hedge.copy()
+    foliage.name='WildHedge'
+    for j,mat in enumerate(foliage.materials):
+        if mat.name.startswith('Bush'):
+            r,g,b=mat.diffuse_color[:3]
+            foliage.materials[j]=paint('BushLaurel',(r*.68,g*.88,b*1.32))
+    # Keep the three showcase plants and one near the squirrel's hollow.
+    # Farthest-point spacing leaves continuous stretches of non-bearing forest.
+    for kind,group in enumerate(candidates):
+        pos=[o.location.xy.copy() for o,_,_,_ in group]
+        anchors=[[(33.55,7.33)],[(40.58,19.36)],[(36.63,24.66),(77.5,-32.)]][kind]
+        keep={min(range(len(group)),key=lambda i:(pos[i]-Vector(a)).length_squared) for a in anchors}
+        while len(keep)<(30,15,18)[kind]:
+            keep.add(max(range(len(group)),key=lambda i:min((pos[i]-pos[j]).length_squared for j in keep)))
+        for i,(o,points,animal,angles) in enumerate(group):
+            o['bears_fruit']=i in keep
+            if i not in keep:
+                if kind==0:
+                    o.data=foliage
+                if kind==2:
+                    o.data=d.meshes[o.data.name.replace('TreeFruit','Tree')]
+                points=[]
+            if points or kind==0:
+                sockets.append((o,kind,points,animal,angles))
+    print('HABITAT replaced',len(patches)-1,'logs',len(logs))
+    return harvest,fruit,sockets
+
+
+def bake_harvest(harvest,fruit,sockets,place,stage):
+    # The shelf and stream builders adjust the height of the plants. Resolve
+    # local sockets only once every tree and shrub is on the finished ground.
+    import json
+    bpy.context.view_layer.update()
+    def godot(p):
+        return [round(c,4) for c in (p[0],p[2],-p[1])]
+    sites=[]
+    for o,kind,points,animal,angles in sockets:
+        locations=[o.matrix_world @ Vector(p) for p in points]
+        sites.append(dict(type=kind if locations else -1,base=godot(o.matrix_world.translation),
+                          points=list(map(godot,locations)),animal=animal))
+        for point,angle in zip(locations,angles):
+            place(fruit[kind],point,angle,1,harvest)
+    print('HABITAT sites',
           [sum(s['type']==i for s in sites) for i in range(3)],'dens',sum(bool(s['animal']) for s in sites))
     (stage/'sites.json').write_text(json.dumps(sites),encoding='utf8')
-    return harvest
 
 
 def vault_details(Model,place,paint,library,fern):
