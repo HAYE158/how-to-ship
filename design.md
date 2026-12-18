@@ -1,13 +1,13 @@
 # 《如何开船》— 技术与系统设计文档（Design）
 
-> **接手当前工程**　先看[开发现状与脚本索引](docs/dev.md)、[第九版工单](docs/工单_06_椰影湾演出与交互反馈.md)和 [§4.17](#417-椰影湾演出与交互反馈2026-12-15)。首岛的基础交互和水域规则见 §4.15–4.16。§1–3 的目标结构、§5 的房主数据模型和 §7 的验收计划包含尚未落地的多人设计。
+> **接手当前工程**　先看[开发现状与脚本索引](docs/dev.md)、[第九版工单](docs/工单_06_椰影湾演出与交互反馈.md)和 [§4.17](#417-椰影湾演出与交互反馈2026-12-15)。第十版已落地内容见 §4.19，第三、四批计划稿见 §4.20。首岛的基础交互和水域规则见 §4.15–4.16。§1–3 的目标结构、§5 的房主数据模型和 §7 的验收计划包含尚未落地的多人设计。
 
 ## 0. 文档元信息
 
 | 项目 | 说明 |
 |---|---|
-| 版本 / 状态 | 第九版实现基线 v0.25，见 §4.17。2026-12-16 新增 §4.18 设计补记，未实装 |
-| 依据 | [PRD v0.2.31](<PRD.md>)、[长期优化计划 v0.3](<docs/长期优化计划.md>)、[飞天鱼竿计划](<docs/长期优化计划_飞天鱼竿.md>)、[12 月 8 日鱼竿任务书](docs/daily_task/daily_task_2026-12-08.md)、[Design 模板](<docs_prompt/02-design.md>)。 |
+| 版本 / 状态 | 第九版实现基线 v0.25，见 §4.17。§4.18 为开发前补记，§4.19 为第十版已落地实现，§4.20 为第三、四批计划稿（未实施） |
+| 依据 | [PRD v0.2.34](<PRD.md>)、[长期优化计划 v0.3](<docs/长期优化计划.md>)、[飞天鱼竿计划](<docs/长期优化计划_飞天鱼竿.md>)、[12 月 8 日鱼竿任务书](docs/daily_task/daily_task_2026-12-08.md)、[Design 模板](<docs_prompt/02-design.md>)。 |
 | 环境 | Windows；Godot 4.7.x、带类型标注的 GDScript、房主权威。测试期用 ENet 局域网直连，正式版目标 Steam P2P。具体插件、导出模板组合以两机实测为准。 |
 | 深度 | M0–M2：第一岛公开 Demo 可拆任务；M3：第二岛内部验证后才扩岛；M4：终战与移动观感打磨；M5：发布回归。正式版目标五岛、1–4 人、简中/英文、键鼠/手柄。 |
 
@@ -415,9 +415,104 @@ GameRoot (Node)
 - **手枪视听、机制与环境交互**：[shore_shot_fx.gd](scripts/prototype/shore_shot_fx.gd) 扩展可选参数（星芒火光、`OmniLight3D`、薄烟、黄铜抛壳、高速光梭与 `water/spark/dust/foliage/crit` 表面反馈）并保持 4 参向后兼容；[player.gd](assets/角色/player.gd) 改用弹簧阻尼后坐、拔枪过渡、潮印微光并修正外部相机下抢写 FOV 与枪口挂点判定；[island_sidearm.gd](assets/岛屿/lagoon_island/island_sidearm.gd) 承载 12 发弹匣、自动/智能 `R` 换弹、右键 `1.08×` ADS 与 `run.cam` 弹性回正后坐；[island_encounter.gd](assets/岛屿/lagoon_island/island_encounter.gd) 将手枪 Boss 受击间隔收敛到 `0.20 s` 并补充眼冠/鱼吻弱点暴击；[ecology.gd](assets/岛屿/lagoon_island/ecology.gd) 的 `knock_fruit()` 与 [island_run.gd](assets/岛屿/lagoon_island/island_run.gd) 的 `_shoot_environment()` 实现射击树果落地拾取、踢飞掉落物、篝火火花与水面水花。
 - **验证入口**：新增 [boat_op_check.gd](tools/lagoon/boat_op_check.gd)、[boss_rework_check.gd](tools/lagoon/boss_rework_check.gd)、[save_system_check.gd](tools/lagoon/save_system_check.gd)、[pistol_upgrade_check.gd](tools/lagoon/pistol_upgrade_check.gd)，均已登记到 [verify.ps1](tools/lagoon/verify.ps1)。
 
+### 4.20 工单 07 第三、四批实现方案（计划稿，未实施）
+
+**状态（2026-12-18）**　§07 与 §08 已实现并通过新增专项；§06 第一步（篝火单烤）已实现并通过新增专项，烤架订单与 §03、§05 仍是计划稿，未实施。
+
+[工单 07](docs/工单_07_椰影湾试玩反馈与下一轮调整.md)第三批（§03、§06、§07）与第四批（§05）的开发前计划。本节不表示已实现；数值、范围和取舍以用户确认与试玩为准。开工前先补跑 [verify.ps1](tools/lagoon/verify.ps1) 全部 16 项和[海岸回归](tools/run_checks.ps1) 6 项作为基线（LOG-043 同轮只记录了 12 项）。
+
+**2026-12-18 已确认的取舍**　① §07：枕木休息保持免费回血，休息期间饱食度完全不掉（步行每秒 `0.2` 的衰减也暂停），也不叠加自动回血，`50` 为地板、恰好 `50` 不回血；② §06：本批范围是篝火单烤 + 烤架订单全流程，不做熟过头与烧焦；大餐直接与烤架上方夹单绳上的订单交互交付，按基础价的 `1.5` 倍结款，也可以按基础价卖给兔子向导，兔子向导会随机说三句之一：「哇，真是太美味了！」「谢谢，我最喜欢吃这个了」「要是有瓶啤酒就更好了」；③ §05：底图以手绘风为主、按真实地形重画，并叠加玩家朝向箭头和视野扇形。§07 已开工并落地；§06 第一步（篝火单烤）已开工并落地，烤架订单与 §05 还没有开工，下面标着「提案」的条目仍待确认。
+
+**通用约束**
+
+| 约束 | 约定 |
+|---|---|
+| 特性开关 | 已新增 [island_features.gd](assets/岛屿/lagoon_island/island_features.gd)，目前有 `VITALS_REGEN`、`FAUNA_CONTACT` 与 `COOKING_V2`（默认开启）；`HUT_LANDING_V2`、`MAP_TELEPORT` 随各自批次加入，OP 面板切换在 §03 做 A/B 对照时补齐。 |
+| 存档兼容 | §07 不新增存档字段；§06 第一步引入新物品「烤浆果」（编号 `45`）时 `SCHEMA_VERSION` 已 4 → 5：旧档不含该编号、字段无变化，按原样读入后下次写入标 `5`；新物品编号只在 `shore_items.gd` 的 `Id` 末尾追加（库存按整数编号保存）；旧便当、拼盒和 `data.sea / land` 计数保持可读，改动后重跑 `save_system_check.gd`（2026-12-18 已跑）。 |
+| 共享脚本 | `shore_items.gd`、`shore_pack.gd`、`save_store.gd` 改动后同时跑首岛与测试场回归。 |
+| 键位 | 不占用 `F8`、`F9`、`V`；右键仍为手枪瞄准；小键盘 `*` 仍为 OP。 |
+| 自动化 | 每项新增一项无头专项并登记到 `verify.ps1`（§08 后为 18 项，全部完成时 21 项）；断言标题不包含 `warning`、`error`、`fail`、`failed`、`cancelled`。 |
+| 基线 | 2026-12-18 在 `main`（`402e994`）补跑 [verify.ps1](tools/lagoon/verify.ps1) 16 项与[海岸回归](tools/run_checks.ps1) 6 项，全部通过；记录见 [LOG-045](docs/ai-log.md#log-045--2026-12-18--取舍确认文档同步与基线回归)。之后每步改动都要重跑受影响的检查。 |
+
+**§07 饱食度回血（2026-12-18 已实现）**
+
+- 现状：`ecology.gd` 持有 `health` 与 `hunger`，步行每秒减 `0.2`，`not walking` 时整个 `_physics_process` 直接返回；`_feed()` 在 `0.48 s` 生效帧一次性加值，且只认 `FOOD` 列表里的三种果实；`island_run.gd` 的 `damage()` 扣血，枕木 `rest >= 0` 时每秒 `+12`，溺水每秒 `-12.5`，倒地回营回满（集中在 1500–1650 行）。
+- 实现：`ecology.gd` 的 `_vitals(delta)` 在存活、`health < 100`、饱食度高于 `50`、距上次受伤已满 `REGEN_DELAY`、非枕木休息、非倒地/复活时运行；按 `REGEN_HP_PER_SEC` 回血，每点生命消耗 `SATIETY_PER_HP` 饱食度，饱食度最多扣到 `50`；吃下食物的直接恢复仍在 `_feed()` 单独结算。`hurt_clock` 在 `not walking` 提前返回之前累加，菜单与脱战期间也会走完延迟。
+- 受伤记账：`life.hurt()` 由 `island_run.gd` 的 `damage()`、溺水扣血和 `island_encounter.gd` 的 `_hurt_player()` 三处调用；不用「检测到掉血」的推断——OP 面板调血和读档回写都会被误判成受伤。读档改用 `life.restart_regen()` 重新计一次延迟。
+- `50` 的语义（2026-12-18 定案）：`50` 是地板，只有高出 `50` 的部分能拿去换血；恰好 `50` 时没有可用额度，所以不回血。[PRD §7.4](PRD.md#74-进食生存与载具衔接)已补上这半句，测试按 `49 / 50 / 51` 三点断言。
+- 数值（测试初值，待试玩）：`REGEN_HP_PER_SEC = 1.5`、`SATIETY_PER_HP = 0.15`、`REGEN_DELAY = 3 s`、`SATIETY_FLOOR = 50`。开局饱食度 `55` 距地板只有 `5` 点余量，按 `0.2/s` 的步行衰减约 25 秒后落到地板。
+- 已定（2026-12-18）：枕木休息保持免费回血（`12 HP/s`），休息期间饱食度完全不掉（步行每秒 `0.2` 的衰减也暂停），也不叠加自动回血。
+- 验证：新增 [vitals_check.gd](tools/lagoon/vitals_check.gd)（23 条断言）并登记到 `verify.ps1`（16 → 17 项），覆盖 `49 / 50 / 51` 三点、速率与消耗比、地板不被突破、满血不消耗、受伤延迟、枕木休息、倒地与复活、进食独立结算、快照与读档；输出 `VITALS-CHECK PASS`。
+
+**§08 带攻击性生物的碰撞伤害（2026-12-18 已实现）**
+
+- 来源：试玩 §07 第 6 步「受伤延迟」时没法测——带攻击性的生物出手延迟很高。工单 07 原本没有这一栏，2026-12-18 新增。用户随后定案：接触伤害只在动物想攻击玩家时生效。
+- 范围：首岛会攻击玩家的非 Boss 生物只有狐狸。狐狸原本必须先被玩家打过才还手，咬一口要贴身到约 `0.96 m` 且间隔 `1.3 s`。Boss 的碰撞伤害见 §4.19；水母是接触即眩晕加中毒，普通蜜獾不攻击，钓鱼时的红鱼/金鱼是范围脉冲，都不在这一栏。
+- 实现：[island_fauna.gd](assets/岛屿/lagoon_island/island_fauna.gd) 的 `_contact()` 在 `_tick_animal()` 之前结算。条件是 `AGGRESSIVE` 列表（目前只有 `FOX_MEAT`）且 `site.aggressor != 0`（正在追击玩家）；玩家与生物的平面距离不超过 `CONTACT_RADIUS`、高差不超过 `CONTACT_HEIGHT`、中间没有地面挡住（沿用 `_move_path_clear`）即扣 `CONTACT_DAMAGE`。没在追玩家的狐狸碰到不掉血。玩家在船上、骑乘、枕木休息、倒地或闪避冲刺中不结算。
+- 去重：接触先于咬击结算，两者共用 `site.attack_ready_at`，同一次贴身最多结算一次；刚出生的狐狸保留原有 `0.8 s` 出手保护。
+- 受伤记账：走 `island_run.gd` 的 `damage()`，因此会调用 `life.hurt()` 重新计 §07 的受伤延迟。
+- 开关：`island_features.gd` 的 `FAUNA_CONTACT`（默认开启）。
+- 数值（测试初值，待试玩）：`CONTACT_DAMAGE = 5`、`CONTACT_RADIUS = 0.85 m`、`CONTACT_HEIGHT = 0.9 m`、`CONTACT_COOLDOWN_MS = 1000`。
+- 验证：新增 [fauna_contact_check.gd](tools/lagoon/fauna_contact_check.gd)（13 条断言）并登记到 `verify.ps1`（17 → 18 项），覆盖站开不扣、追击时接触扣一次并重计延迟、冷却内不连扣、冷却后再次扣、离开后先走完延迟再回血、咬击在自己的距离单独结算、没惹过的狐狸与兔子和死狐狸不扣；输出 `FAUNA-CONTACT-CHECK PASS`。
+- 待确认：普通蜜獾是否也纳入 `AGGRESSIVE`；数值。
+
+**§09 Boss 碰撞伤害与狐狸统一（2026-12-18 已实现）**
+
+- 来源：玩家实机测蜜獾和钳将军，只有 Boss 脚底有圈时才有碰撞伤害。改前逐阶段实测，「回撤」阶段贴身不扣，其余与代码的阶段划分一致。
+- 规则（玩家定案「破绽期不扣」）：[island_encounter.gd](assets/岛屿/lagoon_island/island_encounter.gd) 的 `_check_land_body_contact()` 在「逼近、蓄力、回撤」三个阶段结算贴身碰撞（蜜獾半径 `1.12 m` 扣 `10`，钳将军 `1.78 m` 扣 `12`，冷却 `0.95 s`，高差 `1.7 m`），与屏幕上有没有圈无关；「入场演出、破绽、击败后」不结算；「出招」只由出招碰撞结算，不叠加。
+- 豁免与狐狸一致：复活中、闪避冲刺中、在船上、骑乘、枕木休息时不结算。不加视线遮挡检测。三头鲨不加贴身碰撞。
+- 验证：新增 [boss_contact_check.gd](tools/lagoon/boss_contact_check.gd)（18 条断言）并登记到 `verify.ps1`（18 → 19 项）；`boss_rework` 回归同轮通过。
+
+**§10 瀑布与洞窟石块碰撞（2026-12-18 已实现）**
+
+- 范围：`SpringShale_*`（瀑布崖壁、上口、落水潭和洞窟，`152` 个实例）和 `Calcite_*`（洞顶钟乳，`88` 个实例）。`P_Rock2/3/4` 已有 `Habitat` 凸包碰撞；`PoolSlab_*`（西岸潮池石板）不在范围。
+- 实现：新增 [island_rocks.gd](assets/岛屿/lagoon_island/island_rocks.gd)，由 `lagoon.gd` 的 `_ready()` 挂到 `Island/Rocks`，启动时按实例生成凸包（实测 `43 ms`），不改 `lagoon.scn`。凸包点烘入实例拉伸，碰撞体本身不带缩放；无头模式读不到实例变换时跳过。
+- 边界：物理引擎把凸包的棱和尖倒圆 `5 cm`，石块主体与模型吻合（棱角处约 `4 cm`），很尖的钟乳尖端会短几厘米到几十厘米。
+- 验证：新增 [rock_collision_check.gd](tools/lagoon/rock_collision_check.gd)（需真实渲染，登记到 `verify.ps1`，19 → 20 项）：`240/240` 生成且实体、表皮与凸包吻合、瀑布净空 `flow_clear=true`、`ROUTE` 两段试走走通、蜜獾场地 `blocked=0`；`boat_op` 无头回归确认岛心没有多出碰撞体。
+
+**§06 篝火单烤与烤架订单**
+
+- 现状：`shore_pack.gd` 的 `cook(mixed)` 把手持海产或山味直接换成便当，`mixed` 分支合成拼盒；`island_camp.gd` 的 `use()` 用 `cook`、`mixed`、`bait`、`build` 等锚点区分交互，夹单绳 `ropes` 与 `tickets` 只是装饰。
+- 数据：把 `shore_items.gd` 的 `FOOD` 与 `ecology.gd` 的 `FOOD` 合并为一份食材表（类别 `fruit / meat / seafood`、熟制品编号、饱食度、生命），否则熟食无法进食。订单定义为餐名加类别份数列表；订单编号唯一，餐名固定，配比随机。**第一步只做了能进食的最小改动**：在 `shore_items.gd` 的 `FOOD` 加「烤浆果」（饱食度 `18`、生命 `6`）和 `ROAST` 对应表，在 `ecology.gd` 的可食列表末尾加同一编号；两张表合并与类别留到订单批次。
+- 篝火（**2026-12-18 第一步已实现**）：手持可烤食材时提示改为长按 `E`，计时 `HOLD_SECONDS`（测试值 `1.2 s`），松开即取消且不扣物，完成后原位换成对应熟食；手持钥匙时 `E` 仍是建屋，制饵小锅提示不变。实现上长按轮询按键状态，焦点离开篝火、持有物变化、打开行囊或坐下都会中断；可烤表暂时只有红串浆果 → 烤浆果；旧的「手持生鲜短按 `E` 做便当」没有动。
+- 烤架：选中一张订单后逐件放入合格食材，份数满足后开始 `10 s` 进度条（可离开），成品留在烤架上待取；开始后不可退回食材，避免复制。
+- 计价：库存只保存整数编号，成品不带配比信息，所以先按餐名固定价；若要按食材计价，需要给物品加实例数据，属于更大的改动。价目表随实现给出并标为测试值。
+- 已定范围（2026-12-18）：本批做到篝火单烤 + 烤架订单全流程；熟透、熟过头、烧焦不做。
+- 已定交付方式（2026-12-18）：大餐做好后直接与烤架上方夹单绳上的订单交互即可交付，按基础价的 `1.5` 倍结款；也可以按基础价卖给兔子向导，兔子向导不涨价，但会随机说三句之一：「哇，真是太美味了！」「谢谢，我最喜欢吃这个了」「要是有瓶啤酒就更好了」。夹单绳上的订单（现有 `ropes` / `tickets` 装饰）改为交互点。
+- 提案（待确认）：① 同时最多 2 张订单，完成或手动取消后 20 秒补一张；② 食材放入烤架即扣除并留在架上，开始烤制后不可退回；③ 读档按存档原样恢复活动订单、已投食材、进度和待取成品，不复制也不丢失；④ 旧便当与拼盒保留现有编号，可读可食，不改旧存档。
+- 待确认的细节：基础价价目表；兔子向导收任意大餐还是只收当前订单那一道；卖给兔子向导后夹单绳上的订单是否关闭。
+- 存档：schema 5 新增活动订单、烤架进度与待取成品，旧档迁移为空；读档按原样恢复（见提案 ③）。第一步已把 `SCHEMA_VERSION` 升到 `5`（只因为新物品编号），订单相关字段留到订单批次。
+- 资产：熟食先用原料模型加烤色过渡，大餐用现有餐盒模型拼装；新图标沿用 `tools/lagoon/render_*.gd` 的正交渲染脚本。第一步的烤浆果直接用原料模型和原料图标，没有烤色，只靠名字区分。
+- 验证：`cooking_check.gd` 覆盖长按完成与中断、食材身份、同名异配、缺料提示、取消、离开、满栏、读档不复制、结款与进食互斥、订单交付 `1.5` 倍与兔子向导原价及三句气泡随机；扩展 OP 预设 `op_grill`。第一步先落 [roast_check.gd](tools/lagoon/roast_check.gd)（23 条：提示、短按不烤、转开镜头中断、长按原位替换、吃下两条数值、便当旧路径、不可烤食材、读档保留），订单批次再扩成 `cooking_check.gd`。
+
+**§03 一级小屋落地**
+
+- 现状：`island_run.gd` 接地时依次触发 `effects.dust()`（`QuadMesh` 面片）、`effects.chunks()`（碎屑粒子）、`effects.shake()` 与 `sound.play_at("land")`；`"land"` 样本 `1.36 s`、基频 `49 Hz`。`dust()` 还被 `island_encounter.gd` 的 Boss 演出复用。
+- 声音：新增独立样本键，不改 `"land"` 现有调用者；合成以 `38–46 Hz` 下滑正弦和低通噪声为主，去掉高频脆响，保留短尾音，并按 RMS 归一响度。
+- 烟团：新增 `effects.ground_burst()`，不动 `dust()`；用 `12–18` 个低面数球体 `MeshInstance3D` 加新着色器，沿地基外缘出生，贴地向外滚动、先胀后薄、边缘噪声侵蚀；固定随机种子便于同机位 A/B。
+- 验证：`hut_landing_check.gd` 断言先接地再起尘、烟团为非粒子、门口不被长期遮挡、`dust()` 行为未变，并输出 `0.1 / 0.5 / 1.0 / 2.0 / 3.5 s` 同机位截图与新旧样本的频谱对比；性能复测 `staging_perf_check.gd`。
+
+**§05 俯视地图与传送**
+
+- 现状：`TRIPS` 与 `POSES` 定义十个地标，`menu("map")` 列出地标与距离，确认后调用 `travel()`；`island_run.gd` 的 `H`、`X`、`F3` 快捷键、读档、死亡回营、OP 预设和测试脚本也调用 `travel()`。`lagoon.gd` 的 `C / G / O / P / U / I / Y / F1–F4` 地标快捷键不经过 `travel()`，直接写 `walker.position`。
+- 底图（已定 2026-12-18）：以手绘风为主，按真实地形重画，并叠加玩家朝向箭头和视野扇形。
+- 底图怎么来（已确认）：工具脚本正交俯拍真实场景 → Python 转成手绘墨线风 → 存 PNG 和世界坐标变换，运行时只显示图片、箭头与扇形。现有 `island_map_bw_v1–v4` 是通用岛形，箭头和扇形会落在错误位置，不直接用。
+- 箭头与扇形：已定箭头按玩家朝向、扇形按视角的视野范围并发亮；扇形用相机朝向和水平视场角、按固定视距绘制、打开地图时实时重绘，这几点是提案。
+- 传送：`travel()` 保留给读档、死亡回营、OP 预设和测试脚本等系统摆位；新增 `_teleport()` 供地图点选、航图菜单确认和 `H / X / F3` 快捷键使用，`lagoon.gd` 的地标快捷键改为走同一开关或直接拦截。所有主动入口统一受 `MAP_TELEPORT` 总开关控制：测试期默认开启，正式 Demo 关闭，OP 模式强制开启。
+- 验证：`map_check.gd` 断言 `M` 打开、底图与标记存在且在图内、玩家朝向正确、开关关闭时各主动入口都不能传送而系统摆位仍可用。
+
+**顺序与依赖**
+
+1. 补跑基线回归（2026-12-18 已完成：16 / 16 与 6 / 6），再建特性开关与 schema 迁移骨架。
+2. §07 饱食度回血（2026-12-18 已完成）；§06 篝火单烤的「拿起 → 长按烤熟 → 吃下 → 两条数值」闭环已打通（2026-12-18，自动化通过，待实机试玩）。
+3. 下一步：§06 烤架订单与菜单扩展，先验证同名异配的两张订单；§03 与其并行，互不依赖。
+4. §05 俯视地图与传送总开关。
+
+每步先跑新增专项与全量回归，再交用户实机试玩；自动检查与玩家验收分别记录。
+
 ## 5. 数据结构与持久化设计
 
-**当前首岛单机与共享存储底层（2026-12-17 更新）**　新增无场景依赖的通用存储层 [save_store.gd](scripts/save/save_store.gd)（对齐下方 `user://worlds/<world_id>/save.json` 边界，并预留 `make_world_envelope` 与 `default_player_record` 供后续联机房主复用）。[island_state.gd](assets/岛屿/lagoon_island/island_state.gd) 现基于 `SaveStore` 管理 **3 个存档槽**（`user://worlds/slot_1..3/save.json` 与活跃槽位索引 `user://worlds/index.json`，`SCHEMA_VERSION = 4`）：每次写入先落 `.pending` 并回读校验 JSON，再轮转 `.previous` 后替换主档；槽位 1 为空时自动兼容迁移旧版 `user://coconut_bay_v3.json`（及 v2/v1）且保留旧文件不改动。主档损坏自动回退 `.previous`；主档与备份均损坏（`CORRUPTED`）或检测到更高 `schema_version`（`FUTURE_VERSION`）时置 `write_locked = true` 拒绝静默覆写。除账本与 [shore_pack.gd](assets/岛屿/lagoon_island/shore_pack.gd) 的库存外，额外在非战斗安全状态下记录玩家实时坐标/朝向、生命/饱食度、在船状态与木舟停泊位，并支持暂停菜单（`Esc`）热重载切槽与二次确认删档。`--fresh`、OP 模式与 `demo_check` 测试场景均与正式槽位严格隔离。以下表格描述后续多人目标模型，不可直接当作当前单机 JSON 字段。
+**当前首岛单机与共享存储底层（2026-12-18 更新）**　新增无场景依赖的通用存储层 [save_store.gd](scripts/save/save_store.gd)（对齐下方 `user://worlds/<world_id>/save.json` 边界，并预留 `make_world_envelope` 与 `default_player_record` 供后续联机房主复用）。[island_state.gd](assets/岛屿/lagoon_island/island_state.gd) 现基于 `SaveStore` 管理 **3 个存档槽**（`user://worlds/slot_1..3/save.json` 与活跃槽位索引 `user://worlds/index.json`，`SCHEMA_VERSION = 5`，2026-12-18 因 §06 第一步的新物品编号由 `4` 升到 `5`）：每次写入先落 `.pending` 并回读校验 JSON，再轮转 `.previous` 后替换主档；槽位 1 为空时自动兼容迁移旧版 `user://coconut_bay_v3.json`（及 v2/v1）且保留旧文件不改动。主档损坏自动回退 `.previous`；主档与备份均损坏（`CORRUPTED`）或检测到更高 `schema_version`（`FUTURE_VERSION`）时置 `write_locked = true` 拒绝静默覆写。除账本与 [shore_pack.gd](assets/岛屿/lagoon_island/shore_pack.gd) 的库存外，额外在非战斗安全状态下记录玩家实时坐标/朝向、生命/饱食度、在船状态与木舟停泊位，并支持暂停菜单（`Esc`）热重载切槽与二次确认删档。`--fresh`、OP 模式与 `demo_check` 测试场景均与正式槽位严格隔离。以下表格描述后续多人目标模型，不可直接当作当前单机 JSON 字段。
 
 | 数据 / 类型 | 必要字段与不变量 |
 |---|---|

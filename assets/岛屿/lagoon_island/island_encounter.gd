@@ -289,6 +289,7 @@ func hit() -> Vector3:
 func _hurt_player(amount: float, push_dir: Vector3, heavy := true) -> bool:
 	var body: CharacterBody3D = run.body
 	hurt = 0.42 if heavy else 0.28
+	run.life.hurt()
 	run.life.health -= amount
 	if push_dir.length_squared() > 0.01 and run.skiff.mode == 0:
 		var flat := push_dir.slide(Vector3.UP).normalized()
@@ -318,9 +319,15 @@ func _dist_point_to_segment_xz(p: Vector3, a: Vector3, b: Vector3) -> float:
 
 
 func _check_land_body_contact() -> bool:
-	if phase not in [Phase.TRACK, Phase.TELL]:
+	# Same rule as the fox (Ticket 07 §08/§09): while the boss is fighting the player, touching its body hurts
+	# whatever telegraph is on screen. The arrival show, the OPEN window (player-chosen safe output window) and a
+	# defeated boss never hurt, and a strike resolves through the strike contact only.
+	if phase not in [Phase.TRACK, Phase.TELL, Phase.RECOVER]:
 		return false
 	if body_contact_cd > 0.0 or grace > 0.0:
+		return false
+	# Same exemptions as the fox contact: reviving, dashing, on the boat, riding or resting on a log.
+	if run.revival > 0.0 or run.burst > 0.0 or run.skiff.mode != 0 or run.ride or run.rest >= 0:
 		return false
 	var body: CharacterBody3D = run.body
 	var diff := body.position - actor.position
@@ -634,7 +641,7 @@ func tick(dt: float) -> void:
 		actor.rotation.z = lerpf(actor.rotation.z, clampf(-yaw_rate * 0.025, -0.09, 0.09), minf(1.0, dt * 7.0))
 	else:
 		_sea(t, raise, dt)
-	# True contact resolution (strictly deduplicated; passive body contact disabled in OPEN/RECOVER/ARRIVAL).
+	# True contact resolution (strictly deduplicated; passive body contact disabled in ARRIVAL/OPEN/DEFEATED).
 	if kind < 2:
 		if phase == Phase.STRIKE:
 			if _check_land_strike_contact(t):

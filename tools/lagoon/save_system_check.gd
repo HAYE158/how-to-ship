@@ -102,6 +102,8 @@ func _test_multi_slot_live_pose_and_boat() -> void:
 	game.lodge.collision_layer = 1
 	game.bag.slots.assign([Items.Id.ROD, Items.Id.FIELD_KNIFE, Items.Id.PISTOL, Items.Id.CRAB])
 	game.bag.sync(false)
+	# §07 regen must not move the snapshot before the save; hold the post-injury delay.
+	game.life.hurt_clock = 0.0
 	game.life.health = 73.0
 	game.life.hunger = 68.0
 	var boat: Canoe = game.skiff.boat

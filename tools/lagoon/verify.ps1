@@ -1,7 +1,12 @@
 param(
-    [string] $Godot = $env:GODOT_BIN
+    [string] $Godot = $env:GODOT_BIN,
+    # Run just the named checks, for example -Only boss_contact,rock_collision. Empty runs everything.
+    [string[]] $Only = @()
 )
 
+# "powershell -File" hands a comma list over as one string, so split it here.
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$script:ran = 0
 $ErrorActionPreference = "Stop"
 if (-not $Godot -or -not (Test-Path -LiteralPath $Godot -PathType Leaf)) {
     throw "Set -Godot to the Godot 4.7.2 executable."
@@ -12,6 +17,8 @@ New-Item -ItemType Directory -Force -Path $results | Out-Null
 
 function Invoke-LagoonCheck {
     param([string]$Name, [string[]]$Options)
+    if ($Only.Count -gt 0 -and $Name -notin $Only) { return }
+    $script:ran += 1
     $log = Join-Path $results "$Name.log"
     $stream = & $Godot --path $project --log-file $log @Options 2>&1 | Out-String
     $code = $LASTEXITCODE
@@ -35,6 +42,11 @@ function Invoke-LagoonCheck {
         ($Name -eq 'boss_rework' -and $report -notmatch 'BOSS-REWORK-CHECK PASS') -or
         ($Name -eq 'save_system' -and $report -notmatch 'SAVE-SYSTEM-CHECK PASS') -or
         ($Name -eq 'pistol_upgrade' -and $report -notmatch 'PISTOL-UPGRADE-CHECK PASS') -or
+        ($Name -eq 'vitals' -and $report -notmatch 'VITALS-CHECK PASS') -or
+        ($Name -eq 'fauna_contact' -and $report -notmatch 'FAUNA-CONTACT-CHECK PASS') -or
+        ($Name -eq 'boss_contact' -and $report -notmatch 'BOSS-CONTACT-CHECK PASS') -or
+        ($Name -eq 'rock_collision' -and $report -notmatch 'ROCK-COLLISION-CHECK PASS') -or
+        ($Name -eq 'roast' -and $report -notmatch 'ROAST-CHECK PASS') -or
         ($Name -eq 'shore' -and $report -notmatch 'SHORE-CHECK PASS')) {
         throw "Incomplete run or wrong Godot version. See $log"
     }
@@ -52,8 +64,18 @@ Invoke-LagoonCheck -Name "voyage" -Options @("--fixed-fps", "60", "--quit-after"
 Invoke-LagoonCheck -Name "reef" -Options @("--fixed-fps", "60", "--quit-after", "9500", "--script", "res://tools/lagoon/reef_check.gd")
 Invoke-LagoonCheck -Name "boat_op" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boat_op_check.gd")
 Invoke-LagoonCheck -Name "boss_rework" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_rework_check.gd")
+Invoke-LagoonCheck -Name "boss_contact" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_contact_check.gd")
+# The scatter has no instance buffer without a renderer, so this one runs in an off-screen window.
+Invoke-LagoonCheck -Name "rock_collision" -Options @("--windowed", "--resolution", "960x540", "--position", "-3200,-3200", "--fixed-fps", "60", "--quit-after", "14000", "--script", "res://tools/lagoon/rock_collision_check.gd")
+Invoke-LagoonCheck -Name "roast" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/roast_check.gd")
 Invoke-LagoonCheck -Name "save_system" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/save_system_check.gd")
 Invoke-LagoonCheck -Name "pistol_upgrade" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/pistol_upgrade_check.gd")
+Invoke-LagoonCheck -Name "vitals" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/vitals_check.gd")
+Invoke-LagoonCheck -Name "fauna_contact" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/fauna_contact_check.gd")
 Invoke-LagoonCheck -Name "shore" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/shore_check.gd")
 Invoke-LagoonCheck -Name "check" -Options @("--", "--self-check")
+if ($Only.Count -gt 0 -and $script:ran -ne $Only.Count) {
+    throw "Some -Only names match no check: $($script:ran) of $($Only.Count) ran."
+}
 Write-Output "PASS - 0 Error, 0 Warning"
+if ($Only.Count -gt 0) { Write-Output "RAN $($script:ran) checks" }

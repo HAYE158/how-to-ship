@@ -263,6 +263,7 @@ func safe_ground(distance := 1.22) -> Vector3:
 func damage(amount: float, push := Vector3.ZERO) -> void:
 	if revival>0. or burst>0. or page=="end" or (duel.kind>=0 and duel.phase==Duel.Phase.DEFEATED):
 		return
+	life.hurt()
 	life.health -= amount
 	cooldown_hint = .38
 	sound.play_at("player",body.position+Vector3.UP)
@@ -598,6 +599,7 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 		bag.reload_from_state(false)
 	life.health = state.player_health
 	life.hunger = state.player_hunger
+	life.restart_regen()
 	if data.boat:
 		skiff.boat.set_hull_state(state.boat_hull, state.boat_sunk)
 		if not state.boat_sunk:
@@ -1603,7 +1605,7 @@ func _physics_process(dt: float) -> void:
 	bag.tick(dt)
 	sidearm.update(dt)
 	angling.update(dt)
-	camp.scan()
+	camp.scan(dt)
 	focus.scan()
 	if data.receipt:
 		receipt_clock += dt
@@ -1635,6 +1637,7 @@ func _physics_process(dt: float) -> void:
 	if body.position.y<-.54 and skiff.mode==0 and page=="" and revival<=0. and not ride:
 		breath = maxf(0.,breath-dt)
 		if breath<=0.:
+			life.hurt()
 			life.health -= dt*12.5
 			if life.health<=0.:
 				die()

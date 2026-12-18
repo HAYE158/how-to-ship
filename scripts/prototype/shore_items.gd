@@ -9,6 +9,7 @@ enum Id {
 	FISH_DEEP_GRAY, FISH_DEEP_CYAN, FISH_DEEP_VIOLET, FISH_DEEP_GOLD,
 	PISTOL, RIFLE, SNIPER,
 	BERRY, COCONUT, TREE_FRUIT, TIDE_OPAL, MOONFIN, SEA_BOX, LAND_BOX, MIX_BOX, TIDE_SEAL,
+	ROAST_BERRY,
 }
 
 const SLOT_COUNT := 8
@@ -29,6 +30,7 @@ const KEYS: Array[StringName] = [
 	&"fish_deep_gray", &"fish_deep_cyan", &"fish_deep_violet", &"fish_deep_gold",
 	&"pistol", &"rifle", &"sniper",
 	&"berry", &"coconut", &"tree_fruit", &"tide_opal", &"moonfin", &"sea_box", &"land_box", &"mix_box", &"tide_seal",
+	&"roast_berry",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
@@ -38,12 +40,16 @@ const LABELS := [
 	"深水灰鳍鱼", "深水青纹鱼", "深水紫鳍鱼", "深水金背鱼",
 	"手枪", "步枪", "狙击枪",
 	"红串浆果", "椰子", "蜜金果", "潮纹珠贝", "月鳍鱼", "潮汐便当", "山林便当", "海陆拼盒", "潮汐之印",
+	"烤浆果",
 ]
 const FOOD := {
 	Id.BERRY: {"satiety": 12, "health": 2, "regrow": 75.0, "stack_limit": 1},
 	Id.COCONUT: {"satiety": 28, "health": 5, "regrow": 150.0, "stack_limit": 1},
 	Id.TREE_FRUIT: {"satiety": 20, "health": 3, "regrow": 105.0, "stack_limit": 1},
+	Id.ROAST_BERRY: {"satiety": 18, "health": 6, "regrow": 75.0, "stack_limit": 1},
 }
+## Work Order 07 §06: one raw ingredient in the hand becomes its own roasted item at the campfire.
+const ROAST := {Id.BERRY: Id.ROAST_BERRY}
 const MELEE_SCENES: Dictionary[StringName, PackedScene] = {
 	&"butterfly_knife": preload("res://assets/道具/butterfly_knife.tscn"),
 	&"field_knife": preload("res://assets/道具/field_knife.tscn"),
@@ -76,9 +82,18 @@ const PICKUP_SCENES: Dictionary[int, PackedScene] = {
 	Id.BERRY: preload("res://assets/岛屿/lagoon_island/BerryCluster.scn"),
 	Id.COCONUT: preload("res://assets/岛屿/lagoon_island/Coconut.scn"),
 	Id.TREE_FRUIT: preload("res://assets/岛屿/lagoon_island/OrchardFruit.scn"),
+	Id.ROAST_BERRY: preload("res://assets/岛屿/lagoon_island/BerryCluster.scn"),
 	Id.TIDE_OPAL: preload("res://assets/岛屿/lagoon_island/TideOpal.scn"),
 	Id.MOONFIN: preload("res://assets/岛屿/lagoon_island/Moonfin.scn"),
 }
+
+
+static func is_roastable(item: int) -> bool:
+	return ROAST.has(item)
+
+
+static func is_cooked(item: int) -> bool:
+	return ROAST.values().has(item)
 
 
 static func is_long_weapon(key: StringName) -> bool:

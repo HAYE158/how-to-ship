@@ -2,6 +2,7 @@ extends Node3D
 ## Static display pieces and interaction points share the same transform.
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const I := Items.Id
+const Features := preload("island_features.gd")
 var run
 var art
 var props: Array[Dictionary] = []
@@ -15,6 +16,10 @@ var ropes: Array[Node3D] = []
 var tickets: Array[Node3D] = []
 var hedge_shader: ShaderMaterial
 const CROWN_LAYER := 1 << 9
+## Work Order 07 §06: holding E at the fire with one roastable ingredient roasts it (test value).
+const HOLD_SECONDS := 1.2
+var hold := -1.
+var roasting := 0
 var on_crown := false
 var stamp := -1
 
@@ -230,18 +235,36 @@ func refresh() -> void:
 			entry.node.visible = not (run.data.melee>=0 if i<3 else run.state.owned(i))
 
 
-func scan() -> void:
+func scan(dt: float) -> void:
+	var aimed: Dictionary = focus
 	focus = {}
 	if fixtures.visible:
 		for ticket in tickets:
 			ticket.rotation.x = .074*sin(3.*run.elapsed+ticket.position.x*3.8)
 	if hedge_shader:
 		hedge_shader.set_shader_parameter("walker_center",run.body.position+Vector3.UP*.74)
+	if hold>=0.:
+		if aimed.get("key","")!="cook" or run.bag.held()!=roasting or run.busy() or run.data.key==run.State.Key.HELD or not _pressing():
+			hold = -1.
+			roasting = 0
+		else:
+			hold += dt
+			if hold>=HOLD_SECONDS:
+				var cooked: int = Items.ROAST[roasting]
+				hold = -1.
+				roasting = 0
+				run.bag.swap_held(cooked)
+				run.notice("烤好了 · "+run.bag.label(cooked))
+				run.tone(760)
 
 
 func use() -> void:
 	var key: String = focus.key
 	var held: int = run.bag.held()
+	if key=="cook" and Features.COOKING_V2 and run.data.key!=run.State.Key.HELD and Items.is_roastable(held):
+		hold = 0.
+		roasting = held
+		return
 	if key=="pole":
 		if run.bag.receive(I.ROD):
 			run.data.pole = true
@@ -265,7 +288,7 @@ func use() -> void:
 			run.bag.sync()
 			run.notice("潮汐之印 · 已装饵")
 	elif key=="bait":
-		if held in run.life.FOOD and run.bag.bait.add(I.BAIT_BEGINNER):
+		if held in run.life.FOOD and not Items.is_cooked(held) and run.bag.bait.add(I.BAIT_BEGINNER):
 			run.bag.take()
 			run.bag.bait.active = run.bag.bait.items.find(I.BAIT_BEGINNER)
 			run.bag.sync()
@@ -302,3 +325,11 @@ func use() -> void:
 	run.state.commit()
 	refresh()
 	run.tone(772)
+
+
+func roastable() -> bool:
+	return Features.COOKING_V2 and Items.is_roastable(run.bag.held())
+
+
+func _pressing() -> bool:
+	return Input.is_physical_key_pressed(KEY_E) or Input.is_joy_button_pressed(run.controls.pad_id, JOY_BUTTON_A)

@@ -93,6 +93,8 @@ func _run() -> void:
 	await _go(4)
 	var mark: Vector3 = game.body.position+Vector3(0,0,1.85)
 	mark.y = game.floor_at(mark)+.06
+	# §07 regen would move health inside these exact-value windows; keep satiety under the floor.
+	game.life.hunger = 40.
 	for variant in [Items.Id.FISH_SILVER,Items.Id.FISH_BLUE]:
 		var hp: float = game.life.health
 		game.angling.spawn(variant,mark)

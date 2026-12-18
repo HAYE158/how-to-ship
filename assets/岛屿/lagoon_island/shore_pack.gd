@@ -171,6 +171,19 @@ func take() -> int:
 	return id
 
 
+## Replace the held item in place (campfire roast); the hand model follows.
+func swap_held(id: int) -> void:
+	# Same rule as held(): the hand extra wins unless a forced encounter selected a slot.
+	if overflow and not (run.duel.kind>=0 and life.selected>=0):
+		overflow = id
+	elif life.selected>=0:
+		slots[life.selected] = id
+	else:
+		return
+	life.equip(life.selected)
+	sync()
+
+
 func current_bait() -> int:
 	return bait.items[bait.active] if bait.active>=0 else 0
 

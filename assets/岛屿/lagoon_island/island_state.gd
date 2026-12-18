@@ -3,7 +3,9 @@ extends RefCounted
 ## backup recovery, schema-version protection, and live pose/survival snapshots.
 const Camp := preload("res://scripts/prototype/camp_defs.gd")
 const Store := preload("res://scripts/save/save_store.gd")
-const SCHEMA_VERSION := 4
+## 5: Work Order 07 §06 adds item id 45 (roast berry) at the end of shore_items.gd. Old saves never carry it
+## and no field changes, so a version 4 payload loads as is and the next commit stamps 5.
+const SCHEMA_VERSION := 5
 const FILE := "user://coconut_bay_v3.json"
 const LEGACY := "user://coconut_bay_v2.json"
 const DEFAULT_PROOF := Vector3(38.6, 1.0, 3.45)

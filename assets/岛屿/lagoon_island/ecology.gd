@@ -2,10 +2,18 @@ extends Node3D
 ## Harvest state belongs to this island run. The saved map contains only sockets.
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Bar := preload("res://scripts/prototype/shore_hotbar.gd")
-const FOOD := [Items.Id.BERRY, Items.Id.COCONUT, Items.Id.TREE_FRUIT]
+const FOOD := [Items.Id.BERRY, Items.Id.COCONUT, Items.Id.TREE_FRUIT, Items.Id.ROAST_BERRY]
+const FRUIT_HEIGHT := [.19,.282,.214]
 const FAUNA := [Items.Id.RABBIT,Items.Id.SQUIRREL]
 const MOUTH := .48
 const REACH := 2.85
+const Features := preload("island_features.gd")
+const HP_MAX := 100.
+const SATIETY_FLOOR := 50.
+const HUNGER_PER_SEC := .2
+const REGEN_HP_PER_SEC := 1.5
+const SATIETY_PER_HP := .15
+const REGEN_DELAY := 3.
 
 class Site:
 	var item: int
@@ -46,6 +54,8 @@ var blocked := 0.
 var draw_time := 0.
 var walking := false
 var journey
+var hurt_clock := REGEN_DELAY
+var regen_active := false
 var hiding := {}
 var player: Node3D
 
@@ -372,7 +382,8 @@ func drop() -> bool:
 	site.base = hit.position
 	site.item = slots[selected]
 	site.loose = true
-	var h: float = [.19,.282,.214][FOOD.find(site.item)] if site.item in FOOD else .19
+	var at := FOOD.find(site.item)
+	var h: float = FRUIT_HEIGHT[at] if at>=0 and at<FRUIT_HEIGHT.size() else .19
 	site.fruits.append(_fruit(site.item,site.base+Vector3.UP*h))
 	sites.append(site)
 	slots[selected] = 0
@@ -412,6 +423,37 @@ func _feed(delta: float) -> void:
 		flash = .54
 
 
+func hurt() -> void:
+	## Callers deal the damage themselves; this only restarts the regen delay.
+	hurt_clock = 0.
+
+
+func restart_regen() -> void:
+	## A loaded save or a fresh preset is not an injury, but regen still waits one delay.
+	hurt_clock = 0.
+
+
+func _resting() -> bool:
+	return journey!=null and journey.rest>=0
+
+
+func _vitals(delta: float) -> void:
+	regen_active = false
+	if not Features.VITALS_REGEN or journey==null or _resting() or journey.revival>0.:
+		return
+	if health<=0. or health>=HP_MAX or hurt_clock<REGEN_DELAY:
+		return
+	var budget := hunger-SATIETY_FLOOR
+	if budget<=0.:
+		return
+	var gain := minf(REGEN_HP_PER_SEC*delta,minf(HP_MAX-health,budget/SATIETY_PER_HP))
+	if gain<=0.:
+		return
+	health += gain
+	hunger = maxf(SATIETY_FLOOR,hunger-gain*SATIETY_PER_HP)
+	regen_active = true
+
+
 func action(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
@@ -445,13 +487,16 @@ func _physics_process(delta: float) -> void:
 			site.cooldown -= delta
 			if site.cooldown<=0.:
 				_grow(site)
+	hurt_clock += delta
 	if not walking:
 		return
 	draw_time += delta
 	flash = maxf(0.,flash-delta)
 	blocked = maxf(0.,blocked-delta)
-	hunger = maxf(0.,hunger-.2*delta)
+	if not _resting():
+		hunger = maxf(0.,hunger-HUNGER_PER_SEC*delta)
 	_feed(delta)
+	_vitals(delta)
 	_aim()
 	hud.queue_redraw()
 

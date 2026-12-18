@@ -31,6 +31,8 @@ const ICONS := {
 	Items.Id.SCALLOP_SHELL: preload("res://assets/UI/item_icons/scallop_shell.png"),
 	Items.Id.CONCH: preload("res://assets/UI/item_icons/conch.png"),
 	Items.Id.BERRY: preload("res://assets/UI/item_icons/berry.png"),
+	## 烤浆果还没有自己的图标，先借用原料的；名字不同。
+	Items.Id.ROAST_BERRY: preload("res://assets/UI/item_icons/berry.png"),
 	Items.Id.COCONUT: preload("res://assets/UI/item_icons/coconut.png"),
 	Items.Id.TREE_FRUIT: preload("res://assets/UI/item_icons/tree_fruit.png"),
 	Items.Id.TIDE_SEAL: preload("res://assets/UI/item_icons/tide_seal.png"),

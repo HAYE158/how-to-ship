@@ -81,6 +81,9 @@ func _ready() -> void:
 	voyage.setup(self)
 	add_child(flow)
 	flow.setup(self,foam)
+	var rocks := preload("island_rocks.gd").new()
+	$Island.add_child(rocks)
+	rocks.setup($Island)
 	if storyboard:
 		capture = true
 		sheet = Image.create_empty(1600, 180*SHOTS.size(), false, Image.FORMAT_RGB8)
@@ -208,7 +211,7 @@ func _check_map() -> void:
 		issue = issue or not ok
 
 
-func _check_spring() -> void:
+func _check_spring() -> bool:
 	var space := get_world_3d().direct_space_state
 	var origin := Vector3(-30.4,12,-30.4)
 	var top := space.intersect_ray(PhysicsRayQueryParameters3D.create(origin,origin+Vector3.UP*11))
@@ -229,6 +232,7 @@ func _check_spring() -> void:
 	print("SPRING bed=",bottom," ceiling=",ceiling," flow_clear=",clear," sites=",counts," dens=",ecology.dens.size())
 	issue = issue or not clear or bottom<8.7 or bottom>9.4 or ceiling<17 or ceiling>21.6
 	issue = issue or counts!=[30,15,18] or ecology.dens.size()!=19
+	return not issue
 
 
 func _check_highlands() -> void:

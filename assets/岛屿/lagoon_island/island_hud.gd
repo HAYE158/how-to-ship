@@ -262,6 +262,8 @@ func _draw() -> void:
 		_box(Rect2(point-Vector2(w*.5,27),Vector2(w,54)),INK,18)
 		_center(point+Vector2(-w*.34,0),tag,19,GOLD,84.)
 		_center(point+Vector2(24,0),run.prompt,20,PAPER,w-88.)
+		if run.camp.hold>=0.:
+			_bar(point+Vector2(-w*.5+18,34),w-36,run.camp.hold/run.camp.HOLD_SECONDS,GOLD,5.)
 	elif run.skiff.mode==1 and run.duel.kind<0 and run.page=="" and run.speech_left<=0.:
 		var hint_p := mid+Vector2(0,223)
 		_box(Rect2(hint_p-Vector2(210,22),Vector2(420,44)),INK,16)

@@ -1,6 +1,15 @@
 extends "res://scripts/prototype/shore_wildlife.gd"
 ## Island adapter. The prototype owns each roaming animal's steering, gait and predation.
 const PACKS := [Vector2(48,-19),Vector2(62,34),Vector2(-81,13),Vector2(-73,58)]
+const Features := preload("island_features.gd")
+## Ticket 07 §08: species that attack the player also hurt on touch while they are hunting the player.
+## Bosses keep their own body contact.
+## Test values, pending playtest.
+const AGGRESSIVE := [Item.FOX_MEAT]
+const CONTACT_RADIUS := .85
+const CONTACT_HEIGHT := .9
+const CONTACT_DAMAGE := 5.
+const CONTACT_COOLDOWN_MS := 1000
 var host
 var marine: Array[Dictionary] = []
 var selected := {}
@@ -217,12 +226,31 @@ func advance(dt: float) -> void:
 			_spawn_site(site,now_ms)
 		elif site.health>0:
 			if near:
+				_contact(site,player,now_ms)
 				_tick_animal(site,now_ms,dt,actors)
 			else:
 				site.move_speed = 0.
 	_visuals()
 	_status(dt)
 	_animate_shore(dt)
+
+
+func _contact(site: Site, player: Vector3, now: int) -> void:
+	# Only an animal that is hunting the player hurts on touch. One cooldown covers both its bite and the bump,
+	# and the bump is resolved first so a single touch never costs two hits.
+	if not Features.FAUNA_CONTACT or not AGGRESSIVE.has(site.item) or site.aggressor==0:
+		return
+	if host.revival>0. or host.burst>0. or host.skiff.mode!=0 or host.ride or host.rest>=0:
+		return
+	var at := site.root.global_position
+	if now<site.attack_ready_at or _flat_distance_squared(at,player)>CONTACT_RADIUS*CONTACT_RADIUS or absf(player.y-at.y)>CONTACT_HEIGHT:
+		return
+	if not _move_path_clear(at,player,.08):
+		return
+	site.attack_ready_at = now+CONTACT_COOLDOWN_MS
+	host.damage(CONTACT_DAMAGE,at.direction_to(player))
+	host.sound.play_at(site.item,at+Vector3.UP*.25)
+	host.art.splash(self,player,"ffca54",1.5)
 
 
 func take() -> void:

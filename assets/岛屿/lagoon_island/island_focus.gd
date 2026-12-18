@@ -54,6 +54,7 @@ func scan() -> void:
 	var bag = run.bag
 	if run.busy() or run.map.voyage.book.visible or run.duel.kind>=0 or run.skiff.mode==2 or ang.phase or bag.throwing>=0.:
 		clear()
+		run.camp.focus = {}
 		return
 	for drop in bag.drops:
 		if not drop.air:
@@ -72,6 +73,8 @@ func scan() -> void:
 			var label: String = entry.label
 			if run.data.key==run.State.Key.HELD and entry.key in ["build","cook"]:
 				label = "使用营地钥匙"
+			elif entry.key=="cook" and run.camp.roastable():
+				label = "按住烤熟"
 			offer(entry.get("visual",entry.node),entry.node.to_global(entry.offset),entry.reach,.71 if entry.key=="guide" else .58,"camp",entry,label)
 		for fruit in run.life.sites+run.life.finds:
 			if not fruit.available or fruit.fruits.is_empty() or absf(fruit.base.y-run.body.position.y)>1.44:
@@ -91,8 +94,8 @@ func scan() -> void:
 				offer(run.skiff.boat,run.skiff.boat.position,6.2,3.2,"boat",null,"爬回木舟")
 			else:
 				offer(run.skiff.boat,run.skiff.boat.position,6.2,3.2,"boat",null,"登上木舟")
-	if winner.get("kind")=="camp":
-		run.camp.focus = winner.data
+	# The campfire reads this every physics frame to keep or cancel a long press, so it follows the current winner.
+	run.camp.focus = winner.data if winner.get("kind")=="camp" else {}
 	if winner.get("node")==current and is_instance_valid(current):
 		return
 	var chosen := winner
