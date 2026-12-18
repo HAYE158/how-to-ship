@@ -718,18 +718,21 @@ func _use_boat(id: int, action: StringName, angler: Angler, now: int) -> void:
 	var on_deck := _canoe.is_over_deck(angler.position)
 	var sailor := _canoe.rower_id == id
 	var by_dock := _boat_at_dock()
+	var in_water := _props.water_depth_at(angler.position) > Player.SWIM_ENTRY_DEPTH
 	match action:
 		&"boat_board":
-			if sailor or on_deck or not by_dock or not _near_landing(angler.position):
+			var dock_board := by_dock and _near_landing(angler.position)
+			var water_climb := _canoe.can_climb_from_water(angler.position, in_water)
+			if sailor or on_deck or _canoe.sunk or not (dock_board or water_climb):
 				return
-			var entry := _canoe.boarding.global_position
+			var entry := _canoe.boarding.global_position if dock_board else _canoe.board_entry_position(angler.position)
 			if not _boat_space_clear(id, entry, 0.7):
 				angler.tell("登船位置有人，请稍等。")
 				return
 			angler.water_stamina = WATER_STAMINA
 			_relocate_player(id, angler, entry, now, Transfer.BOARD)
 		&"boat_row":
-			if not on_deck or sailor or angler.position.distance_to(_canoe.seat.global_position) > 1.65:
+			if sailor or not _canoe.can_sit_rower(angler.position):
 				return
 			if _canoe.rower_id != 0 or not _boat_space_clear(id, _canoe.seat.global_position, 0.85):
 				angler.tell("划桨位已占用。")
@@ -739,11 +742,11 @@ func _use_boat(id: int, action: StringName, angler: Angler, now: int) -> void:
 		&"boat_stand":
 			if not sailor:
 				return
-			for exit: Marker3D in _canoe.seat_exits.get_children():
-				if _boat_space_clear(id, exit.global_position, 0.7):
-					_canoe.set_rower(0)
-					_relocate_player(id, angler, exit.global_position, now)
-					return
+			var exit_pos := _canoe.seat_exit_position(func(p: Vector3) -> bool: return _boat_space_clear(id, p, 0.7))
+			if exit_pos.is_finite():
+				_canoe.set_rower(0)
+				_relocate_player(id, angler, exit_pos, now)
+				return
 			angler.tell("两侧都有人，请等出座位置空出来。")
 		&"boat_leave":
 			if (sailor or not on_deck or not by_dock
@@ -808,6 +811,8 @@ func _boat_focus() -> StringName:
 			return &"boat_row"
 		if dock_alignment > 0.94:
 			return &"boat_leave"
+	elif _canoe.can_climb_from_water(feet, _props.water_depth_at(feet) > Player.SWIM_ENTRY_DEPTH):
+		return &"boat_board"
 	elif (by_dock and _near_landing(feet)
 			and _look_alignment(_canoe.to_global(Vector3(0.0, 0.45, 0.20))) > 0.88):
 		return &"boat_board"
@@ -1225,9 +1230,16 @@ func _receive_firearm_shot(
 ) -> void:
 	var actor: Player = _player if id == multiplayer.get_unique_id() else _remote_players.get(id)
 	var muzzle: Vector3 = actor.firearm_muzzle_world_position() if actor != null else hit_pos
+	var fx_opts := {}
 	if actor != null:
 		actor.play_firearm_recoil(pitch_kick, yaw_kick, bolt_dur)
-	ShotFX.play(self, muzzle, hit_pos, is_headshot)
+		var eject := actor.firearm_eject_world_pose()
+		fx_opts["eject_pos"] = eject.pos
+		fx_opts["eject_right"] = eject.right
+	if hit_anything:
+		fx_opts["impact_kind"] = "crit" if is_headshot else ("spark" if target_idx >= 0 else "dust")
+		fx_opts["impact_normal"] = hit_normal
+	ShotFX.play(self, muzzle, hit_pos, is_headshot, fx_opts)
 	if target_idx >= 0:
 		var lbl := ("爆头 -%d" if is_headshot else "-%d") % damage
 		_props.practice.show_hit(target_idx, muzzle, weapon_id == &"sniper" or is_headshot, lbl, is_headshot)
@@ -1541,7 +1553,9 @@ func _update_prompt(now: int) -> void:
 		Fishing.REELING, Fishing.MISSED: prompt = "收线中"
 		_:
 			match _boat_focus():
-				&"boat_board": prompt = "[E] 登上木舟"
+				&"boat_board":
+					var in_water := _props.water_depth_at(_player.global_position) > Player.SWIM_ENTRY_DEPTH
+					prompt = "[E] 爬回木舟" if in_water and not _near_landing(_player.global_position) else "[E] 登上木舟"
 				&"boat_row": prompt = "[E] 坐下划桨" if _canoe.rower_id == 0 else "划桨位已占用"
 				&"boat_leave": prompt = "[E] 回到码头"
 			if prompt != "":

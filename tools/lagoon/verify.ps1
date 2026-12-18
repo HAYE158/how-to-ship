@@ -31,6 +31,10 @@ function Invoke-LagoonCheck {
         ($Name -eq 'explore' -and $report -notmatch 'EXPLORE-CHECK PASS') -or
         ($Name -eq 'voyage' -and $report -notmatch 'VOYAGE-CHECK PASS') -or
         ($Name -eq 'reef' -and $report -notmatch 'REEF-CHECK PASS') -or
+        ($Name -eq 'boat_op' -and $report -notmatch 'BOAT-OP-CHECK PASS') -or
+        ($Name -eq 'boss_rework' -and $report -notmatch 'BOSS-REWORK-CHECK PASS') -or
+        ($Name -eq 'save_system' -and $report -notmatch 'SAVE-SYSTEM-CHECK PASS') -or
+        ($Name -eq 'pistol_upgrade' -and $report -notmatch 'PISTOL-UPGRADE-CHECK PASS') -or
         ($Name -eq 'shore' -and $report -notmatch 'SHORE-CHECK PASS')) {
         throw "Incomplete run or wrong Godot version. See $log"
     }
@@ -46,6 +50,10 @@ Invoke-LagoonCheck -Name "forage" -Options @("--quit-after", "6000", "--script",
 Invoke-LagoonCheck -Name "explore" -Options @("--fixed-fps", "60", "--quit-after", "5400", "--script", "res://tools/lagoon/explore_check.gd")
 Invoke-LagoonCheck -Name "voyage" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/voyage_check.gd")
 Invoke-LagoonCheck -Name "reef" -Options @("--fixed-fps", "60", "--quit-after", "9500", "--script", "res://tools/lagoon/reef_check.gd")
+Invoke-LagoonCheck -Name "boat_op" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boat_op_check.gd")
+Invoke-LagoonCheck -Name "boss_rework" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_rework_check.gd")
+Invoke-LagoonCheck -Name "save_system" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/save_system_check.gd")
+Invoke-LagoonCheck -Name "pistol_upgrade" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/pistol_upgrade_check.gd")
 Invoke-LagoonCheck -Name "shore" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/shore_check.gd")
 Invoke-LagoonCheck -Name "check" -Options @("--", "--self-check")
 Write-Output "PASS - 0 Error, 0 Warning"

@@ -133,7 +133,10 @@ var _firearm_ads_zoom := 1.0
 var _firearm_ads_blend := 0.0
 var _firearm_hide_view := false
 var _firearm_recoil_kick := 0.0
+var _firearm_recoil_vel := 0.0
 var _firearm_slide_kick := 0.0
+var _firearm_draw_blend := 1.0
+var _firearm_charge_glow := false
 var _firearm_bolt_elapsed := -1.0
 var _firearm_bolt_duration := 1.0
 var _firearm_reload_ratio := 0.0
@@ -829,7 +832,9 @@ func _equip_firearm(scene: PackedScene) -> void:
 	_firearm_ads_blend = 0.0
 	_firearm_hide_view = false
 	_firearm_recoil_kick = 0.0
+	_firearm_recoil_vel = 0.0
 	_firearm_slide_kick = 0.0
+	_firearm_draw_blend = 0.0
 	_firearm_bolt_elapsed = -1.0
 	_firearm_reload_ratio = 0.0
 	_equip_right_hand(scene)
@@ -837,7 +842,43 @@ func _equip_firearm(scene: PackedScene) -> void:
 	_held_grip_frame = Transform3D.IDENTITY
 	_hand_item.transform = Transform3D.IDENTITY
 	_create_held_view(scene)
+	_apply_firearm_charge_visuals()
 	_pose_firearm(0.0)
+
+
+func set_firearm_charge_glow(active: bool) -> void:
+	if _firearm_charge_glow == active:
+		return
+	_firearm_charge_glow = active
+	_apply_firearm_charge_visuals()
+
+
+func _apply_firearm_charge_visuals() -> void:
+	for model: Node3D in [_view_item, _hand_item]:
+		if model == null or not is_instance_valid(model):
+			continue
+		var orb := model.get_node_or_null("TideChargeOrb") as MeshInstance3D
+		if _firearm_charge_glow:
+			if orb == null:
+				orb = MeshInstance3D.new()
+				orb.name = "TideChargeOrb"
+				var sm := SphereMesh.new()
+				sm.radius = 0.016
+				sm.height = 0.032
+				sm.radial_segments = 8
+				sm.rings = 4
+				var mat := StandardMaterial3D.new()
+				mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mat.albedo_color = Color("#6cfaff")
+				sm.material = mat
+				orb.mesh = sm
+				orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var anchor := model.get_node_or_null("AttachMuzzle") as Node3D
+				orb.position = (anchor.position + Vector3(0.0, 0.018, 0.03)) if anchor != null else Vector3(0.0, 0.11, -0.14)
+				model.add_child(orb)
+			orb.visible = true
+		elif orb != null:
+			orb.visible = false
 
 
 func set_firearm_ads(active: bool, zoom_mult: float, hide_view_model: bool) -> void:
@@ -854,7 +895,8 @@ func set_firearm_reload_progress(ratio: float) -> void:
 
 
 func play_firearm_recoil(pitch_deg: float, yaw_deg: float, bolt_duration := 0.0) -> void:
-	_firearm_recoil_kick = clampf(_firearm_recoil_kick + 0.55 + pitch_deg * 0.14, 0.0, 1.4)
+	_firearm_recoil_kick = clampf(_firearm_recoil_kick + 0.55 + pitch_deg * 0.16, 0.0, 1.45)
+	_firearm_recoil_vel = clampf(_firearm_recoil_vel + 3.2 + pitch_deg * 0.75, -2.0, 7.5)
 	_firearm_slide_kick = 1.0
 	if bolt_duration > 0.0:
 		_firearm_bolt_elapsed = 0.0
@@ -866,7 +908,7 @@ func play_firearm_recoil(pitch_deg: float, yaw_deg: float, bolt_duration := 0.0)
 
 
 func firearm_muzzle_world_position() -> Vector3:
-	var shown := _view_item if (local_controlled and first_person and _view_item != null and _view_item.visible) else _hand_item
+	var shown := _view_item if (first_person and _view_item != null and _view_item.visible) else _hand_item
 	if shown != null:
 		var socket := shown.get_node_or_null("MuzzleSocket") as Node3D
 		if socket != null:
@@ -874,14 +916,31 @@ func firearm_muzzle_world_position() -> Vector3:
 	return camera.global_position - camera.global_basis.z * 0.55
 
 
+func firearm_eject_world_pose() -> Dictionary:
+	var shown := _view_item if (first_person and _view_item != null and _view_item.visible) else _hand_item
+	if shown != null:
+		var origin := shown.to_global(Vector3(0.025, 0.105, -0.02))
+		return {"pos": origin, "right": shown.global_basis.x}
+	return {"pos": camera.global_position + camera.global_basis.x * 0.24 - camera.global_basis.z * 0.35, "right": camera.global_basis.x}
+
+
 func _pose_firearm(delta: float) -> void:
 	var long_gun := Items.is_long_firearm(_held_item)
 	var speed := Vector2(velocity.x, velocity.z).length() if local_controlled else _remote_speed
 	var walk := clampf(speed / walk_speed, 0.0, 1.0)
 	_firearm_sway = fposmod(_firearm_sway + delta * 9.5 * walk, TAU)
-	_firearm_recoil_kick = move_toward(_firearm_recoil_kick, 0.0, delta * 5.2)
-	_firearm_slide_kick = move_toward(_firearm_slide_kick, 0.0, delta * 11.0)
-	_firearm_ads_blend = move_toward(_firearm_ads_blend, 1.0 if _firearm_ads_active else 0.0, delta * 11.0)
+	# Spring-damper recoil for snappy upward snap and elastic return
+	if delta > 0.0:
+		var dt_s := minf(delta, 0.05)
+		var spring_acc := -135.0 * _firearm_recoil_kick - 18.5 * _firearm_recoil_vel
+		_firearm_recoil_vel += spring_acc * dt_s
+		_firearm_recoil_kick = clampf(_firearm_recoil_kick + _firearm_recoil_vel * dt_s, -0.14, 1.45)
+		if absf(_firearm_recoil_kick) < 0.002 and absf(_firearm_recoil_vel) < 0.02:
+			_firearm_recoil_kick = 0.0
+			_firearm_recoil_vel = 0.0
+	_firearm_slide_kick = move_toward(_firearm_slide_kick, 0.0, delta * 13.5)
+	_firearm_draw_blend = move_toward(_firearm_draw_blend, 1.0, delta * 6.2)
+	_firearm_ads_blend = move_toward(_firearm_ads_blend, 1.0 if _firearm_ads_active else 0.0, delta * 12.0)
 
 	var bolt_phase := 0.0
 	if _firearm_bolt_elapsed >= 0.0:
@@ -891,7 +950,7 @@ func _pose_firearm(delta: float) -> void:
 		else:
 			bolt_phase = _firearm_bolt_elapsed / maxf(_firearm_bolt_duration, 0.01)
 
-	if local_controlled:
+	if local_controlled and not external_view:
 		var target_fov := _base_fov / _firearm_ads_zoom if _firearm_ads_active else _base_fov
 		camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 16.0, 0.0, 1.0))
 
@@ -918,13 +977,14 @@ func _pose_firearm(delta: float) -> void:
 		return
 	var hip_pos := Vector3(0.23, -0.22, -0.48) if long_gun else Vector3(0.24, -0.21, -0.44)
 	var ads_pos := Vector3(0.0, -0.145, -0.42) if long_gun else Vector3(0.0, -0.135, -0.38)
+	var draw_drop := (1.0 - smoothstep(0.0, 1.0, _firearm_draw_blend))
 	var feel_weight := 1.0 - _firearm_ads_blend
 	var pos := hip_pos.lerp(ads_pos, _firearm_ads_blend) + sway + _view_motion_offset * (0.55 * feel_weight)
-	pos += Vector3(0.0, -0.11 * reload_dip + 0.015 * _firearm_recoil_kick, 0.055 * _firearm_recoil_kick)
+	pos += Vector3(0.0, -0.11 * reload_dip - 0.14 * draw_drop + 0.018 * _firearm_recoil_kick, 0.062 * _firearm_recoil_kick + 0.05 * draw_drop)
 	var rot := Vector3(
-		0.11 * _firearm_recoil_kick - 0.38 * reload_dip,
+		0.14 * _firearm_recoil_kick - 0.38 * reload_dip - 0.42 * draw_drop,
 		0.0,
-		0.42 * reload_dip
+		0.42 * reload_dip + 0.18 * draw_drop
 	) + _view_motion_rot * (0.55 * feel_weight)
 	_view_item.transform = Transform3D(Basis.from_euler(rot), pos)
 	_animate_firearm_parts(_view_item, bolt_phase)

@@ -2,6 +2,7 @@ extends Node3D
 ## Local exploration camera and input adapter. Fishing and encounters own their cameras.
 const BUTTONS := {
 	JOY_BUTTON_A:KEY_E, JOY_BUTTON_B:KEY_Q, JOY_BUTTON_Y:KEY_M,
+	JOY_BUTTON_LEFT_SHOULDER:KEY_CTRL,
 	JOY_BUTTON_DPAD_UP:KEY_UP, JOY_BUTTON_DPAD_DOWN:KEY_DOWN,
 	JOY_BUTTON_DPAD_LEFT:KEY_H, JOY_BUTTON_DPAD_RIGHT:KEY_Z,
 	JOY_BUTTON_START:KEY_ESCAPE, JOY_BUTTON_BACK:KEY_TAB, JOY_BUTTON_RIGHT_STICK:KEY_SPACE
@@ -57,9 +58,9 @@ func adapt_event(event: InputEvent) -> InputEvent:
 	pad_id = event.device
 	pad = true
 	var b: int = event.button_index
-	if b in [JOY_BUTTON_X,JOY_BUTTON_RIGHT_SHOULDER,JOY_BUTTON_LEFT_SHOULDER]:
+	if b in [JOY_BUTTON_X,JOY_BUTTON_RIGHT_SHOULDER]:
 		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_RIGHT if b==JOY_BUTTON_LEFT_SHOULDER else MOUSE_BUTTON_LEFT
+		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = event.pressed
 		return click
 	if b in BUTTONS:
@@ -114,8 +115,8 @@ func _physics_process(dt: float) -> void:
 		facing = atan2(-body.velocity.x,-body.velocity.z)
 	body.camera_rig.rotation.y = camera.rotation.y
 	body.pitch_pivot.rotation.x = camera.rotation.x
-	body.swimming = body.position.y<-.48
-	body._update_locomotion_animation(speed,body.velocity.y,body.is_on_floor() or run.camp.on_crown or run.skiff.mode!=0)
+	body.swimming = body.position.y<-.48 and run.skiff.mode==0 and body.velocity.y<=.8
+	body._update_locomotion_animation(speed,body.velocity.y,body.is_on_floor() or run.camp.on_crown or (run.skiff.mode==1 and run.skiff.boat.is_over_deck(body.position)))
 	avatar.rotation.y = lerp_angle(avatar.rotation.y,facing,1.-exp(-dt*14.))
 	var fade := 0.
 	if external and camera.rotation.x<-.41:

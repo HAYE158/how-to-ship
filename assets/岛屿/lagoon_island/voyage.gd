@@ -85,7 +85,8 @@ func reset_view() -> void:
 
 
 func busy() -> bool:
-	return book.visible or fishing.mode!=0
+	var boat_busy: bool = fishing.mode == fishing.Mode.ROW if life.journey else fishing.mode != 0
+	return book.visible or boat_busy
 
 
 func _end_focus() -> void:
@@ -117,7 +118,7 @@ func action(event: InputEvent) -> bool:
 		return false
 	if fishing.action(event):
 		return true
-	if fishing.mode!=0:
+	if fishing.mode == fishing.Mode.ROW or (not life.journey and fishing.mode != 0):
 		return event is InputEventMouseMotion
 	if key==KEY_N:
 		book.toggle()

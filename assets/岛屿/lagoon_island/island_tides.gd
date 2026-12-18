@@ -16,7 +16,9 @@ var crab: Node3D
 var start := LAKE
 var bank := BANK
 var plume: Node3D
+var dome: MeshInstance3D
 var spouts: Array[Node3D] = []
+var spout_meta: Array[Dictionary] = []
 var ripples: Array[Node3D] = []
 var foam: MultiMesh
 var lake: MultiMesh
@@ -25,6 +27,7 @@ var seeds := PackedVector3Array()
 var light: OmniLight3D
 var scatter := 0.
 var shake := 0.
+var aftermath := 0.
 var night_was := false
 var beat := -1
 var neutral_goal := BANK
@@ -46,11 +49,27 @@ func setup(owner_run) -> void:
 		seeds.append(center+Vector3(cos(i*2.4),0,sin(i*2.4))*spread*sqrt(rng.randf()))
 	plume = host.art.anchor(self)
 	foam = _particles(112,.09,Color("ddfff9"),plume)
-	for i in 5:
+	dome = host.art.shape(plume,Vector3.ZERO,Vector3(1.4,.12,1.4),"80e7ef",0)
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dome.hide()
+	for i in 6:
 		ripples.append(host.art.circle(plume,Vector3.ZERO,1.,"88fff3" if i%2 else "cffff5"))
+	var breach_rng := RandomNumberGenerator.new()
+	breach_rng.seed = 4219
 	for i in 15:
-		var jet: Node3D = host.art.shape(plume,Vector3.ZERO,Vector3.ONE,"80e7ef" if i%3 else "ddfff6",2)
+		var jet: Node3D = host.art.shape(plume,Vector3.ZERO,Vector3.ONE,"80e7ef" if i%3 else "ddfff6",0)
+		jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		spouts.append(jet)
+		var theta := TAU * float(i) / 15.0 + breach_rng.randf_range(-0.18, 0.18)
+		spout_meta.append({
+			"angle": theta,
+			"delay": breach_rng.randf_range(0.03, 0.24),
+			"life": breach_rng.randf_range(0.56, 0.78),
+			"peak_h": breach_rng.randf_range(2.6, 5.2),
+			"reach": breach_rng.randf_range(2.2, 4.9),
+			"width": breach_rng.randf_range(0.45, 0.92),
+			"spin": breach_rng.randf_range(-1.8, 1.8),
+		})
 	light = OmniLight3D.new()
 	light.omni_range = 9.
 	light.light_color = Color("7cdff5")
@@ -182,9 +201,12 @@ func _finish() -> void:
 		crab.queue_free()
 	crab = null
 	plume.hide()
+	if is_instance_valid(dome):
+		dome.hide()
 	stage = Stage.ABSENT
 	manual = false
 	shake = 0.
+	aftermath = 0.
 	age = 0.
 
 
@@ -287,6 +309,7 @@ func _display() -> void:
 	var u := minf(age,1.) if surfacing else age/5.
 	var force := sin(PI*u) if surfacing else smoothstep(0.,1.,u)
 	var size := .32+.68*force
+	var swell := smoothstep(0.62, 1.0, u) if not surfacing else (1.0 - smoothstep(0.18, 0.52, u)) * smoothstep(0.0, 0.16, u)
 	shake = (.018+.067*force)*(1.-smoothstep(.7,1.,u)) if surfacing else .035*force
 	light.light_energy = force*(6. if surfacing else .92)
 	if not surfacing:
@@ -294,22 +317,48 @@ func _display() -> void:
 		if pulse!=beat:
 			beat = pulse
 			host.tone(139-pulse*3,.21)
+	# Stage 1: Water dome swells upward before Crab splits it outward.
+	dome.visible = swell > 0.01
+	if dome.visible:
+		var dome_r := lerpf(1.45, 3.65, smoothstep(0.0, 0.45, u)) if surfacing else lerpf(1.1, 2.5, swell)
+		var dome_h := (1.42 * swell) if surfacing else (0.72 * swell)
+		dome.position = Vector3(0.0, dome_h * 0.34 - 0.12, 0.0)
+		dome.scale = Vector3(dome_r, maxf(0.08, dome_h), dome_r)
+		dome.transparency = clampf(0.18 + 0.65 * (1.0 - swell), 0.15, 0.92)
+	# Concentric ripples push outward from the breach origin.
 	for i in ripples.size():
-		var f := fmod(age*(1.28 if surfacing else .62)+.2*i,1.)
-		var r := (.17+f*5.7)*size
+		var f := fmod(age*(1.35 if surfacing else .62)+float(i)/float(ripples.size()),1.)
+		var r := (.28+f*(7.8 if surfacing else 5.2))*maxf(size, 0.45)
 		ripples[i].position.y = .036+.03*sin(i+age*6.)
 		ripples[i].scale = Vector3(r,.43,r)
-		ripples[i].visible = f<.92
+		ripples[i].transparency = clampf(smoothstep(0.45, 0.98, f), 0.0, 1.0)
+		ripples[i].visible = f<.96
+	# Stage 2: Staggered ballistic plumes displaced away from the emerging shell, fracturing as they fall.
+	var lunge_dir := (bank - start).slide(Vector3.UP)
+	lunge_dir = lunge_dir.normalized() if lunge_dir.length_squared() > 0.01 else Vector3.FORWARD
 	for i in spouts.size():
 		var spout := spouts[i]
-		spout.visible = surfacing
 		if not surfacing:
+			spout.visible = false
 			continue
-		var theta := i*2.4
-		var h := (.05+force*(5.6+2.58*cos(i*1.46)))
-		spout.position = Vector3(cos(theta)*.87,h*.42-.3,sin(theta)*.87)
-		spout.scale = Vector3(1.26,h,1.26)
-		spout.rotation = Vector3(.44*sin(theta),0,-.44*cos(theta))
+		var meta: Dictionary = spout_meta[i]
+		var lu := clampf((u - float(meta.delay)) / float(meta.life), 0.0, 1.0)
+		spout.visible = lu > 0.0 and lu < 1.0
+		if not spout.visible:
+			continue
+		var radial := Vector3(cos(float(meta.angle)), 0.0, sin(float(meta.angle)))
+		# Push plumes outward around the emerging body, skewed slightly ahead/side of the crab's lunge.
+		var push_dir := (radial + lunge_dir * 0.28).normalized()
+		var arc_h := 4.0 * lu * (1.0 - lu) * float(meta.peak_h)
+		var horiz := 1.28 + float(meta.reach) * pow(lu, 0.78)
+		var stretch := lerpf(1.65, 0.42, smoothstep(0.25, 0.95, lu))
+		var spread_w := float(meta.width) * lerpf(0.62, 1.38, lu) * (1.0 - 0.55 * smoothstep(0.65, 1.0, lu))
+		spout.position = push_dir * horiz + Vector3.UP * (arc_h - 0.18)
+		spout.scale = Vector3(spread_w, maxf(0.18, float(meta.width) * stretch * (1.0 + 0.65 * (1.0 - lu))), spread_w)
+		var lean := 0.22 + 0.95 * lu
+		spout.rotation = Vector3(lean * push_dir.z, float(meta.angle) + float(meta.spin) * lu, -lean * push_dir.x)
+		spout.transparency = clampf(0.08 + 0.88 * smoothstep(0.55, 1.0, lu), 0.08, 0.96)
+	# Fine spray droplets arcing and raining down.
 	foam.visible_instance_count = int(112*size)
 	for i in foam.visible_instance_count:
 		var a := i*2.4
@@ -318,14 +367,43 @@ func _display() -> void:
 		var p := x*(.17+size*3.3*absf(sin(i*14.6)))
 		p.y = sin(f*PI)*(.12+.38*size)
 		if surfacing:
-			p = x*(.14+u*(3.+2.51*sin(i*.74)))
-			p.y = force*(4.2+3.22*sin(i*2.28))
+			var d_delay := fmod(float(i) * 0.037, 0.24)
+			var du := clampf((u - d_delay) / 0.76, 0.0, 1.0)
+			var out_dir := (x + lunge_dir * 0.22).normalized()
+			p = out_dir * (0.45 + du * (2.8 + 3.4 * absf(sin(i * 0.74))))
+			p.y = maxf(0.03, 4.0 * du * (1.0 - du) * (2.6 + 3.1 * absf(sin(i * 2.28))))
 		foam.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*(.21+size*1.15*sin(f*PI))),p))
 	if surfacing:
 		var peak := 1.7 if start.y>7. else 3.6
-		crab.position = start.lerp(bank,smoothstep(.15,1.,u))+Vector3.UP*(peak*sin(PI*u)-1.5*(1.-smoothstep(0.,.25,u)))
+		crab.position = start.lerp(bank,smoothstep(.18,1.,u))+Vector3.UP*(peak*sin(PI*smoothstep(.08,1.,u))-1.6*(1.-smoothstep(0.,.28,u)))
 		crab.rotation.y = atan2(start.x-bank.x,start.z-bank.z)
-		crab.rotation.x = -.36*force
+		crab.rotation.x = -.42*sin(PI*smoothstep(.05,.85,u))
+
+
+func _display_aftermath(dt: float) -> void:
+	aftermath = maxf(0.0, aftermath - dt)
+	var fade := aftermath / 1.35
+	if fade <= 0.001:
+		plume.hide()
+		return
+	dome.visible = false
+	for spout in spouts:
+		spout.visible = false
+	light.light_energy = 1.2 * fade * fade
+	var elapsed_after := 1.35 - aftermath
+	for i in ripples.size():
+		var f := clampf(elapsed_after * 0.72 + float(i) * 0.14, 0.0, 1.0)
+		var r := 2.4 + f * 8.6
+		ripples[i].position.y = 0.036
+		ripples[i].scale = Vector3(r, 0.38, r)
+		ripples[i].transparency = clampf(1.0 - fade * (1.0 - f * 0.65), 0.12, 1.0)
+		ripples[i].visible = fade > 0.05
+	foam.visible_instance_count = int(48.0 * fade)
+	for i in foam.visible_instance_count:
+		var a := i * 2.4
+		var rad := 2.2 + elapsed_after * (2.4 + 1.6 * absf(sin(i * 0.7)))
+		var drop_y := maxf(0.03, (1.4 * fade * fade) * absf(sin(i * 1.9 + elapsed_after * 3.0)))
+		foam.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * (0.28 * fade)), Vector3(cos(a) * rad, drop_y, sin(a) * rad)))
 
 
 func tick(dt: float) -> void:
@@ -353,7 +431,7 @@ func tick(dt: float) -> void:
 		if stage==Stage.WARNING and age>=5.:
 			_breach()
 		elif stage==Stage.SURGE and age>=1.:
-			plume.hide()
+			aftermath = 1.35
 			shake = 0.
 			age = 0.
 			recover = 0.
@@ -362,7 +440,9 @@ func tick(dt: float) -> void:
 				host._begin(1)
 			else:
 				stage = Stage.ROAM
-	elif stage==Stage.ROAM:
+	elif aftermath > 0.0:
+		_display_aftermath(dt)
+	if stage==Stage.ROAM:
 		_roam(dt)
 	host.cam.h_offset = shake*sin(host.elapsed*64.)
 	host.cam.v_offset = shake*cos(host.elapsed*48.)

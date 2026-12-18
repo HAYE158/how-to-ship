@@ -331,7 +331,7 @@ func _living(dt: float) -> void:
 	target = {}
 	for f in creatures.duplicate():
 		var model: Node3D = f.node
-		if f.ship and run.skiff.mode==2:
+		if f.ship and (run.skiff.mode==2 or run.skiff.boat.sunk):
 			_remove(f)
 			continue
 		f.clock += dt

@@ -84,8 +84,13 @@ func scan() -> void:
 		var trip = run.map.voyage
 		if not trip.book.owned[0]:
 			offer(trip.chest,trip.chest.position,2.51,.82,"chest",null,"打开宝箱")
-		if run.data.boat and run._near(run.PIER,2.24):
-			offer(run.skiff.boat,run.skiff.boat.position,5.,2.4,"boat",null,"登上木舟")
+		if not run.skiff.boat.sunk and run.skiff.is_near_boat_hull(run.body.position):
+			if not run.data.boat:
+				offer(run.skiff.boat,run.skiff.boat.position,6.2,3.2,"boat",null,"未解锁木舟")
+			elif run.skiff.is_water_climb(run.body.position):
+				offer(run.skiff.boat,run.skiff.boat.position,6.2,3.2,"boat",null,"爬回木舟")
+			else:
+				offer(run.skiff.boat,run.skiff.boat.position,6.2,3.2,"boat",null,"登上木舟")
 	if winner.get("kind")=="camp":
 		run.camp.focus = winner.data
 	if winner.get("node")==current and is_instance_valid(current):
@@ -106,6 +111,8 @@ func use() -> bool:
 	var choice := winner
 	var obj = choice.data
 	clear()
+	if choice.kind in ["chest", "boat"]:
+		return false
 	if not is_instance_valid(choice.node) or not choice.node.is_visible_in_tree() or choice.node.is_queued_for_deletion() or not run.in_sight(choice.point,choice.reach,choice.radius):
 		return true
 	match choice.kind:

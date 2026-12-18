@@ -22,6 +22,9 @@ class FirearmCrosshair extends Control:
 	var hit_timer := 0.0
 	var hit_headshot := false
 	var instant_timer := 0.0
+	var tide_charged := false
+	var boss_open_ring := false
+	var ricochet_timer := 0.0
 
 	func _process(delta: float) -> void:
 		var dirty := false
@@ -31,6 +34,9 @@ class FirearmCrosshair extends Control:
 		if instant_timer > 0.0:
 			instant_timer = maxf(0.0, instant_timer - delta)
 			dirty = true
+		if ricochet_timer > 0.0:
+			ricochet_timer = maxf(0.0, ricochet_timer - delta)
+			dirty = true
 		if dirty:
 			queue_redraw()
 
@@ -38,25 +44,35 @@ class FirearmCrosshair extends Control:
 		var c := size * 0.5
 		var gap := clampf(spread_px, 4.0, 96.0)
 		var len_px := 9.0
-		var main_col := Color("#9ce8d3") if settled else Color("#eef9ed")
+		var main_col := Color("#74f7ff") if tide_charged else (Color("#9ce8d3") if settled else Color("#eef9ed"))
 		var outline := Color(0.06, 0.10, 0.12, 0.85)
+		if boss_open_ring:
+			draw_arc(c, maxf(gap + len_px + 5.0, 22.0), 0.0, TAU, 48, Color("#9edfc3"), 2.4, true)
 		var dirs := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
 		for d: Vector2 in dirs:
 			var p0 := c + d * gap
 			var p1 := c + d * (gap + len_px)
 			draw_line(p0, p1, outline, 4.0, true)
 			draw_line(p0, p1, main_col, 2.0, true)
-		draw_circle(c, 1.6, main_col)
+		draw_circle(c, 2.1 if tide_charged else 1.6, main_col)
 
 		if hit_timer > 0.0:
 			var alpha := clampf(hit_timer / 0.18, 0.0, 1.0)
 			var hcol := Color(1.0, 0.86, 0.35, alpha) if hit_headshot else Color(0.95, 0.98, 0.94, alpha)
-			var s := 11.0 if hit_headshot else 7.5
+			var s := 12.5 if hit_headshot else 7.5
 			var inner := 3.5
-			var width := 2.8 if hit_headshot else 2.0
+			var width := 3.0 if hit_headshot else 2.0
 			for diag: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 				var dn := diag.normalized()
 				draw_line(c + dn * inner, c + dn * s, hcol, width, true)
+			if hit_headshot:
+				draw_arc(c, 13.0 + (1.0 - alpha) * 8.0, 0.0, TAU, 28, Color(1.0, 0.86, 0.35, alpha * 0.65), 1.8, true)
+		elif ricochet_timer > 0.0:
+			var ralpha := clampf(ricochet_timer / 0.16, 0.0, 1.0)
+			var rcol := Color(0.70, 0.78, 0.82, ralpha)
+			for diag: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				var dn := diag.normalized()
+				draw_line(c + dn * 5.0, c + dn * 8.5, rcol, 1.8, true)
 
 
 class SniperScopeOverlay extends Control:

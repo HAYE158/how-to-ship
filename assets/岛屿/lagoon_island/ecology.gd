@@ -306,6 +306,21 @@ func collect(site: Site = null, picked: MeshInstance3D = null) -> bool:
 	return true
 
 
+func knock_fruit(site: Site, fruit: MeshInstance3D) -> Vector3:
+	if site == null or fruit == null or not is_instance_valid(fruit) or not site.fruits.has(fruit):
+		return Vector3.INF
+	var pos := fruit.global_position
+	site.fruits.erase(fruit)
+	fruit.queue_free()
+	if site.fruits.is_empty():
+		if site.loose:
+			sites.erase(site)
+		elif not site.special:
+			site.cooldown = Items.FOOD[site.item].regrow
+	_aim()
+	return pos
+
+
 func receive(item: int) -> bool:
 	if journey:
 		if not journey.bag.receive(item):

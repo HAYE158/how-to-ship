@@ -16,11 +16,11 @@
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 动物 | 14 | 12 | 32758 | 1339.6 | 0 | 0 | 0 | 1 | 12 |
 | beach_crab | 1 | 1 | 2633 | 136.8 | 0 | 0 | 0 | 0 | 0 |
-| 道具 | 17 | 16 | 13248 | 1105.7 | 0 | 5 | 4 | 0 | 16 |
+| 道具 | 17 | 16 | 13248 | 1107.2 | 0 | 5 | 4 | 0 | 16 |
 | 船 | 5 | 4 | 11146 | 583.9 | 0 | 0 | 0 | 0 | 4 |
 | 角色 | 6 | 5 | 13772 | 496.3 | 0 | 1 | 0 | 0 | 5 |
 | 营地 | 2 | 2 | 3122 | 170.8 | 0 | 0 | 0 | 0 | 2 |
-| **合计** | **45** | **40** | **76679** | **3833.1** | **0** | **6** | **4** | **1** | **39** |
+| **合计** | **45** | **40** | **76679** | **3834.6** | **0** | **6** | **4** | **1** | **39** |
 
 ## 2. 全量资产明细
 
@@ -51,7 +51,7 @@
 | 道具 | `assets/道具/folding_knife.tscn` | 100.0 | 884 | 15 / 0 | 2 | 512x512(melee_weapons_albedo.png) | 无 | 无LOD |
 | 道具 | `assets/道具/fox_meat.tscn` | 42.0 | 336 | 1 / 0 | 1 | 48x16(fox_meat.tscn::ImageTexture_qu6pa) | 无 | 贴图问题, 无LOD |
 | 道具 | `assets/道具/knife_preview.tscn` | 4.9 | 10482 | 59 / 3 (+1) | 9 | Shader(dockhand_skin.gdshader), 512x512(melee_weapons_albedo.png) | 无 | 预览场景 |
-| 道具 | `assets/道具/pistol.tscn` | 20.8 | 172 | 2 / 0 | 1 | 256x256(firearms_albedo.png) | 无 | PBR偏离, 无LOD |
+| 道具 | `assets/道具/pistol.tscn` | 22.3 | 172 | 2 / 0 | 1 | 256x256(firearms_albedo.png) | 无 | PBR偏离, 无LOD |
 | 道具 | `assets/道具/raccoon_meat.tscn` | 42.0 | 336 | 1 / 0 | 1 | 48x16(raccoon_meat.tscn::ImageTexture_jqc5i) | 无 | 贴图问题, 无LOD |
 | 道具 | `assets/道具/rifle.tscn` | 28.3 | 244 | 1 / 0 | 1 | 256x256(firearms_albedo.png) | 无 | PBR偏离, 无LOD |
 | 道具 | `assets/道具/sniper.tscn` | 53.1 | 464 | 2 / 0 | 1 | 256x256(firearms_albedo.png) | 无 | PBR偏离, 无LOD |
@@ -150,7 +150,7 @@ _无纯原生几何体占位资产。_
 | 道具 | `assets/道具/fishing_bobber.tscn` | 816 | 29.7 | 低面可暂缓，同屏成群时建议 LOD/MultiMesh |
 | 道具 | `assets/道具/folding_knife.tscn` | 884 | 100.0 | 低面可暂缓，同屏成群时建议 LOD/MultiMesh |
 | 道具 | `assets/道具/fox_meat.tscn` | 336 | 42.0 | 极低面可免 LOD |
-| 道具 | `assets/道具/pistol.tscn` | 172 | 20.8 | 极低面可免 LOD |
+| 道具 | `assets/道具/pistol.tscn` | 172 | 22.3 | 极低面可免 LOD |
 | 道具 | `assets/道具/raccoon_meat.tscn` | 336 | 42.0 | 极低面可免 LOD |
 | 道具 | `assets/道具/rifle.tscn` | 244 | 28.3 | 极低面可免 LOD |
 | 道具 | `assets/道具/sniper.tscn` | 464 | 53.1 | 低面可暂缓，同屏成群时建议 LOD/MultiMesh |

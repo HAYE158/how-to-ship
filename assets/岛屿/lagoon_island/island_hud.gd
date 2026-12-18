@@ -1,6 +1,7 @@
 extends Control
 const Icons := preload("res://scripts/prototype/shore_hotbar.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const INK := Color("102f30f2")
 const PINE := Color("1d4849")
 const LEAF := Color("9edfc3")
@@ -64,6 +65,22 @@ func _player() -> void:
 		_say(Vector2(57,152),"眩晕" if run.fauna.stun>0. else "中毒  %d 秒"%ceili(run.fauna.poison),18,Color("c3ff9e"))
 	if run.breath<10.:
 		_bar(Vector2(55,140),290,run.breath*.1,LEAF)
+	if run.op.active:
+		var op_x: float = size.x - 406. if run.duel.kind >= 0 else mid.x - 184.
+		_box(Rect2(op_x,26,368,36),Color("63380ad8"),12,GOLD)
+		_center(Vector2(op_x + 184.,44),"OP 测试模式  ·  存档已隔离  (小键盘 *)",17,GOLD,352.)
+	if d.boat and (run.skiff.mode!=0 or run.skiff.boat.sunk or run.body.position.distance_to(run.skiff.boat.position)<9.0 or run._near(run.PIER,4.0)):
+		var hull_y := 156. if run.breath<10. else 132.
+		var boat: Canoe = run.skiff.boat
+		_box(Rect2(38,hull_y,325,58),INK,16,RED if boat.sunk or boat.is_critical_hull() else Color("75ab9566"))
+		if boat.sunk:
+			_say(Vector2(58,hull_y+29),"木舟已沉  ·  回栈桥按 E 重召",18,RED)
+		else:
+			var ratio: float = boat.hull_ratio()
+			var tint: Color = RED if boat.is_critical_hull() else (GOLD if ratio<=0.5 else LEAF)
+			var tag: String = "木舟濒沉  %d / %d" if boat.is_critical_hull() else "木舟耐久  %d / %d"
+			_say(Vector2(58,hull_y+21),tag%[ceili(boat.hull),roundi(boat.max_hull)],17,tint)
+			_bar(Vector2(58,hull_y+43),285,ratio,tint,7.)
 	var pack = run.bag
 	var id: int = pack.current_bait()
 	if (d.pole or pack.overflow) and run.skiff.mode!=2:
@@ -81,14 +98,27 @@ func _player() -> void:
 		_say(Vector2(198,size.y-75),"B  行囊",18,LEAF)
 		if d.dash:
 			_bar(Vector2(56,size.y-49),232,1.-run.recharge/1.48,LEAF,3.)
-		if pack.overflow and run.life.selected<0:
-			var y := size.y-(222. if d.charm and d.boat and pack.held()==Items.Id.PISTOL else 164.)
-			_box(Rect2(40,y,265,46),INK,14)
-			_say(Vector2(62,y+22),"临时手持    Q  放下",18,GOLD)
-	if d.charm and d.boat and pack.held()==Items.Id.PISTOL:
-		_box(Rect2(40,size.y-164,265,48),INK,14)
-		var status := "生效 %.1f 秒"%run.tide_charge if run.tide_charge>0. else ("恢复 %.1f 秒"%run.tide_ready if run.tide_ready>0. else "已就绪")
-		_say(Vector2(62,size.y-141),"R   潮印    "+status,18,GOLD if run.tide_charge>0. else LEAF)
+		var stack_y := size.y - 164.
+		if pack.held() == Items.Id.PISTOL:
+			var sa = run.sidearm
+			var low_ammo: bool = sa.mag <= 3 and not sa.is_reloading()
+			_box(Rect2(40, stack_y, 265, 48), INK, 14, RED if low_ammo else (Color("6cfaff") if run.tide_charge > 0. else Color.TRANSPARENT))
+			if sa.is_reloading():
+				_say(Vector2(62, stack_y + 18), "换弹中 ...", 17, GOLD)
+				_bar(Vector2(62, stack_y + 37), 220, sa.reload_ratio(), GOLD, 5.)
+			else:
+				_say(Vector2(62, stack_y + 24), "弹匣  %d / ∞" % sa.mag, 19, RED if low_ammo else PAPER)
+				var sub := "瞄准中" if sa.ads_held else ("R 换弹" if sa.mag < sa.config.mag_size and not (d.charm and d.boat and run.tide_ready <= 0.) else "右键瞄准")
+				_say(Vector2(182, stack_y + 24), sub, 16, LEAF if not sa.ads_held else GOLD)
+			stack_y -= 56.
+		if d.charm and d.boat and pack.held() == Items.Id.PISTOL:
+			_box(Rect2(40, stack_y, 265, 48), INK, 14, Color("6cfaff") if run.tide_charge > 0. else Color.TRANSPARENT)
+			var status := "生效 %.1f 秒" % run.tide_charge if run.tide_charge > 0. else ("恢复 %.1f 秒" % run.tide_ready if run.tide_ready > 0. else "已就绪")
+			_say(Vector2(62, stack_y + 24), "R   潮印    " + status, 18, Color("74f7ff") if run.tide_charge > 0. else LEAF)
+			stack_y -= 56.
+		if pack.overflow and run.life.selected < 0:
+			_box(Rect2(40, stack_y, 265, 46), INK, 14)
+			_say(Vector2(62, stack_y + 22), "临时手持    Q  放下", 18, GOLD)
 	if run.duel.kind<0:
 		_box(Rect2(size.x-434,34,396,88),INK,22,Color("75ab9566"))
 		_gem(Vector2(size.x-396,77),17,GOLD)
@@ -139,21 +169,35 @@ func _fight() -> void:
 	var accent := RED if danger else (LEAF if boss.phase==boss.Phase.OPEN else GOLD)
 	_box(Rect2(mid.x-103,154,206,44),INK,17,accent)
 	_center(Vector2(mid.x,176),boss.text,21,accent)
-	var focus := mid+Vector2(0,5)
-	draw_arc(focus,16,0,TAU,32,Color("fffde4ac"),2.,true)
-	draw_circle(focus,3.,accent)
-	if boss.strike_mark>0.:
-		for i in 4:
-			var d := Vector2.RIGHT.rotated(PI*.25+i*PI*.5)
-			draw_line(focus+d*7,focus+d*(18+boss.strike_mark*62),GOLD if boss.flash>0 else PAPER,3,true)
+	var pistol_active: bool = run.bag.held() == Items.Id.PISTOL and run.skiff.mode != 2
+	if not pistol_active:
+		var focus := mid+Vector2(0,5)
+		draw_arc(focus,16,0,TAU,32,Color("fffde4ac"),2.,true)
+		draw_circle(focus,3.,accent)
+		if boss.strike_mark>0.:
+			for i in 4:
+				var d := Vector2.RIGHT.rotated(PI*.25+i*PI*.5)
+				draw_line(focus+d*7,focus+d*(18+boss.strike_mark*62),GOLD if boss.flash>0 else PAPER,3,true)
+		if boss.phase==boss.Phase.OPEN:
+			draw_arc(mid,23.,0.,TAU,48,LEAF,2.5,true)
 	if boss.hurt>0.:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(.87,.14,.06,boss.hurt*.53))
-	if boss.phase==boss.Phase.OPEN:
-		draw_arc(mid,23.,0.,TAU,48,LEAF,2.5,true)
+
+
+func _row_step() -> float:
+	return 52. if run.choices.size()>7 else 68.
+
+
+func _row_height() -> float:
+	return 44. if run.choices.size()>7 else 58.
+
+
+func _header_pad() -> float:
+	return 128. if run.choices.size()>7 else 145.
 
 
 func panel_rect() -> Rect2:
-	var h: float = 190.+run.choices.size()*68.
+	var h: float = (_header_pad()+34.)+run.choices.size()*_row_step()
 	return Rect2(mid-Vector2(334,h*.5),Vector2(668,h))
 
 
@@ -162,33 +206,38 @@ func close_area() -> Rect2:
 
 
 func at(p: Vector2) -> int:
-	var rel := p-panel_rect().position-Vector2(36,145)
-	if rel.x<0. or rel.x>596. or rel.y<0. or rel.y>=68.*run.choices.size() or fmod(rel.y,68.)>58.:
+	var step := _row_step()
+	var rh := _row_height()
+	var rel := p-panel_rect().position-Vector2(36,_header_pad())
+	if rel.x<0. or rel.x>596. or rel.y<0. or rel.y>=step*run.choices.size() or fmod(rel.y,step)>rh:
 		return -1
-	return floori(rel.y/68.)
+	return floori(rel.y/step)
 
 
 func _panel() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("061e2595"))
 	var r := panel_rect()
 	var p := r.position
+	var step := _row_step()
+	var rh := _row_height()
+	var compact: bool = run.choices.size()>7
 	_box(Rect2(p+Vector2(0,12),r.size),Color("051b2252"),29)
 	_box(r,INK,29,Color("779b87"))
-	draw_arc(p+Vector2(63,60),22,0,TAU,40,GOLD,2,true)
-	_gem(p+Vector2(63,60),15,GOLD)
-	_say(p+Vector2(111,59),run.title,32)
-	_say(p+Vector2(42,110),run.subtitle,20,LEAF)
+	draw_arc(p+Vector2(63,56 if compact else 60),22,0,TAU,40,GOLD,2,true)
+	_gem(p+Vector2(63,56 if compact else 60),15,GOLD)
+	_say(p+Vector2(111,55 if compact else 59),run.title,28 if compact else 32)
+	_say(p+Vector2(42,99 if compact else 110),run.subtitle,18 if compact else 20,LEAF)
 	var x := close_area().get_center()
 	for d in [Vector2(9,9),Vector2(-9,9)]:
 		draw_line(x-d,x+d,PAPER,2,true)
 	for i in run.choices.size():
 		var entry: Array = run.choices[i]
-		var pos := p+Vector2(36,145+i*68)
+		var pos := p+Vector2(36,_header_pad()+i*step)
 		var picked: bool = i==run.index
 		var c := INK if picked else PAPER
-		_box(Rect2(pos,Vector2(596,58)),GOLD if picked else PINE,14)
-		_say(pos+Vector2(24,28),entry[0],22,c)
-		_say(pos+Vector2(318,28),entry[1],20,INK if picked else LEAF,250,HORIZONTAL_ALIGNMENT_RIGHT)
+		_box(Rect2(pos,Vector2(596,rh)),GOLD if picked else PINE,12 if compact else 14)
+		_say(pos+Vector2(22,rh*.49),entry[0],19 if compact else 22,c)
+		_say(pos+Vector2(300,rh*.49),entry[1],17 if compact else 20,INK if picked else LEAF,270,HORIZONTAL_ALIGNMENT_RIGHT)
 
 
 func _draw() -> void:
@@ -201,16 +250,22 @@ func _draw() -> void:
 	_player()
 	if run.duel.kind>=0:
 		_fight()
-	elif run.prompt!="" and run.page=="" and run.speech_left<=0.:
+	var boat_prompt: bool = run.prompt in ["爬回木舟","登上木舟","掌舵","掌舵 · Q 上岸","停舟","停舟 · Q 上岸","重新召出木舟"]
+	if (run.duel.kind<0 or (run.data.boat and boat_prompt)) and run.prompt!="" and run.page=="" and run.speech_left<=0.:
 		var tag := "A" if run.controls.pad else "E"
 		if run.angling.phase!=0 or run.prompt=="深海抛竿":
 			tag = "X" if run.controls.pad else "左键"
 		if run.prompt=="等待浮标":
 			tag = "···"
 		var point := mid+Vector2(0,223)
-		_box(Rect2(point-Vector2(121,27),Vector2(242,54)),INK,18)
-		_center(point+Vector2(-77,0),tag,19,GOLD)
-		_center(point+Vector2(23,0),run.prompt,21,PAPER)
+		var w := 310. if run.prompt.length()>6 else 242.
+		_box(Rect2(point-Vector2(w*.5,27),Vector2(w,54)),INK,18)
+		_center(point+Vector2(-w*.34,0),tag,19,GOLD,84.)
+		_center(point+Vector2(24,0),run.prompt,20,PAPER,w-88.)
+	elif run.skiff.mode==1 and run.duel.kind<0 and run.page=="" and run.speech_left<=0.:
+		var hint_p := mid+Vector2(0,223)
+		_box(Rect2(hint_p-Vector2(210,22),Vector2(420,44)),INK,16)
+		_center(hint_p,"WASD 甲板走动  ·  空格跳水  ·  船尾按 E 掌舵",17,LEAF,400.)
 	if run.cooldown_hint>0.:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(.86,.16,.1,run.cooldown_hint*.57))
 	if run.page=="" and run.speech_left>0.:
@@ -231,7 +286,9 @@ func _draw() -> void:
 		_bar(mid+Vector2(-81,-59),162,float(fish.hp)/fish.max,LEAF,6.)
 	if run.page!="":
 		_panel()
-	if run.duration>0. or run.state.io_issue:
+	if run.duration>0. or run.state.io_issue or run.state.write_locked:
+		var msg: String = run.note if run.duration > 0. else ("存档异常只读 · 请按 Esc 管理槽位" if run.state.write_locked else "存档写入失败")
+		var w := clampf(msg.length() * 23. + 52., 418., size.x - 80.)
 		var p := Vector2(mid.x, size.y-75 if run.page!="" else size.y-230)
-		_box(Rect2(p-Vector2(209,25),Vector2(418,50)),INK,18)
-		_center(p,"存档写入失败" if run.state.io_issue else run.note,21,GOLD)
+		_box(Rect2(p-Vector2(w*.5,25),Vector2(w,50)),INK,18)
+		_center(p,msg,20 if w > 520. else 21,GOLD,w - 28.)

@@ -13,7 +13,10 @@ const PROFILE := {
 	"badger":[.42,71.,.51,176.], "shell":[.21,380.,.45,1447.],
 	"crab":[.34,128.,.47,686.], "shark":[.42,63.,.55,139.],
 	"break":[.59,57.,.78,0.], "crack":[.19,245.,.82,980.],
-	"pop":[.32,122.,.97,0.], "hook":[.24,309.,.55,1032.], "land":[1.36,49.,.39,0.],
+	"pop":[.36,136.,.98,0.], "pop_tide":[.44,158.,.96,620.],
+	"crit":[.16,1420.,.22,2140.], "reload_out":[.14,420.,.38,1680.],
+	"reload_in":[.19,560.,.42,2260.], "splash_small":[.22,210.,.88,0.],
+	"hook":[.24,309.,.55,1032.], "land":[1.36,49.,.39,0.],
 	"rotor":[1.,42.,.63,0.], "falls":[2.,0.,1.,0.]
 }
 var cache := {}
@@ -60,7 +63,28 @@ func _sample(key, version: int) -> AudioStreamWAV:
 		if key is String:
 			match key:
 				"pop":
-					wave = (1.5*white+.45*air)*exp(-92.*t)+(.82*sin(phase)+1.6*low)*exp(-18.*t)
+					var crack := (1.85 * white + 0.65 * air) * exp(-135. * t)
+					var body_thump := (1.15 * sin(phase * 1.05) + 1.55 * low) * exp(-22. * t)
+					var slide_t := maxf(0., t - .028)
+					var slide_click := 0.34 * sin(t * TAU * (2150. + float(version) * 90.)) * exp(-110. * slide_t) * smoothstep(.024, .031, t)
+					var sea_tail := (0.28 * air + 0.22 * low) * exp(-7.5 * t) * smoothstep(.02, .055, t)
+					wave = crack + body_thump + slide_click + sea_tail
+				"pop_tide":
+					var p_crack := (1.95 * white + 0.72 * air) * exp(-118. * t)
+					var p_thump := (1.25 * sin(phase * 0.92) + 1.65 * low) * exp(-17. * t)
+					var tide_ring := (0.62 * sin(t * TAU * lerpf(740., 330., smoothstep(0., .28, t))) + 0.32 * sin(t * TAU * 1120.)) * exp(-9.5 * t)
+					wave = p_crack + p_thump + tide_ring + 0.25 * air * exp(-6.5 * t)
+				"crit":
+					wave = (0.78 * sin(t * TAU * 1440.) + 0.52 * sin(t * TAU * 2160.) + 0.16 * air) * exp(-21. * t)
+				"reload_out":
+					var step_t := maxf(0., t - .045)
+					wave = (0.55 * sin(t * TAU * 480.) + 0.4 * air) * exp(-55. * t) + 0.45 * sin(t * TAU * 1650.) * exp(-85. * step_t) * smoothstep(.04, .052, t)
+				"reload_in":
+					var rack_t := maxf(0., t - .065)
+					wave = (0.62 * sin(t * TAU * 620.) + 0.36 * air) * exp(-48. * t) + (0.68 * sin(t * TAU * 2240.) + 0.35 * white) * exp(-62. * rack_t) * smoothstep(.058, .072, t)
+				"splash_small":
+					var plop := 0.72 * sin(t * TAU * lerpf(190., 460., smoothstep(0., .08, t))) * exp(-24. * t)
+					wave = plop + (0.78 * air + 0.45 * low) * exp(-12. * t)
 				"rotor":
 					var beat := pow(.5+.5*cos(t*TAU*17.),4.)
 					wave = (.19+.81*beat)*(.56*sin(t*TAU*42.)+1.13*low+.23*air)
@@ -86,7 +110,8 @@ func play_at(key, at: Vector3, db := -4., reach := 5.) -> AudioStreamPlayer3D:
 	var index := int(counter.get(key,0))
 	counter[key] = index+1
 	var speaker := AudioStreamPlayer3D.new()
-	speaker.stream = _sample(key,index%2)
+	var variants := 4 if (key is String and key in ["pop", "pop_tide"]) else 2
+	speaker.stream = _sample(key,index%variants)
 	speaker.position = at
 	speaker.unit_size = reach
 	speaker.max_distance = reach*8.
@@ -101,7 +126,7 @@ func _ready() -> void:
 	rng.seed = 397
 	if DisplayServer.get_name()!="headless":
 		play_at("falls",Vector3(-30.4,.8,3.36),-5.,7.)
-		for key in ["land","rotor","hook","break"]:
+		for key in ["land","rotor","hook","break","pop","pop_tide","crit","reload_out","reload_in","splash_small"]:
 			_sample(key,0)
 
 

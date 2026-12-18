@@ -1,6 +1,7 @@
 extends Node3D
 const ShoreZones := preload("res://scripts/prototype/shore_water_zones.gd")
 const Zone := preload("res://assets/水/water_zone.gd")
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 var water_zones := ShoreZones.new()
 var ecology := preload("ecology.gd").new()
 var trails := preload("exploration.gd").new()
@@ -54,6 +55,7 @@ const ROUTE := [Vector2(47.0, -1.0), Vector2(54.62,6.2), Vector2(51.0,7.5), Vect
 var waypoint := 0
 var trial: CharacterBody3D
 var trial_time := 0.0
+var _water_jump_cd := 0.0
 var frames := 0
 var started := 0
 var last_tick := 0
@@ -361,7 +363,9 @@ func _start_walk() -> void:
 		preview.skin_color = Color("ffbc89")
 		pilot.floor_snap_length = .36
 		pilot.floor_max_angle = deg_to_rad(49.)
-		pilot.collision_mask = 1
+		pilot.collision_mask = 1 | Canoe.HULL_LAYER | Canoe.SEAT_LAYER
+		pilot.platform_floor_layers = Canoe.HULL_LAYER
+		pilot.platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING
 		add_child(pilot)
 		walker = pilot
 	else:
@@ -382,8 +386,12 @@ func _new_body() -> CharacterBody3D:
 	collision.position.y = .89
 	body.add_child(collision)
 	body.position = Vector3(40, 1.98, -2.5)
+	body.collision_layer = 2
 	body.floor_snap_length = .36
 	body.floor_max_angle = deg_to_rad(49.)
+	body.collision_mask = 1 | Canoe.HULL_LAYER
+	body.platform_floor_layers = Canoe.HULL_LAYER
+	body.platform_on_leave = CharacterBody3D.PLATFORM_ON_LEAVE_DO_NOTHING
 	add_child(body)
 	return body
 
@@ -412,17 +420,28 @@ func _physics_process(delta: float) -> void:
 
 func _step(body: CharacterBody3D, vel: Vector3, delta: float, jump: bool) -> void:
 	var previous_y := body.position.y
-	var current := flow.current(body.position)
+	if body == walker:
+		_water_jump_cd = maxf(0.0, _water_jump_cd - delta)
+	var on_boat_deck: bool = campaign != null and body == walker and campaign.skiff.mode == 1
+	var current := Vector3.ZERO if on_boat_deck else flow.current(body.position)
 	if current.length_squared()>.001:
 		vel += current.limit_length(1.45)*.62
 	body.velocity.x = move_toward(body.velocity.x,vel.x,delta*22)
 	body.velocity.z = move_toward(body.velocity.z,vel.z,delta*22)
-	if body.position.y <= -.60:
-		body.velocity.y = (-.7-body.position.y)*4 + .24*sin(elapsed*2.34)
-	elif (body.is_on_floor() or (campaign and campaign.camp.on_crown)) and jump:
-		body.velocity.y = 6.6 if campaign else 5.15
+	var grounded_jump: bool = body.is_on_floor() or (campaign and campaign.camp.on_crown) or (on_boat_deck and campaign.skiff.boat.is_over_deck(body.position))
+	var in_water_jump: bool = not on_boat_deck and body.position.y <= -0.25 and body.velocity.y <= 1.5 and (body != walker or _water_jump_cd <= 0.0)
+	if jump and (grounded_jump or in_water_jump):
+		body.velocity.y = 6.6 if campaign else 5.5
+		if not grounded_jump and body == walker:
+			_water_jump_cd = 0.35
+	elif body.position.y <= -0.60 and not on_boat_deck:
+		var target_vy := (-0.7 - body.position.y) * 4.0 + 0.24 * sin(elapsed * 2.34)
+		if body.velocity.y <= maxf(1.2, target_vy):
+			body.velocity.y = move_toward(body.velocity.y, target_vy, delta * 22.0)
+		else:
+			body.velocity.y -= 15.0 * delta
 	else:
-		body.velocity.y -= 15.0*delta
+		body.velocity.y -= 15.0 * delta
 	body.move_and_slide()
 	if campaign and body==walker:
 		campaign.camp.land_on_crown(body,previous_y)

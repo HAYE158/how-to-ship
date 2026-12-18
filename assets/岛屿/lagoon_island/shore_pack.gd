@@ -32,28 +32,6 @@ func setup(host, layer: CanvasLayer) -> void:
 	life.journey = host
 	avatar = host.body
 	slots = life.slots
-	var inv: Dictionary = run.state.inventory
-	if inv.has("slots"):
-		slots.assign(inv.slots.map(func(id): return int(id)))
-		bait.items = PackedInt32Array(inv.bait)
-		bait.counts = PackedInt32Array(inv.counts)
-		bait.active = int(inv.active)
-		overflow = int(inv.get("overflow",0))
-		for raw: Array in inv.get("dropped",[]):
-			spawn(int(raw[0]),Vector3(raw[1],raw[2],raw[3]))
-	else:
-		var d: Dictionary = run.data
-		if d.pole:
-			slots[0] = I.ROD
-		if d.melee>=0:
-			slots[1] = run.Camp.SHOP_CATALOG[d.melee].item_id
-		if d.sidearm:
-			slots[2] = I.PISTOL
-		# Counts from v1 have no species information. Keep them as unprocessed camp stock.
-		d.sea += d.creel
-		d.land += d.game
-		d.creel = 0
-		d.game = 0
 	layer.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel._avatar.wear_outfit(preload("res://assets/角色/rain_vest.tscn"))
@@ -66,7 +44,45 @@ func setup(host, layer: CanvasLayer) -> void:
 		var dot: Node3D = run.art.shape(self,Vector3.ZERO,Vector3.ONE*.038,"fff7c1")
 		dot.hide()
 		preview.append(dot)
-	sync()
+	reload_from_state(false)
+
+
+func reload_from_state(should_commit := false) -> void:
+	for drop in drops.duplicate():
+		if is_instance_valid(drop.node):
+			drop.node.queue_free()
+	drops.clear()
+	throwing = -1.0
+	overflow = 0
+	previous_slot = -1
+	selected_id = -1
+	slots.fill(0)
+	bait.items.fill(0)
+	bait.counts.fill(0)
+	bait.active = -1
+	var inv: Dictionary = run.state.inventory
+	if inv.has("slots"):
+		slots.assign(inv.slots.map(func(id): return int(id)))
+		bait.items = PackedInt32Array(inv.bait)
+		bait.counts = PackedInt32Array(inv.counts)
+		bait.active = int(inv.active)
+		overflow = int(inv.get("overflow", 0))
+		for raw: Array in inv.get("dropped", []):
+			spawn(int(raw[0]), Vector3(raw[1], raw[2], raw[3]))
+	else:
+		var d: Dictionary = run.data
+		if d.pole:
+			slots[0] = I.ROD
+		if d.melee >= 0:
+			slots[1] = run.Camp.SHOP_CATALOG[d.melee].item_id
+		if d.sidearm:
+			slots[2] = I.PISTOL
+		# Counts from v1 have no species information. Keep them as unprocessed camp stock.
+		d.sea += d.creel
+		d.land += d.game
+		d.creel = 0
+		d.game = 0
+	sync(should_commit)
 
 
 func sync(commit := true) -> void:

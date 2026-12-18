@@ -6,12 +6,12 @@
     <title>叙事档案：《如何开船》剧情研讨与《浮士德》神话解构</title>
     <meta
       name="description"
-      content="《如何开船》轻文本剧情选型、开船玩法与难度流派 TTK 交互沙盒、方案 A 船长驾校与大师鸥魔导科技深潜，以及歌德《浮士德》与十六部中外经典名著叙事档案。"
+      content="《如何开船》轻文本剧情选型、开船玩法与难度流派 TTK / 载具耐久度拉表交互沙盒、方案 A 船长驾校与大师鸥魔导科技深潜，以及歌德《浮士德》与十六部中外经典名著叙事档案。"
     />
     <meta property="og:title" content="叙事档案：《如何开船》剧情研讨与《浮士德》神话解构" />
     <meta
       property="og:description"
-      content="《如何开船》轻文本剧情选型、TTK 交互沙盒、方案 A 深潜与十六部中外经典名著叙事参照。"
+      content="《如何开船》轻文本剧情选型、TTK 与载具耐久度交互沙盒、方案 A 深潜与十六部中外经典名著叙事参照。"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1025,6 +1025,113 @@ html.dark .seg-btn.is-active {
   font-size: 0.92rem;
   line-height: 1.72;
   color: var(--ink-primary);
+}
+
+/* ---------- Vehicle Hull Durability Matrix & Meter ---------- */
+.hull-meter-card {
+  padding: 16px 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+  margin-bottom: 20px;
+}
+
+.hull-meter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-bottom: 12px;
+}
+
+.hull-meter-track {
+  position: relative;
+  height: 22px;
+  border-radius: 4px;
+  display: flex;
+  overflow: visible;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.hull-zone {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #FFFFFF;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.hull-zone-crit {
+  background: var(--status-danger);
+  border-radius: 3px 0 0 3px;
+}
+
+.hull-zone-warn {
+  background: var(--accent-warm);
+}
+
+.hull-zone-safe {
+  background: var(--status-ok);
+  border-radius: 0 3px 3px 0;
+}
+
+.hull-bite-tick {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 2px;
+  background: var(--ink-primary);
+  pointer-events: none;
+}
+
+.hull-bite-tag {
+  position: absolute;
+  top: 26px;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.hull-meter-ticks-spacer {
+  height: 22px;
+}
+
+.hull-subhead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 28px 0 12px;
+}
+
+.hull-subhead h3 {
+  font-family: var(--font-serif);
+  font-size: 1.18rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin: 0;
+}
+
+.hull-chip {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  white-space: nowrap;
 }
 
 /* ---------- Dual-Tone 7:3 Matrix ---------- */
@@ -2043,8 +2150,8 @@ function renderOverview(container, ctx) {
       <div class="shortcut-grid" role="navigation" aria-label="快捷切换专题卷">
         <button type="button" class="shortcut-card" data-jump-route="sandbox">
           <span class="shortcut-idx">CHAPTER 02</span>
-          <span class="shortcut-title">玩法与 TTK 沙盒</span>
-          <span class="shortcut-desc">开船三大挂钩矩阵、简单/困难动态基线与纯船/人船/纯人/娱乐流交互推演。</span>
+          <span class="shortcut-title">玩法、TTK 与耐久沙盒</span>
+          <span class="shortcut-desc">开船三大挂钩矩阵、简单/困难动态 TTK、全五岛载具耐久度拉表与三头鲨咬船拆解。</span>
         </button>
         <button type="button" class="shortcut-card" data-jump-route="scheme-a">
           <span class="shortcut-idx">CHAPTER 03</span>
@@ -2207,6 +2314,78 @@ const PARTY_CONFIG = {
   2: { label: "双人搭档 (2P)", hpMult: 1.75, dpsMult: 1.85 },
   4: { label: "四人满编 (4P)", hpMult: 3.1, dpsMult: 3.4 }
 };
+const VEHICLE_TIERS = [
+  {
+    id: "surfboard",
+    short: "冲浪板",
+    name: "冲浪板（个人载具）",
+    stage: "1 岛 · Lv.1 营地商店",
+    isPersonal: true,
+    hullMult: 0,
+    threatScale: 1,
+    resummonCd: 30,
+    resummonLabel: "30s（PRD 个人载具）",
+    returnSec: 15,
+    penalty: "进深海直接沉没；不丢随身背包与武器",
+    role: "纯人流浅海高机动位移，不能用于深海船战"
+  },
+  {
+    id: "canoe",
+    short: "首岛木舟",
+    name: "首岛木舟（入门轻舟）",
+    stage: "1 岛 · 钳将军首胜 + Lv.1 小屋",
+    isPersonal: false,
+    hullMult: 1,
+    threatScale: 1,
+    resummonCd: 0,
+    resummonLabel: "0s（首岛单人）/ 30s（多人）",
+    returnSec: 28,
+    penalty: "回营重召重新划出海；无船仓不丢随身物品",
+    role: "无船炮，主打停船切枪与甲板走位（人船流雏形）"
+  },
+  {
+    id: "sailboat",
+    short: "单桅帆船",
+    name: "单桅帆船（首船）",
+    stage: "2 岛 · 满载追猎带",
+    isPersonal: false,
+    hullMult: 2.6,
+    threatScale: 1.35,
+    resummonCd: 120,
+    resummonLabel: "120s（PRD 硬护栏）",
+    returnSec: 22,
+    penalty: "清空本船未卸货渔获 + 120s 重召冷却",
+    role: "配船炮与船仓，困难模式前中期最稳开荒主力"
+  },
+  {
+    id: "ironclad",
+    short: "重装战船",
+    name: "重装战船 / 熔岩装甲车",
+    stage: "3–4 岛 · 异化礁与雾海",
+    isPersonal: false,
+    hullMult: 4.2,
+    threatScale: 1.75,
+    resummonCd: 120,
+    resummonLabel: "120s（PRD 硬护栏）",
+    returnSec: 24,
+    penalty: "清空本船未卸货 + 120s 冷却；支持残血冲锋自爆",
+    role: "高动量撞角破甲、弹射队友与残血主动自爆窗口"
+  },
+  {
+    id: "skyship",
+    short: "台风眼飞船",
+    name: "魔改升空战船（终局）",
+    stage: "5 岛 · 台风眼终战",
+    isPersonal: false,
+    hullMult: 5.6,
+    threatScale: 2.2,
+    resummonCd: 120,
+    resummonLabel: "120s（PRD 硬护栏）",
+    returnSec: 20,
+    penalty: "台风眼坠落回平台重召 + 120s 冷却",
+    role: "全载具借风升空，承接科技×魔导终局爆发"
+  }
+];
 function formatTime(sec) {
   const m = Math.floor(sec / 60);
   const s = Math.round(sec % 60);
@@ -2222,11 +2401,26 @@ function renderSandbox(container, ctx) {
     shipMult: 2.1,
     funMult: 2.3
   };
+  const hullState = {
+    scale: "demo",
+    vehicleId: "canoe",
+    canoeHull: 100,
+    heavyBite: 30,
+    cycleSec: 5.7,
+    dodgeRate: 70,
+    critPct: 25
+  };
+  let lastTtk = {
+    baseTtk: 300,
+    shipTtk: 143,
+    hybridTtk: 124
+  };
   container.innerHTML = `
     ${ctx.renderChapterBar([
     { href: "#sec-sandbox-hooks", label: "开船挂钩矩阵" },
     { href: "#sec-sandbox-flywheel", label: "探索动力飞轮" },
     { href: "#sec-sandbox-sim", label: "难度与流派 TTK 沙盒" },
+    { href: "#sec-sandbox-hull", label: "载具耐久拉表" },
     { href: "#sec-sandbox-guardrails", label: "五大流派护栏表" }
   ])}
 
@@ -2416,6 +2610,179 @@ function renderSandbox(container, ctx) {
       </figure>
     </section>
 
+    <section id="sec-sandbox-hull" class="section-block">
+      <div class="section-head">
+        <p class="kicker kicker-warm">VEHICLE HULL &amp; SURVIVABILITY MATRIX</p>
+        <h2 class="section-title">载具耐久度拉表与生存预算沙盒</h2>
+        <p class="section-intro">
+          船体耐久独立于 Boss 血量膨胀，采用与玩家生命（100）一致的直观标尺，以「可承受同级重咬次数（HTS）」锚定。支持在<strong>首岛 Demo 实机量纲</strong>（对标 <code>island_encounter.gd</code> 5.7s/轮、限时 112s）与<strong>正式版 TTK 沙盒联动</strong>（自动读取上方难度/人数/纯船与人船 TTK）间实时切换。
+        </p>
+      </div>
+
+      <div class="sandbox-grid">
+        <div class="panel panel-tint">
+          <div class="control-group">
+            <div class="control-row">
+              <span class="control-label">推演量纲模式</span>
+              <span id="hullScaleBadge" class="control-value">Demo 实机</span>
+            </div>
+            <div class="seg-bar" style="margin-bottom:0;">
+              <button type="button" class="seg-btn is-active" data-hull-scale="demo">首岛 Demo（三头鲨实机）</button>
+              <button type="button" class="seg-btn" data-hull-scale="formal">正式版（联动上方 TTK）</button>
+            </div>
+            <p class="slider-hint" id="hullScaleHint">当前按首岛重做预估战长 75s（限时 112s）推演；切换正式版将同步上方简单/困难 TTK。</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <span class="control-label">聚焦载具档位</span>
+              <span class="mono" style="font-size:0.76rem;color:var(--ink-muted);">亦可点下方拉表行切换</span>
+            </div>
+            <div class="seg-bar" style="margin-bottom:0;">
+              ${VEHICLE_TIERS.map(
+    (v) => `
+                  <button type="button" class="seg-btn ${v.id === hullState.vehicleId ? "is-active" : ""}" data-hull-vehicle="${v.id}">
+                    ${v.short}
+                  </button>`
+  ).join("")}
+            </div>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slCanoeHull">首岛木舟基准耐久</label>
+              <span id="valCanoeHull" class="control-value">100</span>
+            </div>
+            <input id="slCanoeHull" class="slider-input" type="range" min="60" max="160" step="10" value="100"/>
+            <p class="slider-hint">与玩家 100 HP 同量纲；后续帆船/重船按阶梯倍率同步拉表</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slHeavyBite">三头鲨重咬（右侧冲撞）船伤</label>
+              <span id="valHeavyBite" class="control-value">-30</span>
+            </div>
+            <input id="slHeavyBite" class="slider-input" type="range" min="15" max="50" step="5" value="30"/>
+            <p class="slider-hint">侧咬自动按 0.83×（默认 -25）、激流 0.33×（默认 -10）、浅水擦边 0.5× 联动</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slCycleSec">Boss 攻击循环周期</label>
+              <span id="valCycleSec" class="control-value">5.7 s / 轮</span>
+            </div>
+            <input id="slCycleSec" class="slider-input" type="range" min="4.0" max="9.0" step="0.1" value="5.7"/>
+            <p class="slider-hint">首岛代码实测 5.70s/轮（巡弋 1.66 + 预告 1.12 + 出招 0.44 + 破绽 1.73 + 回撤 0.75）</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slDodgeRate">玩家有效规避率（转向/浅水/走位）</label>
+              <span id="valDodgeRate" class="control-value">70%</span>
+            </div>
+            <input id="slDodgeRate" class="slider-input" type="range" min="0" max="90" step="5" value="70"/>
+            <p class="slider-hint">用于检验：0% 站桩能否被惩罚、65–75% 合理操船能否一船通关</p>
+          </div>
+
+          <div class="control-group">
+            <div class="control-row">
+              <label class="control-label" for="slCritPct">濒沉预警 / 主动自爆阈值</label>
+              <span id="valCritPct" class="control-value">25%</span>
+            </div>
+            <input id="slCritPct" class="slider-input" type="range" min="15" max="35" step="5" value="25"/>
+            <p class="slider-hint">低于该比例触发进水红警，并为中后期「残血冲锋自爆」提供高光窗口</p>
+          </div>
+
+          <button type="button" id="btnResetHull" class="tool-btn" style="width:100%;">
+            恢复耐久默认初值
+          </button>
+        </div>
+
+        <div class="panel">
+          <div class="kpi-strip">
+            <div class="kpi-cell">
+              <div class="kpi-lbl">聚焦载具完整重咬容错</div>
+              <div id="kpiHullHts" class="kpi-num">3.3 口</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-lbl">一船通所需最低规避率</div>
+              <div id="kpiMinDodge" class="kpi-num">65%</div>
+            </div>
+            <div class="kpi-cell">
+              <div class="kpi-lbl">沉船 1 次总耗时损耗</div>
+              <div id="kpiSinkCost" class="kpi-num">0:28</div>
+            </div>
+          </div>
+
+          <div id="hullMeterHost" class="hull-meter-card" aria-live="polite"></div>
+
+          <div id="hullBarsHost" class="ttk-list" aria-live="polite"></div>
+
+          <div id="hullBarsLegend" class="ttk-legend"></div>
+
+          <div id="hullDiagnosis" class="diagnosis-box"></div>
+        </div>
+      </div>
+
+      <div class="hull-subhead">
+        <h3>拉表 01 · 全五岛载具耐久、重召冷却与沉船代价总表</h3>
+        <span id="hullTableSub" class="mono" style="font-size:0.78rem;color:var(--ink-muted);">点击任意载具行可切换上方聚焦分析</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>载具与解锁节点</th>
+              <th>最大耐久</th>
+              <th>同级重咬容错 (HTS)</th>
+              <th>濒沉 / 自爆线</th>
+              <th>重召冷却 &amp; 沉船代价</th>
+              <th>一船通最低规避</th>
+              <th>沉 1 船后总耗时</th>
+            </tr>
+          </thead>
+          <tbody id="hullMatrixBody"></tbody>
+        </table>
+      </div>
+
+      <div class="hull-subhead">
+        <h3>拉表 02 · 首岛三头鲨招式 × 木舟耐久与人船分位判定表</h3>
+        <span class="mono" style="font-size:0.78rem;color:var(--ink-muted);">对应工单 07 §02 · 同次接触只结算一次</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>三头鲨招式 / 交互情形</th>
+              <th>木舟耐久损耗</th>
+              <th>占满船比</th>
+              <th>单吃满船容错</th>
+              <th>人船同伤与甲板走位联动</th>
+            </tr>
+          </thead>
+          <tbody id="sharkMatrixBody"></tbody>
+        </table>
+      </div>
+
+      <div class="grid-3" style="margin-top:20px;">
+        <div class="card card-surface">
+          <p class="kv-label">边界 01 · 资格与船体解耦</p>
+          <h4 class="card-title">沉船不剥夺获船资格，无维修费</h4>
+          <p class="card-body"><code>data.boat</code> 仅代表已解锁木舟/开放铁匠；船体实例单独存 <code>boat_hull</code> 与 <code>boat_sunk</code>。沉船后回营可免费重召满耐久船，绝不重发钳将军首胜或复制船。</p>
+        </div>
+        <div class="card card-surface">
+          <p class="kv-label">边界 02 · 落水与背包保护</p>
+          <h4 class="card-title">首岛木舟不套用 2 岛丢货规则</h4>
+          <p class="card-body">耐久归 0 立即解体清座抛入水面（防站在空气或爬回沉船）。首岛木舟无船仓，玩家随身武器、鱼竿、食物与点数全保留；第 2 岛起才对船仓未卸货执行沉船清空。</p>
+        </div>
+        <div class="card card-surface">
+          <p class="kv-label">边界 03 · 冷却分档与多人不膨胀</p>
+          <h4 class="card-title">首岛靠返场耗时，大船靠 120s 硬冷却</h4>
+          <p class="card-body">首岛单人无炮木舟重召设 0s（回营 + 重划出海已耗 ~28s），2 岛带炮帆船与联机启用 120s 冷却防白嫖换船；单船耐久不随 2P/4P 膨胀，鼓励分船或甲板分工。</p>
+        </div>
+      </div>
+    </section>
+
     <section id="sec-sandbox-guardrails" class="section-block">
       <div class="section-head">
         <p class="kicker">BUILD GUARDRAILS</p>
@@ -2457,6 +2824,11 @@ function renderSandbox(container, ctx) {
   const slHardMult = container.querySelector("#slHardMult");
   const slShipMult = container.querySelector("#slShipMult");
   const slFunMult = container.querySelector("#slFunMult");
+  const slCanoeHull = container.querySelector("#slCanoeHull");
+  const slHeavyBite = container.querySelector("#slHeavyBite");
+  const slCycleSec = container.querySelector("#slCycleSec");
+  const slDodgeRate = container.querySelector("#slDodgeRate");
+  const slCritPct = container.querySelector("#slCritPct");
   function renderHook(key) {
     const h = SAILING_HOOKS[key];
     hookPanel.innerHTML = `
@@ -2573,7 +2945,258 @@ function renderSandbox(container, ctx) {
     const shipTtkStr = formatTime(builds[1].ttk);
     const hybridTtkStr = formatTime(builds[2].ttk);
     const funTtkStr = formatTime(builds[4].ttk);
+    lastTtk = {
+      baseTtk: builds[0].ttk,
+      shipTtk: builds[1].ttk,
+      hybridTtk: builds[2].ttk
+    };
     container.querySelector("#sandboxDiagnosis").innerHTML = state.diff === "easy" ? `<strong>简单难度诊断（${partyInfo.label}）：</strong>安全低 DPS 远程稳定落在 <strong>${baseTtkStr}</strong> 左右，确保轻度与菜鸟玩家绝不卡关；而纯船（${shipTtkStr}）、人船（${hybridTtkStr}）与堂吉诃德娱乐大炮（${funTtkStr}）能立刻带来酣畅淋漓的加速爽感与整活收益。` : `<strong>困难难度诊断（${partyInfo.label}）：</strong>在共用基础武器面板下，Boss 血量提升 <strong>${state.hardMult.toFixed(1)}×</strong> 后，低 DPS 安全远程被拉长至 <strong>${baseTtkStr}</strong>（直观提示玩家需要升级策略）；此时高初始数值的纯船流（${shipTtkStr}）、人船联动（${hybridTtkStr}）与高回报娱乐大炮（${funTtkStr}）立刻成为破局核心，中后期再由熊铁匠能量武器与大师鸥魔法灌注托举纯人流反超。`;
+    updateHullTable();
+  }
+  function updateHullTable() {
+    const isDemo = hullState.scale === "demo";
+    const partyInfo = PARTY_CONFIG[state.party];
+    const targetFightSec = isDemo ? 75 : lastTtk.shipTtk;
+    const hybridFightSec = isDemo ? 62 : lastTtk.hybridTtk;
+    const limitSec = isDemo ? 112 : 480;
+    const heavyDmg = hullState.heavyBite;
+    const sideDmg = Math.max(5, Math.round(heavyDmg * 0.833));
+    const jetDmg = Math.max(4, Math.round(heavyDmg * 0.333));
+    const grazeDmg = Math.max(4, Math.round(heavyDmg * 0.5));
+    const avgBaseCycle = (sideDmg + jetDmg + heavyDmg) / 3;
+    const dodge = hullState.dodgeRate / 100;
+    container.querySelector("#valCanoeHull").textContent = `${hullState.canoeHull}`;
+    container.querySelector("#valHeavyBite").textContent = `-${heavyDmg}`;
+    container.querySelector("#valCycleSec").textContent = `${hullState.cycleSec.toFixed(1)} s / 轮`;
+    container.querySelector("#valDodgeRate").textContent = `${hullState.dodgeRate}%`;
+    container.querySelector("#valCritPct").textContent = `${hullState.critPct}%`;
+    container.querySelector("#hullScaleBadge").textContent = isDemo
+      ? "Demo 实机 · 75s 战长"
+      : `${state.diff === "hard" ? "困难" : "简单"} ${state.party}P · ${formatTime(targetFightSec)}`;
+    container.querySelector("#hullScaleHint").textContent = isDemo
+      ? `当前按首岛三头鲨重做预估战长 75s（限时 112s、约 ${(targetFightSec / hullState.cycleSec).toFixed(1)} 轮攻击）推演。`
+      : `已联动上方 TTK 沙盒：纯船 ${formatTime(lastTtk.shipTtk)} / 人船 ${formatTime(lastTtk.hybridTtk)}，Boss 限时红线 8:00（约 ${(targetFightSec / hullState.cycleSec).toFixed(1)} 轮攻击）。`;
+    const rows = VEHICLE_TIERS.map((v) => {
+      const hull = v.isPersonal ? 0 : Math.round(hullState.canoeHull * v.hullMult);
+      const tierHeavy = Math.round(heavyDmg * v.threatScale);
+      const tierCycle = avgBaseCycle * v.threatScale;
+      const rawPerSec = tierCycle / hullState.cycleSec;
+      const htsExact = v.isPersonal ? 0 : hull / tierHeavy;
+      const sinkHits = v.isPersonal ? 1 : Math.ceil(hull / tierHeavy);
+      const critVal = v.isPersonal ? 0 : Math.round(hull * hullState.critPct / 100);
+      const totalRaw = rawPerSec * targetFightSec;
+      const minDodge = v.isPersonal ? 100 : Math.max(0, Math.min(99, Math.round((1 - Math.max(1, hull - 1) / Math.max(1, totalRaw)) * 100)));
+      const effPerSec = rawPerSec * (1 - dodge);
+      const surviveSec = v.isPersonal ? 0 : effPerSec <= 0.01 ? limitSec * 1.3 : hull / effPerSec;
+      const effectiveCd = v.id === "canoe" && !isDemo && state.party > 1 ? 30 : v.resummonCd;
+      const sinkLossSec = effectiveCd + v.returnSec;
+      const shipAfterSink = targetFightSec + sinkLossSec;
+      const hybridAfterSink = hybridFightSec + sinkLossSec;
+      return {
+        ...v,
+        hull,
+        tierHeavy,
+        htsExact,
+        sinkHits,
+        critVal,
+        minDodge,
+        surviveSec,
+        effectiveCd,
+        sinkLossSec,
+        shipAfterSink,
+        hybridAfterSink
+      };
+    });
+    const active = rows.find((r) => r.id === hullState.vehicleId) || rows[1];
+    container.querySelector("#kpiHullHts").textContent = active.isPersonal
+      ? "深海即沉"
+      : `${active.htsExact.toFixed(1)} 口（第 ${active.sinkHits} 口沉）`;
+    const minDodgeEl = container.querySelector("#kpiMinDodge");
+    minDodgeEl.textContent = active.isPersonal ? "禁止入深海" : `${active.minDodge}%`;
+    minDodgeEl.className = `kpi-num ${active.isPersonal ? "status-danger" : active.minDodge > 82 ? "status-danger" : active.minDodge < 45 ? "status-warn" : "status-ok"}`;
+    const sinkCostEl = container.querySelector("#kpiSinkCost");
+    sinkCostEl.textContent = `${formatTime(active.sinkLossSec)}（CD ${active.effectiveCd}s）`;
+    sinkCostEl.className = `kpi-num ${active.shipAfterSink > limitSec ? "status-danger" : active.shipAfterSink > limitSec * 0.85 ? "status-warn" : ""}`;
+    const meterHost = container.querySelector("#hullMeterHost");
+    if (active.isPersonal) {
+      meterHost.innerHTML = `
+        <div class="hull-meter-head">
+          <span class="ttk-name">${active.name} · 水域边界机制</span>
+          <span class="ttk-meta status-danger">无战斗耐久 · 浅海高机动 / 越深海即沉</span>
+        </div>
+        <p style="margin:0;font-size:0.88rem;color:var(--ink-secondary);">
+          冲浪板定位为纯人流个人位移载具（PRD §6 重召 30s），不参与深海船体承伤；进入深海直接沉没，保证木舟与后续帆船不可替代。
+        </p>
+      `;
+    } else {
+      const critW = hullState.critPct;
+      const warnW = Math.max(10, 50 - critW);
+      const safeW = 100 - critW - warnW;
+      const tickCount = Math.min(8, active.sinkHits);
+      const compactTicks = tickCount > 5;
+      const ticksHtml = Array.from({ length: tickCount }, (_, i) => {
+        const hitNum = i + 1;
+        const remainVal = Math.max(0, active.hull - hitNum * active.tierHeavy);
+        const remainPct = remainVal / active.hull * 100;
+        const leftPct = Math.min(97, Math.max(1, remainPct)).toFixed(1);
+        const tagAlign = remainPct <= 6 ? "transform:translateX(0);" : remainPct >= 94 ? "transform:translateX(-100%);" : "";
+        const label = compactTicks ? `${hitNum}口` : `${hitNum}口(${remainVal})`;
+        return `
+          <span class="hull-bite-tick" style="left:${leftPct}%" title="第 ${hitNum} 口重咬后剩余 ${remainVal} 耐久"></span>
+          <span class="hull-bite-tag" style="left:${leftPct}%;${tagAlign}">${label}</span>
+        `;
+      }).join("");
+      meterHost.innerHTML = `
+        <div class="hull-meter-head">
+          <span class="ttk-name">${active.name} · 满船 ${active.hull} 耐久（同级重咬 -${active.tierHeavy}/口）</span>
+          <span class="ttk-meta">半船警告 ${Math.round(active.hull * 0.5)} · 濒沉/自爆 ≤ ${active.critVal}</span>
+        </div>
+        <div class="hull-meter-track">
+          <div class="hull-zone hull-zone-crit" style="width:${critW}%">濒沉 ≤${critW}%</div>
+          <div class="hull-zone hull-zone-warn" style="width:${warnW}%">半船警告</div>
+          <div class="hull-zone hull-zone-safe" style="width:${safeW}%">健康船体</div>
+          ${ticksHtml}
+        </div>
+        <div class="hull-meter-ticks-spacer"></div>
+      `;
+    }
+    const maxSurvive = Math.max(limitSec * 1.15, targetFightSec * 1.35, ...rows.map((r) => Math.min(r.surviveSec, limitSec * 1.3)));
+    const targetPct = (targetFightSec / maxSurvive * 100).toFixed(2);
+    const limitPct = (limitSec / maxSurvive * 100).toFixed(2);
+    container.querySelector("#hullBarsHost").innerHTML = rows.filter((r) => !r.isPersonal).map((r) => {
+      const clamped = Math.min(r.surviveSec, maxSurvive);
+      const pct = (clamped / maxSurvive * 100).toFixed(1);
+      const isSelected = r.id === active.id;
+      let statusClass = "status-ok";
+      let statusText = "✓ 当前规避率可一船稳通";
+      let barClass = isSelected ? "ttk-bar-accent" : "ttk-bar-ok";
+      if (r.surviveSec < targetFightSec * 0.72) {
+        statusClass = "status-danger";
+        statusText = "✕ 易沉船（需提升走位/换船）";
+        barClass = "ttk-bar-danger";
+      } else if (r.surviveSec < targetFightSec) {
+        statusClass = "status-warn";
+        statusText = "▲ 临界承压（预计沉 1 船）";
+        barClass = "ttk-bar-warn";
+      } else if (r.minDodge < 40) {
+        statusClass = "status-warn";
+        statusText = "▲ 偏肉（易退化为站桩）";
+        barClass = "ttk-bar-warn";
+      }
+      const survLabel = r.surviveSec >= limitSec * 1.25 ? `> ${formatTime(limitSec)}` : formatTime(r.surviveSec);
+      return `
+        <div class="ttk-row">
+          <div class="ttk-head">
+            <span class="ttk-name">${isSelected ? "▶ " : ""}${r.name}（${r.hull} 耐久）</span>
+            <span class="ttk-meta">
+              预计撑 <strong>${survLabel}</strong> · <strong class="${statusClass}">${statusText}</strong>
+            </span>
+          </div>
+          <div class="ttk-track">
+            <div class="ttk-bar ${barClass}" style="width:${pct}%"></div>
+            <span class="ttk-marker" style="left:${targetPct}%" title="目标战斗时长 ${formatTime(targetFightSec)}"></span>
+            <span class="ttk-marker ttk-marker-danger" style="left:${limitPct}%" title="Boss 限时红线 ${formatTime(limitSec)}"></span>
+          </div>
+          <div style="font-size:0.8rem;color:var(--ink-muted);margin-top:6px;">
+            同级重咬 ${r.htsExact.toFixed(1)} 口沉 · 一船通最低规避 ${r.minDodge}% · 沉 1 船纯船总耗时 ${formatTime(r.shipAfterSink)}
+          </div>
+        </div>
+      `;
+    }).join("");
+    container.querySelector("#hullBarsLegend").innerHTML = `
+      <span>灰色竖线 = 目标战斗时长（${formatTime(targetFightSec)}）</span>
+      <span>红色竖线 = Boss 限时红线（${formatTime(limitSec)}）</span>
+    `;
+    const canoeRow = rows.find((r) => r.id === "canoe");
+    const sailRow = rows.find((r) => r.id === "sailboat");
+    let diag = "";
+    if (active.isPersonal) {
+      diag = `<strong>冲浪板定位诊断：</strong>无战斗耐久、入深海即沉、重召 <strong>30s</strong>，严格区隔于首岛木舟；用于纯人流浅海跑图与躲招，不侵蚀船只成长线。`;
+    } else if (isDemo && active.id === "canoe") {
+      const twoSidePct = Math.round(sideDmg * 2 / canoeRow.hull * 100);
+      const afterThreeHeavy = Math.max(0, canoeRow.hull - heavyDmg * 3);
+      const postureNote = canoeRow.minDodge < 45
+        ? `<strong class="status-warn">偏软预警：</strong>一船通仅需 ${canoeRow.minDodge}% 规避率，玩家容易站桩硬抗，建议调低耐久或提高重咬伤害。`
+        : canoeRow.minDodge > 82
+          ? `<strong class="status-danger">过脆预警：</strong>一船通需要 ${canoeRow.minDodge}% 以上规避率，新手上手甲板走动容易频繁沉船挫败。`
+          : `<strong class="status-ok">落在黄金甜点区：</strong>一船通需 ${canoeRow.minDodge}% 规避率；吃 2 口侧咬（-${sideDmg * 2}）掉 <strong>${twoSidePct}%</strong> 船体（呼应黑板“拿半条船换来的经验”），吃 3 口重咬剩 <strong>${afterThreeHeavy}</strong> 耐久进入濒沉警示，第 ${canoeRow.sinkHits} 口沉没。`;
+      diag = `<strong>首岛木舟 Demo 诊断（${canoeRow.hull} 耐久 · 75s 重做战）：</strong>${postureNote} 0% 规避硬吃仅能撑 <strong>${formatTime(canoeRow.hull / (avgBaseCycle / hullState.cycleSec))}</strong>，有效杜绝站桩。`;
+    } else {
+      const overRed = active.shipAfterSink > limitSec;
+      diag = `<strong>${active.name} 正式版诊断（${state.diff === "hard" ? "困难" : "简单"} · ${partyInfo.label}）：</strong>在当前 ${hullState.dodgeRate}% 规避率下预计可撑 <strong>${formatTime(Math.min(active.surviveSec, limitSec * 1.25))}</strong>（目标纯船 TTK ${formatTime(targetFightSec)}）。若战斗中沉船 1 次（重召 ${active.effectiveCd}s + 返场 ${active.returnSec}s），纯船总耗时升至 <strong>${formatTime(active.shipAfterSink)}</strong>、人船升至 <strong>${formatTime(active.hybridAfterSink)}</strong>${overRed ? `（<strong class="status-danger">已触发 ${formatTime(limitSec)} 限时红线</strong>，强迫玩家控船保船或切换人船协同）` : `（仍在 ${formatTime(limitSec)} 限时内，保留 1 次沉船翻盘容错；单桅帆船沉 1 船为 ${formatTime(sailRow.shipAfterSink)}）`}。`;
+    }
+    container.querySelector("#hullDiagnosis").innerHTML = diag;
+    container.querySelector("#hullMatrixBody").innerHTML = rows.map((r) => {
+      const selected = r.id === active.id;
+      const htsCell = r.isPersonal
+        ? `<span class="status-danger">入深海即沉</span>`
+        : `<span class="mono">${r.htsExact.toFixed(1)} 口</span> <span class="hull-chip">第 ${r.sinkHits} 口沉</span>`;
+      const hullCell = r.isPersonal
+        ? `<span class="mono">无</span>`
+        : `<span class="mono" style="font-weight:600;color:var(--ink-primary);">${r.hull}</span> <span class="hull-chip">${r.hullMult.toFixed(1)}×</span>`;
+      const critCell = r.isPersonal ? "—" : `<span class="mono">≤ ${r.critVal} (${hullState.critPct}%)</span>`;
+      const dodgeCls = r.isPersonal ? "status-danger" : r.minDodge > 82 ? "status-danger" : r.minDodge < 45 ? "status-warn" : "status-ok";
+      const dodgeCell = r.isPersonal ? `<span class="${dodgeCls}">禁止深海</span>` : `<span class="mono ${dodgeCls}">${r.minDodge}%</span>`;
+      const sinkCls = r.shipAfterSink > limitSec ? "status-danger" : r.shipAfterSink > limitSec * 0.85 ? "status-warn" : "status-ok";
+      const sinkCell = r.isPersonal
+        ? `<span class="mono">CD 30s</span>`
+        : `<span class="mono ${sinkCls}">${formatTime(r.shipAfterSink)}</span> / <span class="mono">${formatTime(r.hybridAfterSink)}</span>`;
+      return `
+        <tr class="is-clickable ${selected ? "is-highlighted" : ""}" data-hull-row="${r.id}">
+          <td>${r.name}<div style="font-size:0.78rem;font-weight:400;color:var(--ink-muted);">${r.stage}</div></td>
+          <td>${hullCell}</td>
+          <td>${htsCell}</td>
+          <td>${critCell}</td>
+          <td><strong>${r.resummonLabel}</strong><div style="font-size:0.8rem;color:var(--ink-muted);">${r.penalty}</div></td>
+          <td>${dodgeCell}</td>
+          <td>${sinkCell}</td>
+        </tr>
+      `;
+    }).join("");
+    const canoeHull = canoeRow.hull;
+    const sharkRows = [
+      {
+        move: "左侧突袭（侧咬 · pattern 0）",
+        dmg: sideDmg,
+        rule: "站左舷入鲨嘴碰撞体 → 人船同伤（同次动作各只算 1 次）；提前走至右舷或船尾 → 仅伤船不伤人。"
+      },
+      {
+        move: "右侧冲撞（重咬 · pattern 2）",
+        dmg: heavyDmg,
+        rule: "高威胁主力破船招；满船连吃 3 口剩 " + Math.max(0, canoeHull - heavyDmg * 3) + " 耐久触发濒沉警报，需舵位甩尾或离座规避。"
+      },
+      {
+        move: "激流喷射（喷流 · pattern 1）",
+        dmg: jetDmg,
+        rule: "低船伤 + 推船位移，主要压迫甲板站位与伤未躲避的玩家，防止远程水柱直接把船磨沉。"
+      },
+      {
+        move: "浅水缩短冲撞 / 擦边命中",
+        dmg: grazeDmg,
+        rule: "伤害折减 50%；直接奖励把三头鲨引入浅水压缩冲撞距离（PRD §9）与及时打舵擦边脱险。"
+      },
+      {
+        move: "舵位规避 / 离座走位（咬空）",
+        dmg: 0,
+        rule: "船体 0 伤、玩家 0 伤；严格满足工单 07 验收标准“咬空绝不扣耐久”。"
+      }
+    ];
+    container.querySelector("#sharkMatrixBody").innerHTML = sharkRows.map((s) => {
+      const pct = s.dmg === 0 ? "0%" : `${Math.round(s.dmg / canoeHull * 100)}%`;
+      const hits = s.dmg === 0
+        ? `<span class="status-ok">无损耗</span>`
+        : `<span class="mono">${(canoeHull / s.dmg).toFixed(1)} 次</span>（第 ${Math.ceil(canoeHull / s.dmg)} 次沉）`;
+      const dmgCls = s.dmg === 0 ? "status-ok" : s.dmg >= heavyDmg ? "status-danger" : s.dmg >= sideDmg ? "status-warn" : "";
+      return `
+        <tr>
+          <td>${s.move}</td>
+          <td class="mono ${dmgCls}" style="font-weight:600;">${s.dmg === 0 ? "0" : `-${s.dmg}`}</td>
+          <td class="mono">${pct}</td>
+          <td>${hits}</td>
+          <td>${s.rule}</td>
+        </tr>
+      `;
+    }).join("");
   }
   renderHook(activeHook);
   updateSandbox();
@@ -2607,6 +3230,55 @@ function renderSandbox(container, ctx) {
       updateSandbox();
       return;
     }
+    const hullScaleBtn = e.target.closest("[data-hull-scale]");
+    if (hullScaleBtn) {
+      hullState.scale = hullScaleBtn.dataset.hullScale;
+      container.querySelectorAll("[data-hull-scale]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.hullScale === hullState.scale);
+      });
+      updateHullTable();
+      return;
+    }
+    const hullVehBtn = e.target.closest("[data-hull-vehicle]");
+    if (hullVehBtn) {
+      hullState.vehicleId = hullVehBtn.dataset.hullVehicle;
+      container.querySelectorAll("[data-hull-vehicle]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.hullVehicle === hullState.vehicleId);
+      });
+      updateHullTable();
+      return;
+    }
+    const hullRow = e.target.closest("[data-hull-row]");
+    if (hullRow) {
+      hullState.vehicleId = hullRow.dataset.hullRow;
+      container.querySelectorAll("[data-hull-vehicle]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.hullVehicle === hullState.vehicleId);
+      });
+      updateHullTable();
+      return;
+    }
+    if (e.target.closest("#btnResetHull")) {
+      hullState.scale = "demo";
+      hullState.vehicleId = "canoe";
+      hullState.canoeHull = 100;
+      hullState.heavyBite = 30;
+      hullState.cycleSec = 5.7;
+      hullState.dodgeRate = 70;
+      hullState.critPct = 25;
+      slCanoeHull.value = "100";
+      slHeavyBite.value = "30";
+      slCycleSec.value = "5.7";
+      slDodgeRate.value = "70";
+      slCritPct.value = "25";
+      container.querySelectorAll("[data-hull-scale]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.hullScale === "demo");
+      });
+      container.querySelectorAll("[data-hull-vehicle]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.hullVehicle === "canoe");
+      });
+      updateHullTable();
+      return;
+    }
     if (e.target.closest("#btnResetSandbox")) {
       state.diff = "easy";
       state.party = 1;
@@ -2628,12 +3300,34 @@ function renderSandbox(container, ctx) {
     }
   });
   container.addEventListener("input", (e) => {
-    if (e.target === slBaseDps) state.baseDps = Number(slBaseDps.value);
-    else if (e.target === slHardMult) state.hardMult = Number(slHardMult.value);
-    else if (e.target === slShipMult) state.shipMult = Number(slShipMult.value);
-    else if (e.target === slFunMult) state.funMult = Number(slFunMult.value);
-    else return;
-    updateSandbox();
+    if (e.target === slBaseDps) {
+      state.baseDps = Number(slBaseDps.value);
+      updateSandbox();
+    } else if (e.target === slHardMult) {
+      state.hardMult = Number(slHardMult.value);
+      updateSandbox();
+    } else if (e.target === slShipMult) {
+      state.shipMult = Number(slShipMult.value);
+      updateSandbox();
+    } else if (e.target === slFunMult) {
+      state.funMult = Number(slFunMult.value);
+      updateSandbox();
+    } else if (e.target === slCanoeHull) {
+      hullState.canoeHull = Number(slCanoeHull.value);
+      updateHullTable();
+    } else if (e.target === slHeavyBite) {
+      hullState.heavyBite = Number(slHeavyBite.value);
+      updateHullTable();
+    } else if (e.target === slCycleSec) {
+      hullState.cycleSec = Number(slCycleSec.value);
+      updateHullTable();
+    } else if (e.target === slDodgeRate) {
+      hullState.dodgeRate = Number(slDodgeRate.value);
+      updateHullTable();
+    } else if (e.target === slCritPct) {
+      hullState.critPct = Number(slCritPct.value);
+      updateHullTable();
+    }
   });
 }
 const CAST_ORDER = ["rabbit", "friday", "bear", "squid", "gull"];
@@ -3835,7 +4529,7 @@ function renderCanon(container, ctx) {
 }
 const CHAPTERS = [
   { id: "overview", label: "总览与选型", subtitle: "第一卷 · 方向选型与零成本载体", render: renderOverview },
-  { id: "sandbox", label: "玩法沙盒", subtitle: "第二卷 · 开船挂钩与 TTK 数值沙盒", render: renderSandbox },
+  { id: "sandbox", label: "玩法沙盒", subtitle: "第二卷 · 开船挂钩、TTK 与载具耐久拉表", render: renderSandbox },
   { id: "scheme-a", label: "方案A深潜", subtitle: "第三卷 · 船长驾校 × 大师鸥魔导科技", render: renderSchemeA },
   { id: "faust", label: "浮士德考", subtitle: "第四卷 · 《浮士德》六幕与神话宇宙", render: renderFaust },
   { id: "canon", label: "中外名著", subtitle: "第五卷 · 十六部经典叙事原型库", render: renderCanon }

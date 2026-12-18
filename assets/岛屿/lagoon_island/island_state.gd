@@ -1,133 +1,320 @@
 extends RefCounted
-## One local host, one ledger. A key on the ground and a key in hand cannot coexist.
+## One local host, one ledger. Backed by SaveStore for multi-slot atomic writes,
+## backup recovery, schema-version protection, and live pose/survival snapshots.
 const Camp := preload("res://scripts/prototype/camp_defs.gd")
+const Store := preload("res://scripts/save/save_store.gd")
+const SCHEMA_VERSION := 4
 const FILE := "user://coconut_bay_v3.json"
 const LEGACY := "user://coconut_bay_v2.json"
-var crab_won := false
-var world_time := 0.
-var last_night := -1
-var proof_position := Vector3(38.6,1.,3.45)
-var sprint_enabled := true
+const DEFAULT_PROOF := Vector3(38.6, 1.0, 3.45)
 enum Key { NONE, GROUND, HELD, USED }
+
+var crab_won := false
+var world_time := 0.0
+var last_night := -1
+var proof_position := DEFAULT_PROOF
+var sprint_enabled := true
+var boat_hull := 100.0
+var boat_sunk := false
+var schema_version := SCHEMA_VERSION
+var revision := 0
+var slot_index := 1
+var saved_at := ""
+var load_status: int = Store.LoadStatus.EMPTY
+var load_error := ""
+var write_locked := false
+var has_live_pose := false
+var player_pos := Vector3.ZERO
+var player_yaw := 0.0
+var player_health := 100.0
+var player_hunger := 55.0
+var player_on_boat := false
+var has_boat_pose := false
+var boat_pos := Vector3.ZERO
+var boat_yaw := 2.51
 var path := FILE
-var data := {
-	"pole":false, "points":0, "earned":0, "melee":-1, "lure":false, "retry":false,
-	"key":Key.NONE, "sidearm":false, "rod":false, "board":false, "boat":false, "pass":false,
-	"sea":0, "land":0, "creel":0, "game":0, "caught":0, "rabbits":0, "gift":false,
-	"deaths":0, "receipt":false, "charm":false, "dash":true, "seconds":0
-}
+var data := {}
 var io_issue := false
 var using_backup := false
 var inventory := {}
 
 
-func load_save(location: String, legacy := LEGACY) -> void:
+func _init() -> void:
+	reset_defaults()
+
+
+static func _default_data() -> Dictionary:
+	return {
+		"pole": false, "points": 0, "earned": 0, "melee": -1, "lure": false, "retry": false,
+		"key": Key.NONE, "sidearm": false, "rod": false, "board": false, "boat": false, "pass": false,
+		"sea": 0, "land": 0, "creel": 0, "game": 0, "caught": 0, "rabbits": 0, "gift": false,
+		"deaths": 0, "receipt": false, "charm": false, "dash": true, "seconds": 0,
+	}
+
+
+func reset_defaults() -> void:
+	var defaults := _default_data()
+	if data.is_empty():
+		data = defaults
+	else:
+		# Mutate in-place so existing references (e.g. `run.data`) stay bound!
+		data.clear()
+		for k in defaults:
+			data[k] = defaults[k]
+	crab_won = false
+	world_time = 0.0
+	last_night = -1
+	proof_position = DEFAULT_PROOF
+	sprint_enabled = true
+	boat_hull = 100.0
+	boat_sunk = false
+	schema_version = SCHEMA_VERSION
+	revision = 0
+	saved_at = ""
+	load_status = Store.LoadStatus.EMPTY
+	load_error = ""
+	write_locked = false
+	has_live_pose = false
+	player_pos = Vector3.ZERO
+	player_yaw = 0.0
+	player_health = 100.0
+	player_hunger = 55.0
+	player_on_boat = false
+	has_boat_pose = false
+	boat_pos = Vector3.ZERO
+	boat_yaw = 2.51
+	io_issue = false
+	using_backup = false
+	inventory = {}
+
+
+static func _validate_payload(content: Dictionary) -> bool:
+	var template := _default_data()
+	for key in template:
+		if not content.has(key):
+			return false
+		var field = content.get(key)
+		if template[key] is bool:
+			if field is not bool:
+				return false
+		elif template[key] is int:
+			if typeof(field) not in [TYPE_FLOAT, TYPE_INT] or float(field) < (-1.0 if key == "melee" else 0.0):
+				return false
+	if int(content.key) > Key.USED or int(content.melee) > 2:
+		return false
+	var inv = content.get("inventory", {})
+	if inv is not Dictionary:
+		return false
+	if inv.has("slots"):
+		if inv.slots is not Array or inv.slots.size() != 4:
+			return false
+		if inv.get("bait") is not Array or inv.bait.size() != 6:
+			return false
+		if inv.get("counts") is not Array or inv.counts.size() != 6:
+			return false
+		if int(inv.get("active", -2)) not in range(-1, 6):
+			return false
+	return true
+
+
+static func _legacy_candidates_for(location: String, legacy: String, slot := 0) -> Array[String]:
+	var out: Array[String] = []
+	if slot == 1:
+		out.append_array([
+			FILE, Store.backup_path(FILE),
+			LEGACY, Store.backup_path(LEGACY),
+			"user://coconut_bay_v1.json", Store.backup_path("user://coconut_bay_v1.json"),
+		])
+		return out
+	if location == FILE or legacy != LEGACY:
+		out.append(legacy)
+		out.append(Store.backup_path(legacy))
+		if location == FILE:
+			out.append("user://coconut_bay_v1.json")
+			out.append(Store.backup_path("user://coconut_bay_v1.json"))
+	return out
+
+
+static func _vec3_from_array(raw, fallback: Vector3) -> Vector3:
+	if raw is Array and raw.size() >= 3:
+		var v := Vector3(float(raw[0]), float(raw[1]), float(raw[2]))
+		if v.is_finite():
+			return v
+	return fallback
+
+
+func _apply_content(content: Dictionary, status: int) -> void:
+	var template := _default_data()
+	for key in template:
+		data[key] = bool(content[key]) if template[key] is bool else int(content[key])
+	inventory = (content.get("inventory", {}) as Dictionary).duplicate(true)
+	crab_won = bool(content.get("crab_won", data.boat))
+	world_time = float(content.get("world_time", 0.0))
+	last_night = int(content.get("last_night", -1))
+	proof_position = _vec3_from_array(content.get("proof_position"), DEFAULT_PROOF)
+	if data.key == Key.NONE and (data.lure or data.retry):
+		data.points += 20
+	data.lure = false
+	data.retry = false
+	sprint_enabled = bool(content.get("sprint_enabled", true))
+	if not content.has("sprint_enabled"):
+		data.dash = true
+	boat_sunk = bool(content.get("boat_sunk", false))
+	boat_hull = 0.0 if boat_sunk else clampf(float(content.get("boat_hull", 100.0)), 0.0, 100.0)
+	schema_version = int(content.get("schema_version", 1))
+	revision = maxi(0, int(content.get("revision", 0)))
+	saved_at = str(content.get("saved_at", ""))
+	player_health = clampf(float(content.get("player_health", 100.0)), 1.0, 100.0)
+	player_hunger = clampf(float(content.get("player_hunger", 55.0)), 0.0, 100.0)
+	has_live_pose = bool(content.get("has_live_pose", false))
+	player_pos = _vec3_from_array(content.get("player_pos"), Vector3.ZERO)
+	player_yaw = float(content.get("player_yaw", 0.0))
+	player_on_boat = bool(content.get("player_on_boat", false))
+	has_boat_pose = bool(content.get("has_boat_pose", false))
+	boat_pos = _vec3_from_array(content.get("boat_pos"), Vector3.ZERO)
+	boat_yaw = float(content.get("boat_yaw", 2.51))
+	load_status = status
+	load_error = ""
+	write_locked = false
+	io_issue = false
+	using_backup = status in [Store.LoadStatus.BACKUP_RECOVERED, Store.LoadStatus.MIGRATED]
+
+
+func load_save(location: String, legacy := LEGACY, slot := 0) -> int:
+	reset_defaults()
 	path = location
+	slot_index = slot
 	if path.is_empty():
-		return
-	var candidates := [path,path+".previous"]
-	if (path==FILE or legacy!=LEGACY) and not FileAccess.file_exists(path) and not FileAccess.file_exists(path+".previous"):
-		candidates = [legacy,legacy+".previous"]
-		if path==FILE:
-			candidates.append_array(["user://coconut_bay_v1.json","user://coconut_bay_v1.json.previous"])
-	for candidate in candidates:
-		if not FileAccess.file_exists(candidate):
-			continue
-		var json := JSON.new()
-		if json.parse(FileAccess.get_file_as_string(candidate))!=OK:
-			continue
-		var content = json.data
-		if content is not Dictionary:
-			continue
-		var valid := true
-		for key in data:
-			var field = content.get(key)
-			if (data[key] is bool and field is not bool) or (data[key] is int and
-					(typeof(field) not in [TYPE_FLOAT,TYPE_INT] or field < (-1 if key=="melee" else 0))):
-				valid = false
-				break
-		if not valid or content.key>Key.USED or content.melee>2:
-			continue
-		var inv = content.get("inventory",{})
-		if inv is not Dictionary:
-			continue
-		if inv.has("slots") and (inv.slots is not Array or inv.slots.size()!=4 or
-				inv.get("bait") is not Array or inv.bait.size()!=6 or inv.get("counts") is not Array or inv.counts.size()!=6 or
-				int(inv.get("active",-2)) not in range(-1,6)):
-			continue
-		for key in data:
-			data[key] = content[key] if data[key] is bool else int(content[key])
-		inventory = inv
-		crab_won = bool(content.get("crab_won",data.boat))
-		world_time = float(content.get("world_time",0.))
-		last_night = int(content.get("last_night",-1))
-		if content.has("proof_position"):
-			var p: Array = content.proof_position
-			proof_position = Vector3(p[0],p[1],p[2])
-		if data.key==Key.NONE and (data.lure or data.retry):
-			data.points += 20
-		data.lure = false
-		data.retry = false
-		sprint_enabled = content.get("sprint_enabled",true)
-		if not content.has("sprint_enabled"):
-			data.dash = true
-		using_backup = candidate!=path
-		return
+		return load_status
+	var legacy_list := _legacy_candidates_for(location, legacy, slot)
+	var res := Store.read_json_with_fallback(path, _validate_payload, SCHEMA_VERSION, legacy_list)
+	var status: int = int(res.status)
+	load_status = status
+	load_error = str(res.error)
+	match status:
+		Store.LoadStatus.OK, Store.LoadStatus.BACKUP_RECOVERED, Store.LoadStatus.MIGRATED:
+			_apply_content(res.data as Dictionary, status)
+		Store.LoadStatus.CORRUPTED, Store.LoadStatus.FUTURE_VERSION:
+			write_locked = true
+			io_issue = true
+		Store.LoadStatus.EMPTY:
+			write_locked = false
+			io_issue = false
+	return load_status
 
 
-func commit() -> void:
+func load_slot(slot: int, root_dir := Store.WORLDS_DIR) -> int:
+	var clamped := clampi(slot, 1, Store.SLOT_COUNT)
+	return load_save(Store.slot_path(clamped, root_dir), LEGACY, clamped)
+
+
+static func slot_summary(slot: int, root_dir := Store.WORLDS_DIR) -> Dictionary:
+	var clamped := clampi(slot, 1, Store.SLOT_COUNT)
+	var p := Store.slot_path(clamped, root_dir)
+	var legacy_list := _legacy_candidates_for(p, LEGACY, clamped)
+	var res := Store.read_json_with_fallback(p, _validate_payload, SCHEMA_VERSION, legacy_list)
+	var status: int = int(res.status)
+	var content: Dictionary = res.data as Dictionary if res.data is Dictionary else {}
+	var occupied := status != Store.LoadStatus.EMPTY
+	return {
+		"slot": clamped,
+		"path": p,
+		"status": status,
+		"occupied": occupied,
+		"corrupted": status == Store.LoadStatus.CORRUPTED,
+		"future_version": status == Store.LoadStatus.FUTURE_VERSION,
+		"using_backup": status == Store.LoadStatus.BACKUP_RECOVERED,
+		"migrated": status == Store.LoadStatus.MIGRATED,
+		"camp_level": int(int(content.get("key", 0)) == Key.USED),
+		"points": int(content.get("points", 0)),
+		"seconds": int(content.get("seconds", 0)),
+		"boat": bool(content.get("boat", false)),
+		"boat_sunk": bool(content.get("boat_sunk", false)),
+		"pass": bool(content.get("pass", false)),
+		"saved_at": str(content.get("saved_at", "")),
+		"revision": int(content.get("revision", 0)),
+		"schema_version": int(res.get("schema_version", 0)),
+		"error": str(res.get("error", "")),
+	}
+
+
+static func slot_summaries(root_dir := Store.WORLDS_DIR) -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	for i in range(1, Store.SLOT_COUNT + 1):
+		list.append(slot_summary(i, root_dir))
+	return list
+
+
+static func delete_slot(slot: int, root_dir := Store.WORLDS_DIR) -> bool:
+	var clamped := clampi(slot, 1, Store.SLOT_COUNT)
+	return Store.delete_save_files(Store.slot_path(clamped, root_dir))
+
+
+func commit() -> bool:
 	if path.is_empty():
-		return
-	var tmp := path+".pending"
-	var f := FileAccess.open(tmp,FileAccess.WRITE)
-	io_issue = true
-	if not f:
-		return
+		return true
+	if write_locked:
+		io_issue = true
+		return false
+	revision += 1
+	saved_at = Store.now_timestamp()
+	schema_version = SCHEMA_VERSION
 	var save := data.duplicate()
-	save.inventory = inventory
-	save.crab_won = crab_won
-	save.world_time = world_time
-	save.last_night = last_night
-	save.proof_position = [proof_position.x,proof_position.y,proof_position.z]
-	save.sprint_enabled = sprint_enabled
-	f.store_string(JSON.stringify(save))
-	f.flush()
-	var saved := f.get_error()==OK
-	f.close()
-	if not saved:
-		return
-	if not using_backup and FileAccess.file_exists(path) and DirAccess.rename_absolute(path,path+".previous")!=OK:
-		return
-	io_issue = DirAccess.rename_absolute(tmp,path)!=OK
+	save["schema_version"] = schema_version
+	save["world_id"] = Store.slot_id(slot_index) if slot_index > 0 else "custom"
+	save["revision"] = revision
+	save["saved_at"] = saved_at
+	save["inventory"] = inventory
+	save["crab_won"] = crab_won
+	save["world_time"] = world_time
+	save["last_night"] = last_night
+	save["proof_position"] = [proof_position.x, proof_position.y, proof_position.z]
+	save["sprint_enabled"] = sprint_enabled
+	save["boat_hull"] = boat_hull
+	save["boat_sunk"] = boat_sunk
+	save["player_health"] = player_health
+	save["player_hunger"] = player_hunger
+	save["has_live_pose"] = has_live_pose
+	save["player_pos"] = [player_pos.x, player_pos.y, player_pos.z]
+	save["player_yaw"] = player_yaw
+	save["player_on_boat"] = player_on_boat
+	save["has_boat_pose"] = has_boat_pose
+	save["boat_pos"] = [boat_pos.x, boat_pos.y, boat_pos.z]
+	save["boat_yaw"] = boat_yaw
+	var res := Store.atomic_write_json(path, save, using_backup)
+	io_issue = not bool(res.ok)
 	if not io_issue:
 		using_backup = false
+		load_status = Store.LoadStatus.OK
+		load_error = ""
+	return not io_issue
 
 
 func level() -> int:
-	return int(data.key==Key.USED)
+	return int(data.key == Key.USED)
 
 
 func owned(i: int) -> bool:
-	return data.melee==i if i<3 else data[["sidearm","rod","board"][i-3]]
+	return data.melee == i if i < 3 else data[["sidearm", "rod", "board"][i - 3]]
 
 
 func buy(i: int) -> String:
 	var offer: Dictionary = Camp.SHOP_CATALOG[i]
-	if level()<offer.min_camp_level:
+	if level() < offer.min_camp_level:
 		return "需先建成小屋"
 	if owned(i):
 		return "已经领过了"
-	if i<3 and data.melee>=0:
+	if i < 3 and data.melee >= 0:
 		return "本次航程已选定随身装备"
-	if data.points<offer.price:
-		return "还差 %d 点  ·  抛给白耳朵结款" % (offer.price-data.points)
+	if data.points < offer.price:
+		return "还差 %d 点  ·  抛给白耳朵结款" % (offer.price - data.points)
 	data.points -= offer.price
-	if i<3:
+	if i < 3:
 		data.melee = i
 	else:
-		data[["sidearm","rod","board"][i-3]] = true
+		data[["sidearm", "rod", "board"][i - 3]] = true
 	commit()
-	return "已获得  ·  "+offer.label
+	return "已获得  ·  " + offer.label
 
 
 func unlock_boat() -> void:
@@ -138,7 +325,7 @@ func unlock_boat() -> void:
 func win(which: int) -> void:
 	match which:
 		0:
-			if data.key!=Key.NONE:
+			if data.key != Key.NONE:
 				return
 			data.retry = false
 			data.key = Key.GROUND

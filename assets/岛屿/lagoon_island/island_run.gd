@@ -4,6 +4,7 @@ const State := preload("island_state.gd")
 const Art := preload("island_art.gd")
 const Duel := preload("island_encounter.gd")
 const Motion := preload("res://scripts/prototype/wildlife_motion.gd")
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const HUD := preload("island_hud.gd")
 const Items := Art.Items
 const Camp := State.Camp
@@ -94,6 +95,12 @@ var test := false
 var tones := {}
 var audio_player := AudioStreamPlayer.new()
 var controls := preload("island_controls.gd").new()
+var op := preload("island_op.gd").new()
+var save_root_dir := State.Store.WORLDS_DIR
+var save_index_file := State.Store.INDEX_FILE
+var save_slot_focus := 1
+var save_confirm_action := ""
+var _autosave_clock := 0.0
 
 
 func setup(scene) -> void:
@@ -104,16 +111,18 @@ func setup(scene) -> void:
 	cam = map.camera
 	body = map.walker
 	test = map.has_meta("demo_check")
-	var path := State.FILE
 	if test:
-		path = "user://staging_v9.json" if map.has_meta("staging") else "user://island_check_v1.json"
+		var path := "user://staging_v9.json" if map.has_meta("staging") else "user://island_check_v1.json"
 		if not map.has_meta("resume_test"):
-			for suffix in ["",".previous"]:
-				if FileAccess.file_exists(path+suffix):
-					DirAccess.remove_absolute(path+suffix)
+			for suffix in ["", ".previous", ".pending"]:
+				if FileAccess.file_exists(path + suffix):
+					DirAccess.remove_absolute(path + suffix)
+		state.load_save(path)
 	elif OS.get_cmdline_user_args().has("--fresh"):
-		path = ""
-	state.load_save(path)
+		state.load_save("")
+	else:
+		var active_slot := State.Store.load_active_slot(save_index_file)
+		state.load_slot(active_slot, save_root_dir)
 	total = data.seconds
 	map.trails.time = state.world_time
 	map.trails._update_day()
@@ -172,10 +181,11 @@ func setup(scene) -> void:
 	tides.setup(self)
 	add_child(fauna)
 	fauna.setup(self)
+	op.setup(self)
+	if OS.get_cmdline_user_args().has("--op"):
+		op.enable()
 	bag.settled.connect(func(id: int,n: int): island_event.emit(&"sale",{"id":id,"gain":n}))
-	travel(0)
-	if state.level():
-		_wildlife()
+	_apply_loaded_state(not test, true)
 
 
 func tone(frequency: int, seconds := .19) -> void:
@@ -238,8 +248,9 @@ func in_sight(p: Vector3,reach: float,tolerance: float) -> bool:
 
 
 func safe_ground(distance := 1.22) -> Vector3:
-	if skiff.mode==1:
-		return skiff.boat.position-skiff.boat.basis.z*1.24+Vector3.UP*.42
+	if skiff.mode==1 and not skiff.boat.sunk:
+		var fwd := -cam.basis.z.slide(Vector3.UP).normalized()
+		return skiff.boat.clamp_deck_point(body.position + fwd * minf(distance, 1.15), 0.10)
 	var f := -cam.basis.z.slide(Vector3.UP).normalized()
 	for scale in [1.,.73,.49,.16,0.]:
 		var p: Vector3 = body.position+f*distance*scale
@@ -293,7 +304,7 @@ func floor_at(pos: Vector3) -> float:
 
 func travel(dest: int) -> void:
 	if skiff.mode!=0:
-		skiff.leave()
+		skiff.leave(not skiff.boat.sunk)
 	map.voyage._end_focus()
 	_close()
 	_end_cast()
@@ -358,6 +369,8 @@ func _route() -> void:
 		_goal("山巅平台  ·  挑战蜜獾",Duel.MOUNTAIN)
 	elif not data.rod:
 		_goal("小屋外  ·  正式鱼竿",HUT)
+	elif data.boat and skiff.boat.sunk:
+		_goal("木舟已沉  ·  回栈桥重召",PIER)
 	elif skiff.mode==0:
 		_goal("栈桥登舟  ·  驶向外海",PIER)
 	elif not _deep():
@@ -409,7 +422,296 @@ func menu(which: String, row := 0) -> void:
 		"pause":
 			title = "椰影湾  /  航行手记"
 			subtitle = goal
-			choices = [["继续探索","","resume"],["岛屿航图","前往地标","map"],["结束航程","保存离开","quit"]]
+			var save_tag := "OP 模式已隔离" if op.active else ("槽位 %d · 只读保护" % state.slot_index if state.write_locked else ("临时试玩（--fresh）" if state.path.is_empty() else ("槽位 %d · %s" % [maxi(1, state.slot_index), state.saved_at.right(8) if not state.saved_at.is_empty() else "尚未手动保存"])))
+			choices = [
+				["继续探索", "", "resume"],
+				["立即保存", save_tag, "save_now"],
+				["存档管理（3 槽位）", "槽位 %d" % maxi(1, state.slot_index) if not op.active and state.slot_index > 0 else "切换 / 读档 / 新建", "saves"],
+				["岛屿航图", "前往地标", "map"],
+				["结束航程", "保存离开", "quit"],
+			]
+		"saves":
+			title = "椰影湾  /  存档槽位"
+			subtitle = "OP 测试模式已隔离 · 读取正式槽位将退出 OP" if op.active else ("当前：槽位 %d  ·  自动存档 + 手动保存  ·  损坏自动备恢" % maxi(1, state.slot_index))
+			choices = []
+			for s: Dictionary in State.slot_summaries(save_root_dir):
+				var sn: int = int(s.slot)
+				var is_cur := not op.active and state.slot_index == sn and not state.path.is_empty()
+				var left_lbl := ("★ 槽位 %d（当前）" if is_cur else "槽位 %d") % sn
+				var right_lbl := _format_slot_brief(s)
+				choices.append([left_lbl, right_lbl, "slot_open_%d" % sn])
+			choices.append(["返回手记", "", "pause"])
+		"slot_detail":
+			var s_info: Dictionary = State.slot_summary(save_slot_focus, save_root_dir)
+			var is_active := not op.active and state.slot_index == save_slot_focus and not state.path.is_empty()
+			title = "存档槽位 %d%s" % [save_slot_focus, "（当前）" if is_active else ""]
+			subtitle = _format_slot_detail(s_info)
+			choices = []
+			if s_info.corrupted or s_info.future_version:
+				choices.append(["清空并重置此槽位", "清除损坏/不兼容文件并新建", "slot_ask_reset"])
+				choices.append(["删除此槽位文件", "释放为空槽位", "slot_ask_delete"])
+			elif not s_info.occupied:
+				choices.append(["在此槽位新建存档", "重置并开始全新航程", "slot_new"])
+				if not op.active:
+					choices.append(["将当前进度另存到此槽位", "含当前位置、生命、饱食度与木舟", "slot_save_here"])
+			else:
+				choices.append(["读取此存档", "热重载世界、位置与木舟状态", "slot_load"])
+				if not op.active:
+					choices.append(["覆盖保存到此槽位", "写入当前实时进度", "slot_save_here"])
+				choices.append(["重置为全新存档", "二次确认 · 清空此槽位重开", "slot_ask_reset"])
+				choices.append(["删除此存档", "二次确认 · 删除主档与备份", "slot_ask_delete"])
+			choices.append(["返回槽位列表", "", "saves"])
+		"slot_confirm":
+			var is_del := save_confirm_action == "delete"
+			title = ("确认删除 槽位 %d？" if is_del else "确认重置 槽位 %d？") % save_slot_focus
+			subtitle = "此操作将清除该槽位的主存档与备份文件，无法撤销。"
+			choices = [
+				["取消", "返回槽位详情", "slot_detail"],
+				["确认删除槽位 %d" % save_slot_focus if is_del else "确认重置并新开槽位 %d" % save_slot_focus, "立即执行", "slot_exec_confirm"],
+			]
+			index = 0
+		"op":
+			title = "OP 测试模式  /  进度隔离"
+			subtitle = "仅内存生效，不写入主线存档  ·  小键盘 * 开合"
+			choices = op.menu_choices()
+
+
+func _format_slot_brief(s: Dictionary) -> String:
+	if s.corrupted:
+		return "存档损坏 · 需重置"
+	if s.future_version:
+		return "更高版本 v%d · 只读" % int(s.schema_version)
+	if not s.occupied:
+		return "空存档位 · 点击新建"
+	var secs: int = int(s.seconds)
+	var tag := "营地%d级 · %d点 · %02d:%02d" % [int(s.camp_level), int(s.points), int(secs / 60.0), secs % 60]
+	if s.pass:
+		tag += " · 通关"
+	elif s.boat:
+		tag += " · 船沉" if s.boat_sunk else " · 有舟"
+	if s.using_backup:
+		tag += " · 备份"
+	elif s.migrated:
+		tag += " · 旧档迁移"
+	return tag
+
+
+func _format_slot_detail(s: Dictionary) -> String:
+	if s.corrupted:
+		return "主档与备份均无法读取，已禁止自动覆盖以防丢失数据。"
+	if s.future_version:
+		return "存档版本 v%d 高于当前支持版本 v%d，拒绝覆盖写入。" % [int(s.schema_version), State.SCHEMA_VERSION]
+	if not s.occupied:
+		return "空槽位 · 可新建独立航程，或将当前进度另存至此。"
+	var secs: int = int(s.seconds)
+	var when_str: String = str(s.saved_at) if not str(s.saved_at).is_empty() else "旧版迁移"
+	var status_note := "（已从备份恢复）" if s.using_backup else ("（待迁移旧档）" if s.migrated else "")
+	return "营地 %d 级 · %d 点 · 航程 %02d分%02d秒 · 保存 %s %s" % [int(s.camp_level), int(s.points), int(secs / 60.0), secs % 60, when_str, status_note]
+
+
+func can_save_live_pose() -> bool:
+	return duel.kind < 0 and revival <= 0.0 and life.health > 0.0 and cut < 0.0 and not ride and tides.stage not in [tides.Stage.WARNING, tides.Stage.SURGE]
+
+
+func capture_live_state() -> void:
+	state.world_time = map.trails.time
+	state.boat_hull = skiff.boat.hull
+	state.boat_sunk = skiff.boat.sunk
+	bag.sync(false)
+	if revival <= 0.0 and life.health > 0.0:
+		state.player_health = clampf(life.health, 1.0, 100.0)
+		state.player_hunger = clampf(life.hunger, 0.0, 100.0)
+	if not can_save_live_pose():
+		return
+	if data.boat and not skiff.boat.sunk:
+		state.has_boat_pose = true
+		state.boat_pos = skiff.boat.global_position
+		state.boat_yaw = skiff.boat.rotation.y
+	if skiff.mode in [1, 2] and data.boat and not skiff.boat.sunk:
+		state.has_live_pose = true
+		state.player_on_boat = true
+		state.player_pos = skiff.boat.boarding.global_position if skiff.mode == 2 else body.position
+		state.player_yaw = cam.rotation.y
+	elif skiff.mode == 0 and body.position.y >= 0.02 and not body.swimming:
+		var ground_ok := true
+		if is_inside_tree() and get_world_3d() != null:
+			ground_ok = floor_at(body.position) >= -0.15
+		if ground_ok:
+			state.has_live_pose = true
+			state.player_on_boat = false
+			state.player_pos = body.position
+			state.player_yaw = cam.rotation.y
+
+
+func _clear_transient_runtime() -> void:
+	if duel.kind >= 0:
+		duel.clear()
+	tides._finish()
+	angling.reset()
+	for fish in angling.creatures.duplicate():
+		angling._remove(fish)
+	bag.throwing = -1.0
+	rest = -1
+	ride = false
+	board.hide()
+	breath = 10.0
+	fauna.clear_status()
+	focus.clear()
+	if cut >= 0.0:
+		if rotor_sound:
+			rotor_sound.queue_free()
+			rotor_sound = null
+		if is_instance_valid(copter):
+			copter.queue_free()
+			copter = null
+		for rope in camp.ropes:
+			if is_instance_valid(rope):
+				rope.queue_free()
+		camp.ropes.clear()
+		cut = -1.0
+	if revival > 0.0:
+		revival = 0.0
+		if is_instance_valid(ragdoll):
+			ragdoll.finish()
+			ragdoll = null
+	for a in animals:
+		if is_instance_valid(a.model):
+			a.model.queue_free()
+	animals.clear()
+	if skiff.mode != 0:
+		skiff.leave(false)
+
+
+func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
+	if not is_boot:
+		_clear_transient_runtime()
+	total = data.seconds
+	map.trails.time = state.world_time
+	map.trails._update_day()
+	lodge.position = HUT
+	lodge.visible = state.level() == 1
+	lodge.collision_layer = state.level()
+	key_model.visible = data.key == State.Key.GROUND
+	token.position = state.proof_position
+	token.visible = data.receipt
+	if not is_boot:
+		bag.reload_from_state(false)
+	life.health = state.player_health
+	life.hunger = state.player_hunger
+	if data.boat:
+		skiff.boat.set_hull_state(state.boat_hull, state.boat_sunk)
+		if not state.boat_sunk:
+			if state.has_boat_pose and state.boat_pos.is_finite():
+				skiff.boat.set_saved_pose(state.boat_pos, state.boat_yaw)
+				skiff.last_pos = state.boat_pos
+			else:
+				skiff.boat.reset()
+				skiff.last_pos = skiff.MOOR
+	else:
+		skiff.boat.set_hull_state(skiff.boat.max_hull, false)
+		skiff.boat.reset()
+		skiff.last_pos = skiff.MOOR
+	travel(0)
+	if state.has_live_pose:
+		if state.player_on_boat and data.boat and not skiff.boat.sunk:
+			skiff.board_onto_deck(skiff.boat.boarding.global_position)
+			cam.position = body.position + Vector3.UP * 1.62
+			cam.rotation = Vector3(0.0, state.player_yaw, 0.0)
+		elif state.player_pos.is_finite() and state.player_pos.y >= -0.05 and floor_at(state.player_pos) >= -0.25:
+			body.position = state.player_pos
+			body.velocity = Vector3.ZERO
+			cam.position = body.position + Vector3.UP * 1.62
+			cam.rotation = Vector3(0.0, state.player_yaw, 0.0)
+	if state.level():
+		_wildlife()
+	camp.refresh()
+	tides._idle_badger()
+	sidearm.reset_mag()
+	_route()
+	_autosave_clock = 0.0
+	if notify_status:
+		match state.load_status:
+			State.Store.LoadStatus.BACKUP_RECOVERED:
+				notice("主存档受损，已自动从备份恢复", 3.2)
+			State.Store.LoadStatus.MIGRATED:
+				notice("已自动迁移旧存档至槽位 1", 2.8)
+			State.Store.LoadStatus.CORRUPTED:
+				notice("槽位 %d 存档损坏且无备份，已暂停覆盖（Esc 管理）" % maxi(1, state.slot_index), 4.0)
+			State.Store.LoadStatus.FUTURE_VERSION:
+				notice("槽位 %d 为更高版本存档，已只读保护（Esc 切槽）" % maxi(1, state.slot_index), 4.0)
+
+
+func save_now(target_slot := -1) -> bool:
+	if op.active:
+		notice("OP 测试模式已隔离，禁止覆盖正式存档", 2.4)
+		return false
+	if not can_save_live_pose():
+		notice("战斗或演出期间无法手动保存，请脱离后再试", 2.4)
+		return false
+	if target_slot > 0:
+		state.slot_index = clampi(target_slot, 1, State.Store.SLOT_COUNT)
+		state.path = State.Store.slot_path(state.slot_index, save_root_dir)
+		state.write_locked = false
+		State.Store.save_active_slot(state.slot_index, save_index_file)
+	elif state.path.is_empty():
+		notice("当前为 --fresh 临时试玩，请到存档管理选择槽位另存", 2.6)
+		return false
+	elif state.write_locked:
+		notice("当前槽位处于只读保护，请先重置或另存至其他槽位", 2.8)
+		return false
+	capture_live_state()
+	var ok := state.commit()
+	if ok:
+		tone(760, 0.18)
+		notice("已保存至 槽位 %d  ·  %s" % [maxi(1, state.slot_index), state.saved_at.right(8)], 2.2)
+		island_event.emit(&"saved", {"slot": state.slot_index, "revision": state.revision})
+	else:
+		notice("保存失败，请检查磁盘权限", 2.8)
+	return ok
+
+
+func load_save_slot(slot: int) -> bool:
+	var target := clampi(slot, 1, State.Store.SLOT_COUNT)
+	var was_op: bool = op.active
+	op.active = false
+	state.load_slot(target, save_root_dir)
+	State.Store.save_active_slot(target, save_index_file)
+	_apply_loaded_state(true, false)
+	_close()
+	if state.load_status == State.Store.LoadStatus.OK:
+		notice(("已退出 OP 并读取槽位 %d" if was_op else "已读取 槽位 %d") % target, 2.2)
+	island_event.emit(&"slot_loaded", {"slot": target, "status": state.load_status})
+	return state.load_status in [State.Store.LoadStatus.OK, State.Store.LoadStatus.BACKUP_RECOVERED, State.Store.LoadStatus.MIGRATED, State.Store.LoadStatus.EMPTY]
+
+
+func new_game_in_slot(slot: int) -> bool:
+	var target := clampi(slot, 1, State.Store.SLOT_COUNT)
+	op.active = false
+	State.delete_slot(target, save_root_dir)
+	state.reset_defaults()
+	state.slot_index = target
+	state.path = State.Store.slot_path(target, save_root_dir)
+	State.Store.save_active_slot(target, save_index_file)
+	_apply_loaded_state(false, false)
+	capture_live_state()
+	state.commit()
+	_close()
+	notice("已在 槽位 %d 开启全新航程" % target, 2.4)
+	island_event.emit(&"slot_created", {"slot": target})
+	return not state.io_issue
+
+
+func delete_save_slot(slot: int) -> bool:
+	var target := clampi(slot, 1, State.Store.SLOT_COUNT)
+	var ok := State.delete_slot(target, save_root_dir)
+	if not op.active and state.slot_index == target:
+		state.reset_defaults()
+		state.slot_index = target
+		state.path = State.Store.slot_path(target, save_root_dir)
+		_apply_loaded_state(false, false)
+	notice("已删除 槽位 %d 存档" % target if ok else "删除槽位 %d 失败" % target, 2.2)
+	island_event.emit(&"slot_deleted", {"slot": target, "ok": ok})
+	return ok
 
 
 func choose() -> void:
@@ -419,8 +721,47 @@ func choose() -> void:
 		if page=="map":
 			travel(id)
 		return
+	if id is String and id.begins_with("op_"):
+		op.apply(id)
+		return
+	if id is String and id.begins_with("slot_open_"):
+		save_slot_focus = int(id.right(1))
+		menu("slot_detail")
+		return
 	match id:
 		"resume": _close()
+		"save_now":
+			if save_now():
+				menu("pause", index)
+			return
+		"saves", "pause", "slot_detail":
+			menu(id)
+			return
+		"slot_load":
+			load_save_slot(save_slot_focus)
+			return
+		"slot_save_here":
+			if save_now(save_slot_focus):
+				menu("slot_detail")
+			return
+		"slot_new":
+			new_game_in_slot(save_slot_focus)
+			return
+		"slot_ask_reset":
+			save_confirm_action = "reset"
+			menu("slot_confirm")
+			return
+		"slot_ask_delete":
+			save_confirm_action = "delete"
+			menu("slot_confirm")
+			return
+		"slot_exec_confirm":
+			if save_confirm_action == "delete":
+				delete_save_slot(save_slot_focus)
+				menu("saves", save_slot_focus - 1)
+			else:
+				new_game_in_slot(save_slot_focus)
+			return
 		"sprint","dash":
 			if id=="dash":
 				data.dash = not data.dash
@@ -437,8 +778,11 @@ func choose() -> void:
 		"home": travel(0)
 		"info": return
 		"quit":
-			state.commit()
+			if not op.active and not state.path.is_empty() and not state.write_locked:
+				capture_live_state()
+				state.commit()
 			get_tree().quit()
+			return
 		_: menu(id)
 	state.commit()
 
@@ -451,9 +795,54 @@ func _deep() -> bool:
 	return skiff.boat.position.z>=54. and map.water_zones.depth_at(skiff.boat.position)==WaterZone.Depth.DEEP
 
 
+func damage_boat(amount: float, source := "") -> bool:
+	if not data.boat or skiff.boat.sunk or amount <= 0.0:
+		return false
+	var boat: Canoe = skiff.boat
+	var at: Vector3 = boat.global_position
+	var sank: bool = boat.damage_hull(amount, source)
+	state.boat_hull = boat.hull
+	state.boat_sunk = boat.sunk
+	if sank:
+		angling.reset()
+		skiff.handle_sink(body)
+		sound.play_at("break", at + Vector3.UP * 0.4, -2.0, 18.0)
+		effects.shake(at, 0.14)
+		effects.chunks(at + Vector3.UP * 0.35, Vector3.UP * 0.4, "8e5133", 0.28, 28, 6.2)
+		art.splash(self, at, "a9e5e6", 7.5)
+		notice("木舟沉没！请游回岸边并在栈桥重新召船", 3.4)
+		state.commit()
+		island_event.emit(&"boat_sunk", {"source": source})
+		return true
+	sound.play_at("crack", at + Vector3.UP * 0.35, -3.0, 14.0)
+	effects.shake(at, 0.075)
+	if boat.is_critical_hull():
+		notice("木舟濒沉！剩余 %d / %d" % [ceili(boat.hull), roundi(boat.max_hull)], 2.4)
+	else:
+		notice("木舟受损 -%d（剩余 %d / %d）" % [roundi(amount), ceili(boat.hull), roundi(boat.max_hull)], 1.8)
+	state.commit()
+	island_event.emit(&"boat_damaged", {"amount": amount, "hull": boat.hull, "source": source})
+	return false
+
+
+func resummon_boat() -> bool:
+	if not data.boat or not skiff.boat.sunk:
+		return false
+	skiff.boat.restore_hull(true)
+	skiff.last_pos = skiff.MOOR
+	state.boat_hull = skiff.boat.hull
+	state.boat_sunk = false
+	state.commit()
+	art.splash(self, skiff.MOOR, "88fff3", 5.2)
+	tone(720, 0.24)
+	notice("木舟已重新召出  ·  耐久 %d/%d" % [roundi(skiff.boat.hull), roundi(skiff.boat.max_hull)], 2.2)
+	island_event.emit(&"boat_resummoned", {})
+	return true
+
+
 func _context() -> String:
 	if skiff.mode==2:
-		return "停舟"
+		return "停舟 · Q 上岸" if skiff.is_moored_at_pier() else "停舟"
 	if rest>=0:
 		return "起身"
 	if angling.phase==angling.Phase.BITE:
@@ -463,9 +852,19 @@ func _context() -> String:
 	if focus.winner:
 		return focus.winner.label
 	if skiff.mode==1:
-		return "深海抛竿" if _deep() and data.pass==false and bag.held()==Items.Id.ROD else "掌舵"
-	if _near(PIER,2.24) and data.boat:
+		if duel.kind<0 and _deep() and data.pass==false and bag.held()==Items.Id.ROD:
+			return "深海抛竿"
+		if skiff.boat.can_sit_rower(body.position):
+			return "掌舵 · Q 上岸" if skiff.is_moored_at_pier() else "掌舵"
+		return "靠泊中 · Q 上岸" if skiff.is_moored_at_pier() else ""
+	if data.boat and skiff.boat.sunk and _near(PIER, 3.0):
+		return "重新召出木舟"
+	if data.boat and skiff.is_water_climb(body.position):
+		return "爬回木舟"
+	if skiff.can_board_now(body.position):
 		return "登上木舟"
+	if not data.boat and not skiff.boat.sunk and skiff.is_near_boat_hull(body.position):
+		return "未解锁木舟"
 	return ""
 
 
@@ -474,14 +873,31 @@ func _interact() -> bool:
 		rest = -1
 		return true
 	if focus.winner:
-		return focus.use()
+		var handled: bool = focus.use()
+		if handled:
+			return true
 	if angling.selected and angling.selected.hp>0:
 		angling.pickup()
 		return true
-	if skiff.mode!=0 or _near(PIER,2.24) and data.boat:
-		return false
-	if _near(PIER,2.24) and not data.boat:
-		notice("击败钳将军后可登舟")
+	if skiff.mode==2:
+		skiff.stand_from_row()
+		return true
+	if skiff.mode==1:
+		if skiff.boat.can_sit_rower(body.position):
+			skiff.sit_to_row()
+		else:
+			notice("请走到船尾桨位附近再按 E 掌舵", 1.4)
+		return true
+	if data.boat and skiff.boat.sunk and _near(PIER, 3.0):
+		resummon_boat()
+		return true
+	if skiff.can_board_now(body.position):
+		var was_water: bool = skiff.is_water_climb(body.position)
+		if skiff.board_onto_deck(body.position) and was_water:
+			notice("已爬回木舟甲板", 1.2)
+		return true
+	if (_near(PIER,2.24) or skiff.is_near_boat_hull(body.position)) and not data.boat:
+		notice("击败钳将军并建屋后可登舟（测试可按小键盘 * 选起点 1）", 2.8)
 		return true
 	return true
 
@@ -494,29 +910,156 @@ func _strike() -> void:
 	var ranged := id==Items.Id.PISTOL
 	if not (close or ranged or id==0):
 		return
+	if ranged and not sidearm.can_fire():
+		if not sidearm.is_reloading() and sidearm.mag <= 0:
+			sidearm.start_reload()
+		return
 	last_strike = elapsed+(sidearm.config.shot_interval_sec() if ranged else .39)
 	if close:
 		body.play_melee_attack(Items.KEYS[id],-cam.basis.z)
-	var contact := _strike_contact(id,ranged,close)
+	var had_tide := ranged and tide_charge > 0.0
+	var shot_meta := {"crit": false, "armored": false, "tide_charged": false, "impact_kind": "", "impact_normal": Vector3.UP, "end_pos": Vector3.INF}
+	var contact := _strike_contact(id,ranged,close,shot_meta)
 	# A miss is still a complete input event, even without nearby wildlife.
 	if ranged:
-		sidearm.play(contact)
+		if had_tide and tide_charge <= 0.0:
+			shot_meta.tide_charged = true
+		elif had_tide and not contact.is_finite():
+			shot_meta.tide_charged = true
+			tide_charge = 0.0
+		sidearm.play(contact, shot_meta)
 
 
-func _strike_contact(id: int, ranged: bool, close: bool) -> Vector3:
+func _strike_contact(id: int, ranged: bool, close: bool, meta := {}) -> Vector3:
 	var reach: float = sidearm.config.effective_range if ranged else 3.6
 	if angling.strike((25 if tide_charge>0. else 14) if ranged else (17 if close else 9),reach):
-		if ranged:
+		if ranged and tide_charge > 0.0:
+			meta["tide_charged"] = true
+			meta["crit"] = true
 			tide_charge = 0.
+		meta["impact_kind"] = "crit" if meta.get("crit", false) else "water"
 		return angling.target.node.position+Vector3.UP*.24
 	if duel.kind<0 and tides.provoke(26. if ranged else 4.3):
+		meta["impact_kind"] = "spark"
 		return duel.actor.position+Vector3.UP
 	if duel.kind>=0:
 		if (duel.kind==0 and (close or not id)) or (duel.kind==1 and (ranged or ((close or not id) and body.position.distance_to(duel.actor.position)<4.55))) or (duel.kind==2 and ranged):
-			return duel.hit()
+			var hit_pt := duel.hit()
+			if hit_pt.is_finite():
+				meta["crit"] = duel.last_hit_crit
+				meta["armored"] = duel.last_hit_armored
+				meta["impact_kind"] = "spark" if duel.last_hit_armored else ("crit" if duel.last_hit_crit else "dust")
+			elif ranged:
+				_shoot_environment(cam.global_position, -cam.global_basis.z, reach, meta, false)
+			return hit_pt
 		notice("请切换随身装备",.7)
 	elif close or ranged:
-		return _hunt(ranged)
+		var prey := _hunt(ranged)
+		if prey.is_finite():
+			if ranged and tide_charge > 0.0:
+				meta["tide_charged"] = true
+				meta["crit"] = true
+				tide_charge = 0.0
+			meta["impact_kind"] = "crit" if meta.get("crit", false) else "dust"
+			return prey
+		if ranged:
+			return _shoot_environment(cam.global_position, -cam.global_basis.z, reach, meta, true)
+	return Vector3.INF
+
+
+func _shoot_environment(eye: Vector3, dir: Vector3, reach: float, meta: Dictionary, allow_props: bool) -> Vector3:
+	if allow_props:
+		# 1. Shootable fruits on trees / palms / shrubs -> knock them down as physical pickups!
+		var best_dist := INF
+		var hit_site = null
+		var hit_fruit: MeshInstance3D = null
+		var hit_pos := Vector3.INF
+		for site in life.sites + life.finds:
+			if not site.available or site.fruits.is_empty():
+				continue
+			var tol := 0.42 if site.item in [Items.Id.COCONUT, Items.Id.TREE_FRUIT] else 0.32
+			for fruit: MeshInstance3D in site.fruits:
+				if not is_instance_valid(fruit) or not fruit.is_visible_in_tree():
+					continue
+				var fpos := fruit.global_position
+				var delta := fpos - eye
+				var along := delta.dot(dir)
+				if along < 0.25 or along > reach or along >= best_dist:
+					continue
+				var perp := (delta - dir * along).length()
+				if perp > tol:
+					continue
+				var wall := ray(eye, fpos)
+				if not wall.is_empty() and wall.position.distance_to(fpos) > 0.85:
+					continue
+				best_dist = along
+				hit_site = site
+				hit_fruit = fruit
+				hit_pos = fpos
+		if hit_site != null and hit_fruit != null:
+			var knocked: Vector3 = life.knock_fruit(hit_site, hit_fruit)
+			if knocked.is_finite():
+				var launch := dir.slide(Vector3.UP).normalized() * 2.1 + Vector3.UP * 1.45
+				bag.spawn(hit_site.item, knocked, launch)
+				sound.play_at("crack", knocked, -5.0, 12.0)
+				notice("击落了" + bag.label(hit_site.item), 1.4)
+				meta["impact_kind"] = "foliage"
+				meta["end_pos"] = knocked
+				island_event.emit(&"fruit_shot", {"item": hit_site.item, "pos": knocked})
+				return knocked
+
+		# 2. Shootable dropped items on the ground -> physically pop & bounce them!
+		for drop: Dictionary in bag.drops:
+			if drop.air or not is_instance_valid(drop.node):
+				continue
+			var dpos: Vector3 = drop.node.global_position + Vector3.UP * 0.14
+			var delta := dpos - eye
+			var along := delta.dot(dir)
+			if along < 0.25 or along > reach:
+				continue
+			if (delta - dir * along).length() <= 0.34:
+				var wall := ray(eye, dpos)
+				if wall.is_empty() or wall.position.distance_to(dpos) < 0.45:
+					drop.v = dir.slide(Vector3.UP).normalized() * 3.2 + Vector3.UP * 2.3
+					drop.air = true
+					sound.play_at("crack", dpos, -6.0, 10.0)
+					meta["impact_kind"] = "dust"
+					meta["end_pos"] = dpos
+					return dpos
+
+		# 3. Campfire logs -> burst embers!
+		var fire_pt := FIRE + Vector3.UP * 0.45
+		var fdelta := fire_pt - eye
+		var falong := fdelta.dot(dir)
+		if falong > 0.3 and falong <= reach and (fdelta - dir * falong).length() <= 0.65:
+			var wall := ray(eye, fire_pt)
+			if wall.is_empty() or wall.position.distance_to(fire_pt) < 0.9:
+				art.splash(self, fire_pt, "ffaa44", 2.6)
+				sound.play_at("crack", fire_pt, -5.0, 12.0)
+				meta["impact_kind"] = "spark"
+				meta["end_pos"] = fire_pt
+				return fire_pt
+
+	# 4. World scenery / water impact FX (keeps contact == Vector3.INF for sky/miss semantics).
+	var end_pt := eye + dir * reach
+	var solid := ray(eye, end_pt, 1 | Canoe.HULL_LAYER)
+	var solid_dist := eye.distance_to(solid.position) if not solid.is_empty() else INF
+	var water_dist := INF
+	var water_pt := Vector3.INF
+	if dir.y < -0.01 and eye.y > 0.08:
+		var t_w := (0.08 - eye.y) / dir.y
+		if t_w > 0.25 and t_w <= reach:
+			water_pt = eye + dir * t_w
+			water_dist = t_w
+	if water_dist < solid_dist and water_pt.is_finite():
+		meta["end_pos"] = water_pt
+		meta["impact_kind"] = "water"
+		meta["impact_normal"] = Vector3.UP
+	elif not solid.is_empty():
+		meta["end_pos"] = solid.position
+		meta["impact_normal"] = solid.get("normal", Vector3.UP)
+		var col = solid.get("collider")
+		meta["impact_kind"] = "spark" if (col is Canoe or meta["impact_normal"].y < 0.55) else "dust"
 	return Vector3.INF
 
 
@@ -531,10 +1074,17 @@ func action(event: InputEvent) -> bool:
 		return true
 	if fauna.stun>0. and k not in [KEY_E,KEY_ESCAPE] and not busy():
 		return true
+	var op_key: bool = event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_KP_MULTIPLY or event.keycode == KEY_KP_MULTIPLY)
 	if page!="":
-		if k in [KEY_ESCAPE,KEY_M,KEY_Q] or right:
+		if k in [KEY_ESCAPE,KEY_M,KEY_Q] or op_key or right:
 			if page=="end":
 				travel(0)
+			elif not op_key and k != KEY_M and page == "slot_confirm":
+				menu("slot_detail")
+			elif not op_key and k != KEY_M and page == "slot_detail":
+				menu("saves", save_slot_focus - 1)
+			elif not op_key and k != KEY_M and page == "saves":
+				menu("pause", 2)
 			else:
 				_close()
 		elif k in [KEY_UP,KEY_W,KEY_DOWN,KEY_S]:
@@ -549,6 +1099,11 @@ func action(event: InputEvent) -> bool:
 					choose()
 			elif click and hud.close_area().has_point(event.position):
 				_close()
+		return true
+	if op_key:
+		angling.reset()
+		op.enable()
+		menu("op")
 		return true
 	if bag.panel.visible:
 		if k in [KEY_ESCAPE,KEY_B]:
@@ -595,13 +1150,20 @@ func action(event: InputEvent) -> bool:
 		else:
 			notice("回营地后可配置随身技能")
 		return true
-	if k==KEY_R and data.charm and data.boat and bag.held()==Items.Id.PISTOL and skiff.mode!=2:
-		if tide_ready<=0.:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and bag.held() == Items.Id.PISTOL and skiff.mode != 2:
+		sidearm.set_ads(event.pressed)
+		return true
+	if k==KEY_R and bag.held()==Items.Id.PISTOL and skiff.mode!=2:
+		if sidearm.mag <= 0:
+			sidearm.start_reload()
+		elif data.charm and data.boat and tide_ready <= 0. and tide_charge <= 0.:
 			tide_charge = 4.
 			tide_ready = 8.
 			tone(678,.32)
+		elif sidearm.mag < sidearm.config.mag_size:
+			sidearm.start_reload()
 		return true
-	if k==KEY_CTRL or right:
+	if k==KEY_CTRL:
 		if data.dash and recharge<=0. and skiff.mode!=2:
 			recharge = 1.48
 			burst = .38
@@ -624,7 +1186,15 @@ func action(event: InputEvent) -> bool:
 			travel(4 if k==KEY_X else 2)
 			return true
 	if skiff.mode==2:
-		return k not in [KEY_E,KEY_Q]
+		if k==KEY_E:
+			skiff.stand_from_row()
+			return true
+		if k==KEY_Q:
+			var reason: String = skiff.try_disembark_at_pier()
+			if reason != "":
+				notice(reason, 2.2)
+			return true
+		return true
 	if k>=KEY_1 and k<KEY_1+life.slots.size():
 		angling.reset()
 		bag.select_slot(k-KEY_1)
@@ -646,10 +1216,36 @@ func action(event: InputEvent) -> bool:
 			_strike()
 		return true
 	if duel.kind>=0:
+		if data.boat and k==KEY_E and not skiff.boat.sunk:
+			if skiff.mode==1:
+				if skiff.boat.can_sit_rower(body.position):
+					skiff.sit_to_row()
+				else:
+					notice("请走到船尾桨位附近再按 E 掌舵", 1.4)
+			elif skiff.mode==0 and skiff.can_board_now(body.position):
+				var was_water: bool = skiff.is_water_climb(body.position)
+				if skiff.board_onto_deck(body.position) and was_water:
+					notice("已爬回木舟甲板", 1.2)
+		elif data.boat and k==KEY_E and skiff.boat.sunk and _near(PIER, 3.0):
+			resummon_boat()
+		elif not data.boat and k==KEY_E and skiff.mode==0 and skiff.is_near_boat_hull(body.position):
+			notice("击败钳将军并建屋后可登舟", 2.0)
+		elif data.boat and k==KEY_Q and skiff.mode==1:
+			var reason: String = skiff.try_disembark_at_pier()
+			if reason != "":
+				notice(reason, 2.0)
 		return true
 	if event is InputEventKey and event.physical_keycode==KEY_Q:
-		if skiff.mode==1 and skiff.boat.position.distance_to(skiff.MOOR)<2.85:
-			return false
+		if skiff.mode==1:
+			if k==KEY_Q:
+				if angling.phase!=angling.Phase.IDLE:
+					angling.reset()
+					notice("已收线", 1.1)
+				else:
+					var reason: String = skiff.try_disembark_at_pier()
+					if reason != "":
+						notice(reason, 2.2)
+			return true
 		if k==KEY_Q:
 			if angling.phase:
 				angling.reset()
@@ -960,9 +1556,15 @@ func _physics_process(dt: float) -> void:
 	tides.tick(dt)
 	effects.tick(dt)
 	fauna.advance(dt)
-	if not data.pass and page!="pause":
+	if not data.pass and page not in ["pause", "saves", "slot_detail", "slot_confirm"]:
 		total += dt
 		data.seconds = int(total)
+	if not test and not op.active and not state.path.is_empty() and not state.write_locked and page == "" and can_save_live_pose():
+		_autosave_clock += dt
+		if _autosave_clock >= 25.0:
+			_autosave_clock = 0.0
+			capture_live_state()
+			state.commit()
 	duration = maxf(0.,duration-dt)
 	if revival>0.:
 		revival = maxf(0.,revival-dt)
@@ -984,12 +1586,7 @@ func _physics_process(dt: float) -> void:
 		hud.queue_redraw()
 		return
 	if skiff.mode==1:
-		var seat: Vector3 = skiff.boat.position+Vector3.UP*.43
-		body.position = seat
-		if not moored:
-			moored = true
-			cam.position = seat+Vector3.UP*1.52
-		cam.position = seat+Vector3.UP*1.52
+		moored = true
 		if duel.kind>=0:
 			cam.position += cam.basis.x*duel.turn*sin(duel.lurch*PI/.48)*1.05
 	elif skiff.mode==2:
@@ -997,6 +1594,9 @@ func _physics_process(dt: float) -> void:
 		body.position = skiff.boat.seat.global_position
 	else:
 		moored = false
+	if duel.kind==2 and skiff.boat.sunk and map.water_zones.depth_at(body.position)!=WaterZone.Depth.DEEP:
+		_finish()
+		notice("已游离深海 · 回栈桥重召木舟后再战", 2.6)
 	if speech_left>0.:
 		speech_left = maxf(0.,speech_left-dt) if _near(BUNNY,5.) else 0.
 	cooldown_hint = maxf(0.,cooldown_hint-dt)
@@ -1052,4 +1652,7 @@ func _exit_tree() -> void:
 	audio_player.stop()
 	audio_player.stream = null
 	focus.clear()
-	state.commit()
+	if not op.active and not state.path.is_empty() and not state.write_locked:
+		if not test:
+			capture_live_state()
+		state.commit()

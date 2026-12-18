@@ -1,6 +1,7 @@
 extends Node3D
 ## The lagoon's local rowing and fishing activity.
 const Items := preload("res://scripts/prototype/shore_items.gd")
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const Ecology := preload("ecology.gd")
 const MOOR := Vector3(32.9,0,18.75)
 const SCHOOL := Vector3(-74,0,90)
@@ -8,9 +9,10 @@ const PIER := Vector3(33.7,1.22,13.68)
 enum Mode { SHORE, DECK, ROW }
 var mode := Mode.SHORE
 var life: Ecology
-var boat: RigidBody3D
+var boat: Canoe
 var speed := 0.
 var last_pos := MOOR
+var _on_deck_phys := false
 var trail := 0.
 var found := false
 var fish: Array[MeshInstance3D] = []
@@ -108,57 +110,202 @@ func _stretch(part: MeshInstance3D,a: Vector3,b: Vector3) -> void:
 	part.transform = Transform3D(Basis(Quaternion(Vector3.UP,v.normalized())).scaled_local(Vector3(1,v.length(),1)),(a+b)*.5)
 
 
-func leave() -> void:
-	if mode==Mode.SHORE:
+func is_player_in_water(feet: Vector3) -> bool:
+	return feet.y < 0.05 and not boat.is_over_deck(feet)
+
+
+func is_moored_at_pier() -> bool:
+	return not boat.sunk and (boat.is_moored_near(MOOR, 3.2) or boat.is_moored_near(PIER, 5.8))
+
+
+func is_water_climb(feet: Vector3) -> bool:
+	return not boat.sunk and mode == Mode.SHORE and boat.can_climb_from_water(feet, is_player_in_water(feet))
+
+
+func is_near_boat_hull(feet: Vector3) -> bool:
+	if boat.sunk or mode != Mode.SHORE:
+		return false
+	if is_water_climb(feet):
+		return true
+	if is_moored_at_pier() and feet.distance_to(PIER) <= 2.6:
+		return true
+	var local := boat.to_local(feet)
+	return (
+		absf(local.x) <= Canoe.CLIMB_HALF_WIDTH and local.z >= Canoe.CLIMB_BOW_Z and local.z <= Canoe.CLIMB_STERN_Z
+		and local.y >= Canoe.CLIMB_MIN_Y and local.y <= Canoe.CLIMB_MAX_Y + 0.6
+	)
+
+
+func can_board_now(feet: Vector3) -> bool:
+	if boat.sunk or mode != Mode.SHORE:
+		return false
+	if life.journey and not life.journey.data.boat:
+		return false
+	return is_near_boat_hull(feet)
+
+
+func board_onto_deck(feet: Vector3) -> bool:
+	if boat.sunk or mode != Mode.SHORE:
+		return false
+	if life.journey and not life.journey.data.boat:
+		return false
+	var entry := boat.board_entry_position(feet)
+	if life.walking and life.journey:
+		life.player.position = entry
+		life.player.velocity = Vector3.ZERO
+	if not life.journey:
+		life.equip(-1)
+	mode = Mode.DECK
+	_on_deck_phys = life.journey != null
+	if life.journey:
+		life.journey.breath = 10.0
+		life.journey.ride = false
+		life.journey.board.hide()
+	life.hud.show()
+	return true
+
+
+func sit_to_row() -> bool:
+	if boat.sunk or mode != Mode.DECK or cast >= 0.0:
+		return false
+	if life.journey and life.walking and not boat.can_sit_rower(life.player.position):
+		return false
+	mode = Mode.ROW
+	_on_deck_phys = true
+	life.hud.visible = false
+	return true
+
+
+func stand_from_row() -> void:
+	if mode != Mode.ROW:
+		return
+	mode = Mode.DECK
+	speed = 0.0
+	boat.set_rower(0)
+	_on_deck_phys = true
+	if life.walking and not boat.sunk:
+		var exit_pos := boat.seat_exit_position()
+		if exit_pos.is_finite():
+			life.player.position = exit_pos
+			life.player.velocity = Vector3.ZERO
+	life.hud.show()
+
+
+func step_off_deck() -> void:
+	if mode != Mode.DECK:
 		return
 	mode = Mode.SHORE
-	speed = 0.
-	boat.set_rower(0)
-	boat.reset()
-	last_pos = MOOR
+	_on_deck_phys = false
 	_finish()
+	if life.journey:
+		life.journey.angling.reset()
+	life.hud.show()
+
+
+func handle_sink(body: CharacterBody3D) -> void:
+	var drop_pos := boat.global_position
+	var was_aboard := mode != Mode.SHORE
+	mode = Mode.SHORE
+	speed = 0.0
+	_on_deck_phys = false
+	boat.set_rower(0)
+	_finish()
+	life.hud.show()
+	if was_aboard and is_instance_valid(body):
+		body.position = Vector3(drop_pos.x, -0.58, drop_pos.z)
+		body.velocity = Vector3(0.0, -1.2, 0.0)
+
+
+func try_disembark_at_pier() -> String:
+	if mode == Mode.SHORE:
+		return "当前不在船上"
+	if boat.sunk:
+		return "木舟已沉没"
+	if not is_moored_at_pier():
+		var dist := boat.global_position.distance_to(MOOR)
+		return "未靠泊栈桥（距泊位 %.1f 米），划回泊位按 Q 上岸或走到船边跳水" % dist
+	if speed > 1.8:
+		return "木舟尚未停稳，请先减速再离船"
+	mode = Mode.SHORE
+	speed = 0.0
+	_on_deck_phys = false
+	boat.set_rower(0)
+	if not life.journey and not boat.sunk:
+		boat.reset()
+		last_pos = MOOR
+	_finish()
+	if life.journey and life.journey.duel.kind < 0 and not boat.sunk and boat.hull < boat.max_hull:
+		boat.restore_hull(false)
+		life.journey.state.boat_hull = boat.hull
+		life.journey.state.boat_sunk = false
+		life.journey.state.commit()
 	life.hud.show()
 	if life.walking:
 		life.player.position = PIER
 		life.player.velocity = Vector3.ZERO
-		life.cam.position = PIER+Vector3.UP*1.62
-		life.cam.look_at(PIER+Vector3(6.,1.,-2.14))
+		life.cam.position = PIER + Vector3.UP * 1.62
+		life.cam.look_at(PIER + Vector3(6.0, 1.0, -2.14))
+		if life.hand:
+			life.hand.show()
+	return ""
+
+
+func leave(reset_boat := true) -> void:
+	if mode == Mode.SHORE and not reset_boat:
+		return
+	var was_aboard := mode != Mode.SHORE
+	mode = Mode.SHORE
+	speed = 0.0
+	_on_deck_phys = false
+	boat.set_rower(0)
+	if reset_boat and not boat.sunk:
+		boat.reset()
+		last_pos = MOOR
+	_finish()
+	life.hud.show()
+	if was_aboard and life.walking:
+		life.player.position = PIER
+		life.player.velocity = Vector3.ZERO
+		life.cam.position = PIER + Vector3.UP * 1.62
+		life.cam.look_at(PIER + Vector3(6.0, 1.0, -2.14))
 		if life.hand:
 			life.hand.show()
 
 
 func action(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode==KEY_E:
-			if mode==Mode.SHORE:
-				if life.target!=null and life.target.loose:
+		if event.physical_keycode == KEY_E:
+			if mode == Mode.SHORE:
+				if life.target != null and life.target.loose:
 					return false
-				if life.player.position.distance_to(PIER)>2.24 or (life.journey and not life.journey.data.boat):
+				if not can_board_now(life.player.position):
 					return false
-				life.equip(-1)
-				mode = Mode.DECK
-			elif mode==Mode.DECK:
-				if cast<0.:
-					mode = Mode.ROW
+				return board_onto_deck(life.player.position)
+			elif mode == Mode.DECK:
+				if cast < 0.0:
+					return sit_to_row()
+				return true
 			else:
-				mode = Mode.DECK
-				speed = 0.
-			life.hud.visible = mode!=Mode.ROW
-			return true
-		if mode!=Mode.SHORE:
-			if event.physical_keycode==KEY_Q and boat.position.distance_to(MOOR)<2.85:
-				leave()
-			return event.physical_keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_Q,KEY_1,KEY_2,KEY_3,KEY_4]
-	if mode!=Mode.SHORE and event is InputEventMouseButton:
-		if event.pressed and event.button_index==MOUSE_BUTTON_LEFT and mode==Mode.DECK:
-			if cast<0. and found and night and boat.position.distance_to(SCHOOL)<5.7 and caught_day!=day:
+				stand_from_row()
+				return true
+		if mode != Mode.SHORE:
+			if event.physical_keycode == KEY_Q:
+				if is_moored_at_pier():
+					try_disembark_at_pier()
+				return true
+			if not life.journey or mode == Mode.ROW:
+				return event.physical_keycode in [KEY_W, KEY_A, KEY_S, KEY_D, KEY_Q, KEY_1, KEY_2, KEY_3, KEY_4]
+			return false
+	if mode != Mode.SHORE and not life.journey and event is InputEventMouseButton:
+		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT and mode == Mode.DECK:
+			if cast < 0.0 and found and night and boat.position.distance_to(SCHOOL) < 5.7 and caught_day != day:
 				if life.slots.has(0):
-					cast = 0.
+					cast = 0.0
 				else:
-					life.blocked = .52
-			elif cast>1.6 and cast<4. and hooked:
+					life.blocked = 0.52
+			elif cast > 1.6 and cast < 4.0 and hooked:
 				reeling = true
-				cast = 4.
+				cast = 4.0
 		return true
 	return false
 
@@ -238,13 +385,25 @@ func update(delta: float, clock: float, dark: float, today: int) -> void:
 			f.position = p
 			f.rotation.y = atan2(-cos(a),-sin(a))
 			f.rotation.z = .22*sin(2.*a)
-	var rowing := mode==Mode.ROW
+	var rowing := mode==Mode.ROW and not boat.sunk
 	boat.set_rower(1 if rowing else 0)
 	var fast := Input.is_action_pressed("sprint")
 	var near_school := boat.position.distance_to(SCHOOL)<19.
 	boat.cruise_speed = 9.2 if fast else (1.84 if night and near_school else 6.75)
 	boat.drive = Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward")) if rowing else Vector2.ZERO
-	speed = boat.linear_velocity.slide(Vector3.UP).length()
+	speed = 0.0 if boat.sunk else boat.linear_velocity.slide(Vector3.UP).length()
+	if life.journey and life.walking:
+		var p: Vector3 = life.player.position
+		if boat.sunk:
+			if mode != Mode.SHORE:
+				handle_sink(life.player)
+		elif mode == Mode.DECK and _on_deck_phys:
+			if not boat.is_near_deck_surface(p):
+				step_off_deck()
+		elif mode == Mode.SHORE and life.player.is_on_floor() and boat.is_over_deck(p):
+			mode = Mode.DECK
+			_on_deck_phys = true
+			life.journey.breath = 10.0
 	if rowing and night and near_school and speed<2.25 and absf(boat.drive.y)>.1:
 		trail += (boat.position-last_pos).slide(Vector3.UP).length()
 		found = trail>=6.
