@@ -2,7 +2,11 @@ extends Node3D
 ## Harvest state belongs to this island run. The saved map contains only sockets.
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Bar := preload("res://scripts/prototype/shore_hotbar.gd")
-const FOOD := [Items.Id.BERRY, Items.Id.COCONUT, Items.Id.TREE_FRUIT, Items.Id.ROAST_BERRY]
+const FOOD := [Items.Id.BERRY, Items.Id.COCONUT, Items.Id.TREE_FRUIT]
+const HAND_FRUITS := [
+	Items.Id.BERRY, Items.Id.COCONUT, Items.Id.TREE_FRUIT,
+	Items.Id.ROAST_BERRY, Items.Id.ROAST_COCONUT, Items.Id.ROAST_TREE_FRUIT,
+]
 const FRUIT_HEIGHT := [.19,.282,.214]
 const FAUNA := [Items.Id.RABBIT,Items.Id.SQUIRREL]
 const MOUTH := .48
@@ -58,6 +62,10 @@ var hurt_clock := REGEN_DELAY
 var regen_active := false
 var hiding := {}
 var player: Node3D
+var _panel_styles := {}
+var _bite_sfx_played := false
+var _eat_cam_dip := 0.0
+var _hand_base_scale := Vector3.ONE
 
 
 func setup(view: Camera3D, layout: Array, repeatable: bool) -> void:
@@ -356,18 +364,25 @@ func _in_hand() -> int:
 
 func equip(index: int) -> void:
 	eating = -1.
+	_bite_sfx_played = false
+	_clear_eat_cam_dip()
+	if player != null and player.has_method("set_eat_progress"):
+		player.set_eat_progress(-1.0)
 	if hand:
 		hand.queue_free()
 		hand = null
 	selected = index
 	var id := _in_hand()
-	if not id or (journey and (id not in FOOD or journey.skiff.mode==2 or journey.revival>0.)):
+	if not id or (journey and (id not in HAND_FRUITS or journey.skiff.mode==2 or journey.revival>0.)):
 		return
 	hand = Items.scene_for(id).instantiate()
+	Items.tint_cooked(hand, id)
 	cam.add_child(hand)
-	hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if hand is GeometryInstance3D:
+		hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hand.position = Vector3(.39,-.45,-.72)
-	hand.scale = Vector3.ONE*(.53 if id==Items.Id.COCONUT else .66)
+	_hand_base_scale = Vector3.ONE*(.53 if id in [Items.Id.COCONUT, Items.Id.ROAST_COCONUT] else .66)
+	hand.scale = _hand_base_scale
 	hand.rotation_degrees = Vector3(-8,7,-17)
 
 
@@ -392,31 +407,73 @@ func drop() -> bool:
 	return true
 
 
+func _clear_eat_cam_dip() -> void:
+	if _eat_cam_dip != 0.0 and cam != null:
+		cam.v_offset -= _eat_cam_dip
+		_eat_cam_dip = 0.0
+
+
 func eat() -> void:
-	if hand!=null and eating<0. and _in_hand() in FOOD:
+	if eating >= 0. or (journey != null and journey.revival > 0.):
+		return
+	var id := _in_hand()
+	if Items.is_edible(id) and (journey != null or hand != null):
 		eating = 0.
+		_bite_sfx_played = false
+		if hand == null and player != null and player.has_method("set_eat_progress"):
+			player.set_eat_progress(0.0)
 
 
 func _feed(delta: float) -> void:
-	if hand==null:
-		return
-	var rest := Vector3(.39,-.251,-.72)
-	rest.y += sin(draw_time*3.)*.008
-	if eating<0.:
-		hand.position = hand.position.lerp(rest,1.-exp(-delta*12.))
-		return
-	eating += delta
-	var f := smoothstep(0.,MOUTH,eating)
-	hand.position = rest.lerp(Vector3(0,-.106,-.128),f)
-	hand.position.y += sin(PI*f)*.124
-	hand.rotation.x = -f*.72
+	if hand != null:
+		var rest := Vector3(.39,-.251,-.72)
+		rest.y += sin(draw_time*3.)*.008
+		if eating<0.:
+			hand.position = hand.position.lerp(rest,1.-exp(-delta*12.))
+			hand.scale = _hand_base_scale
+			return
+		eating += delta
+		var ratio := clampf(eating / MOUTH, 0.0, 1.0)
+		var f := smoothstep(0., 0.55, ratio)
+		var chew := smoothstep(0.32, 0.45, ratio) * (1.0 - smoothstep(0.92, 1.0, ratio))
+		var bob := sin((ratio - 0.32) * TAU * 2.6) * 0.022 * chew
+		hand.position = rest.lerp(Vector3(0,-.106 + bob,-.128),f)
+		hand.position.y += sin(PI*f)*.124
+		hand.rotation.x = -f*.72
+		hand.scale = _hand_base_scale * (1.0 - 0.18 * smoothstep(0.55, 1.0, ratio))
+	else:
+		if eating < 0.:
+			return
+		eating += delta
+		var ratio := clampf(eating / MOUTH, 0.0, 1.0)
+		if player != null and player.has_method("set_eat_progress"):
+			player.set_eat_progress(ratio)
+	var eat_u := clampf(eating / MOUTH, 0.0, 1.0)
+	var nod_env := smoothstep(0.28, 0.44, eat_u) * (1.0 - smoothstep(0.86, 1.0, eat_u))
+	var next_dip := -0.022 * maxf(0.0, sin((eat_u - 0.28) * TAU * 2.2)) * nod_env
+	if cam != null:
+		cam.v_offset += next_dip - _eat_cam_dip
+		_eat_cam_dip = next_dip
+	if not _bite_sfx_played and eat_u >= 0.42:
+		_bite_sfx_played = true
+		if journey != null and journey.sound != null and cam != null:
+			journey.sound.play_at("bite", cam.global_position - cam.global_basis.z * 0.35, -3.5, 4.0)
 	if eating>=MOUTH:
-		var stats: Dictionary = Items.FOOD[_in_hand()]
-		hunger = minf(100.,hunger+stats.satiety)
-		health = minf(100.,health+stats.health)
+		var id := _in_hand()
+		eating = -1.
+		_bite_sfx_played = false
+		_clear_eat_cam_dip()
+		if player != null and player.has_method("set_eat_progress"):
+			player.set_eat_progress(-1.0)
+		if not Items.is_edible(id):
+			return
+		var stats: Dictionary = Items.FOOD[id]
+		hunger = minf(100.,hunger+float(stats.satiety))
+		health = minf(100.,health+float(stats.health))
 		if journey:
 			journey.bag.take()
 			journey.bag.sync()
+			journey.tone(540, .14)
 		else:
 			slots[selected] = 0
 			equip(-1)
@@ -502,14 +559,26 @@ func _physics_process(delta: float) -> void:
 
 
 func _panel(rect: Rect2, fill: Color, border: Color, width: int, radius: int) -> void:
-	var panel := StyleBoxFlat.new()
-	panel.bg_color = fill
-	panel.set_corner_radius_all(radius)
-	panel.border_color = border
-	panel.set_border_width_all(width)
-	panel.shadow_color = Color("10232659")
-	panel.shadow_size = 6
-	panel.shadow_offset = Vector2(0,3)
+	var fill_key := fill.to_rgba32()
+	var border_key := border.to_rgba32()
+	var style_key := (width << 8) | clampi(radius, 0, 255)
+	var by_border: Dictionary = _panel_styles.get(fill_key, {})
+	if by_border.is_empty():
+		_panel_styles[fill_key] = by_border
+	var by_meta: Dictionary = by_border.get(border_key, {})
+	if by_meta.is_empty():
+		by_border[border_key] = by_meta
+	var panel: StyleBoxFlat = by_meta.get(style_key)
+	if panel == null:
+		panel = StyleBoxFlat.new()
+		panel.bg_color = fill
+		panel.set_corner_radius_all(radius)
+		panel.border_color = border
+		panel.set_border_width_all(width)
+		panel.shadow_color = Color("10232659")
+		panel.shadow_size = 6
+		panel.shadow_offset = Vector2(0,3)
+		by_meta[style_key] = panel
 	hud.draw_style_box(panel,rect)
 
 

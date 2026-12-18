@@ -6,6 +6,8 @@ var saved := {}
 var current: Node3D
 var winner := {}
 var best := INF
+var _mesh_cache := {}
+var _prune_counter := 0
 
 func clear() -> void:
 	for part in saved:
@@ -15,25 +17,57 @@ func clear() -> void:
 	current = null
 	winner = {}
 
+func invalidate(root: Node3D) -> void:
+	if root != null:
+		_mesh_cache.erase(root.get_instance_id())
+
 func _meshes(root: Node3D) -> Array:
+	var id := root.get_instance_id()
+	if _mesh_cache.has(id):
+		var cached: Array = _mesh_cache[id]
+		var valid := true
+		for part in cached:
+			if not is_instance_valid(part):
+				valid = false
+				break
+		if valid:
+			return cached
 	var parts := root.find_children("*","MeshInstance3D",true,false)
 	if root is MeshInstance3D:
 		parts.append(root)
+	_mesh_cache[id] = parts
 	return parts
+
+func _prune_cache() -> void:
+	_prune_counter += 1
+	if _prune_counter < 180 and _mesh_cache.size() <= 160:
+		return
+	_prune_counter = 0
+	var stale: Array = []
+	for id: int in _mesh_cache:
+		if not is_instance_id_valid(id):
+			stale.append(id)
+	for id in stale:
+		_mesh_cache.erase(id)
 
 func offer(node: Node3D, at: Vector3, reach: float, radius: float, kind: String, data, label: String) -> void:
 	if not node.is_visible_in_tree() or node.is_queued_for_deletion():
 		return
+	if run.body.position.distance_squared_to(at) > reach * reach:
+		return
 	var eye: Vector3 = run.cam.position
 	var dir: Vector3 = -run.cam.basis.z
 	var delta := at-eye
+	if delta.dot(dir)<.01:
+		return
 	var offset := delta.cross(dir).length()
-	if delta.dot(dir)<.01 or offset>radius or run.body.position.distance_to(at)>reach:
+	if offset>radius:
 		return
 	var wall: Dictionary = run.ray(eye,at)
-	if wall and wall.position.distance_to(at)>.32:
+	if wall and wall.position.distance_squared_to(at)>.32*.32:
 		return
-	var score := 10.+offset/delta.length()+.002*delta.length()
+	var d_len := delta.length()
+	var score := 10.+offset/d_len+.002*d_len
 	for part: MeshInstance3D in _meshes(node):
 		if not part.is_visible_in_tree() or not part.mesh or part.mesh is TorusMesh:
 			continue
@@ -48,6 +82,7 @@ func offer(node: Node3D, at: Vector3, reach: float, radius: float, kind: String,
 		winner = {"kind":kind,"node":node,"data":data,"label":label,"point":at,"reach":reach,"radius":radius}
 
 func scan() -> void:
+	_prune_cache()
 	best = INF
 	winner = {}
 	var ang = run.angling
@@ -71,19 +106,28 @@ func scan() -> void:
 				offer(site.loot_visual,site.root.position+Vector3.UP*.2,2.8,.52,"animal",{"site":site,"id":site.loot[0]},"拾取"+bag.label(site.loot[0]))
 		for entry in run.camp.props:
 			var label: String = entry.label
+			var radius: float = .71 if entry.key=="guide" else (.42 if entry.key.begins_with("order") else .58)
 			if run.data.key==run.State.Key.HELD and entry.key in ["build","cook"]:
 				label = "使用营地钥匙"
-			elif entry.key=="cook" and run.camp.roastable():
-				label = "按住烤熟"
-			offer(entry.get("visual",entry.node),entry.node.to_global(entry.offset),entry.reach,.71 if entry.key=="guide" else .58,"camp",entry,label)
-		for fruit in run.life.sites+run.life.finds:
-			if not fruit.available or fruit.fruits.is_empty() or absf(fruit.base.y-run.body.position.y)>1.44:
-				continue
-			var reach: float = 2.1 if fruit.loose or fruit.special else run.life.REACH
-			if (fruit.base-run.body.position).slide(Vector3.UP).length()>reach:
-				continue
-			for mesh in fruit.fruits:
-				offer(mesh,mesh.global_position,4.6,.6,"fruit",fruit,"采集"+bag.label(fruit.item))
+			elif entry.key=="cook":
+				if run.camp.roastable():
+					label = "按住烤熟"
+				elif run.camp.cooking_v2():
+					label = "篝火单烤"
+			elif entry.key=="mixed" and run.camp.cooking_v2():
+				label = run.camp.cooking.grill_prompt()
+			elif entry.key.begins_with("order") and run.camp.cooking_v2():
+				label = run.camp.cooking.ticket_prompt(int(entry.key.right(1)))
+			offer(entry.get("visual",entry.node),entry.node.to_global(entry.offset),entry.reach,radius,"camp",entry,label)
+		for group: Array in [run.life.sites, run.life.finds]:
+			for fruit in group:
+				if not fruit.available or fruit.fruits.is_empty() or absf(fruit.base.y-run.body.position.y)>1.44:
+					continue
+				var reach: float = 2.1 if fruit.loose or fruit.special else run.life.REACH
+				if (fruit.base-run.body.position).slide(Vector3.UP).length_squared()>reach*reach:
+					continue
+				for mesh in fruit.fruits:
+					offer(mesh,mesh.global_position,4.6,.6,"fruit",fruit,"采集"+bag.label(fruit.item))
 		var trip = run.map.voyage
 		if not trip.book.owned[0]:
 			offer(trip.chest,trip.chest.position,2.51,.82,"chest",null,"打开宝箱")

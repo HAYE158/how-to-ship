@@ -3,6 +3,9 @@ extends Node
 ## graded stream surface. The lake acts as an open boundary at both outlets.
 const STONES := [Vector3(-.36,18.,.245),Vector3(.46,15.2,.29),Vector3(-.52,12.3,.33),Vector3(.57,10.06,.34)]
 const POOL := Vector3(-30.4,0,3.36)
+const BROOK_CENTER := Vector3(15.5,1.0,-14.8)
+const STREAM_ACTIVE_DIST := 42.0
+const POOL_ACTIVE_DIST := 48.0
 const STEP := 1./30.
 class Field:
 	var w: int
@@ -11,6 +14,7 @@ class Field:
 	var next := PackedVector4Array()
 	var base := PackedVector2Array()
 	var bed := PackedFloat32Array()
+	var img: Image
 	var texture: ImageTexture
 	var dx: float
 	var channel: bool
@@ -51,10 +55,12 @@ class Field:
 					base[idx] = delta.normalized()*1.42*(1.-smoothstep(.6,4.,delta.length()))
 				indices.append(idx)
 				cells[idx] = Vector4(0,base[idx].x,base[idx].y,0)
-		texture = ImageTexture.create_from_image(image())
+		img = Image.create_from_data(w,h,false,Image.FORMAT_RGBAF,cells.to_byte_array())
+		texture = ImageTexture.create_from_image(img)
 
 	func image() -> Image:
-		return Image.create_from_data(w,h,false,Image.FORMAT_RGBAF,cells.to_byte_array())
+		img.set_data(w,h,false,Image.FORMAT_RGBAF,cells.to_byte_array())
+		return img
 
 	func step(rain: float) -> void:
 		var scale := STEP/dx
@@ -65,14 +71,19 @@ class Field:
 			var r := cells[k+1]
 			var t := cells[k-w]
 			var b := cells[k+w]
+			var bk := base[k]
+			var bl := bed[k-1]
+			var br := bed[k+1]
+			var bt := bed[k-w]
+			var bb := bed[k+w]
 			# Gravity acting on surface gradients, drag toward the bed-driven flow.
-			var u := lerpf(a.y,base[k].x*drive,.084)-4.9*scale*(r.x-l.x)
-			var v := lerpf(a.z,base[k].y*drive,.115)-4.9*scale*(b.x-t.x)
-			if bed[k-1]==0. and u<0. or bed[k+1]==0. and u>0.:
+			var u := lerpf(a.y,bk.x*drive,.084)-4.9*scale*(r.x-l.x)
+			var v := lerpf(a.z,bk.y*drive,.115)-4.9*scale*(b.x-t.x)
+			if bl==0. and u<0. or br==0. and u>0.:
 				u = 0.
-			if bed[k+w]==0. and v>0. and k<w*(h-2) or bed[k-w]==0. and v<0.:
+			if bb==0. and v>0. and k<w*(h-2) or bt==0. and v<0.:
 				v = 0.
-			var flux := r.y*bed[k+1]-l.y*bed[k-1]+b.z*bed[k+w]-t.z*bed[k-w]
+			var flux := r.y*br-l.y*bl+b.z*bb-t.z*bt
 			var laplace := l.x+r.x+b.x+t.x-4.*a.x
 			var height := .943*a.x+.146*laplace-.5*scale*flux
 			if channel and (k<2*w or k>=(h-2)*w):
@@ -112,6 +123,7 @@ var branch_n := 21.15
 var fall: ShaderMaterial
 var impact: ShaderMaterial
 var brook: ShaderMaterial
+var _last_darkness := -1.0
 
 static func mid(n: float) -> float:
 	var s := clampf((n-8.6)/12.3,0.,1.)
@@ -226,25 +238,40 @@ func _branch(t: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	time += dt
-	bank += dt
+	bank = minf(bank + dt, STEP * 2.0)
 	if bank<STEP:
 		return
-	rain = map.voyage.previous_light.w
-	var feet: CharacterBody3D = map.walker
-	if feet and feet.position.distance_to(last_foot)>.31:
-		var p := feet.position
-		if absf(p.y-surface(p))<.65:
-			stream.splash(p.x-mid(-p.z),22.4+p.z,.17)
-		if p.distance_to(POOL)<4.1:
-			pool.splash(p.x-POOL.x,p.z-POOL.z+4.68,.19)
-		last_foot = p
+	var steps := 0
 	while bank>=STEP:
 		bank -= STEP
-		stream.step(rain)
-		pool.splash(sin(time*6.)*1.57,4.68+.29*cos(time*14.),.095)
-		pool.step(0.)
-	stream.texture.update(stream.image())
-	pool.texture.update(pool.image())
-	for mat in [fall,impact,brook]:
-		mat.set_shader_parameter("darkness",map.voyage.night)
-	_branch(fmod(map.trails.time,map.trails.DAY))
+		steps += 1
+	var night: float = map.voyage.night
+	if absf(night - _last_darkness) > 0.001:
+		_last_darkness = night
+		for mat in [fall,impact,brook]:
+			mat.set_shader_parameter("darkness", night)
+	var feet: CharacterBody3D = map.walker
+	var eye_pos: Vector3 = feet.position if feet else map.camera.position
+	var cam_pos: Vector3 = map.camera.position
+	var stream_near: bool = eye_pos.distance_squared_to(BROOK_CENTER) < STREAM_ACTIVE_DIST * STREAM_ACTIVE_DIST or cam_pos.distance_squared_to(BROOK_CENTER) < STREAM_ACTIVE_DIST * STREAM_ACTIVE_DIST
+	var pool_near: bool = eye_pos.distance_squared_to(POOL) < POOL_ACTIVE_DIST * POOL_ACTIVE_DIST or cam_pos.distance_squared_to(POOL) < POOL_ACTIVE_DIST * POOL_ACTIVE_DIST
+	if not stream_near and not pool_near:
+		return
+	rain = map.voyage.previous_light.w
+	if feet and feet.position.distance_squared_to(last_foot) > .31 * .31:
+		var p := feet.position
+		if stream_near and absf(p.y-surface(p))<.65:
+			stream.splash(p.x-mid(-p.z),22.4+p.z,.17)
+		if pool_near and p.distance_squared_to(POOL) < 4.1 * 4.1:
+			pool.splash(p.x-POOL.x,p.z-POOL.z+4.68,.19)
+		last_foot = p
+	if stream_near:
+		for _i in steps:
+			stream.step(rain)
+		stream.texture.update(stream.image())
+		_branch(fmod(map.trails.time,map.trails.DAY))
+	if pool_near:
+		for _i in steps:
+			pool.splash(sin(time*6.)*1.57,4.68+.29*cos(time*14.),.095)
+			pool.step(0.)
+		pool.texture.update(pool.image())

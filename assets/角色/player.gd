@@ -98,6 +98,7 @@ var _held_grip_frame := Transform3D.IDENTITY
 var _carry_model_pose := Transform3D.IDENTITY
 var _carry_lift := 0.0
 var _carry_step := 0.0
+var _eat_ratio := -1.0
 var _folding_left_hand := 0.0
 var _attack_elapsed := -1.0
 var _attack_visual_elapsed := -1.0
@@ -546,6 +547,7 @@ func show_held_item(item: StringName, release_now := false) -> void:
 
 func _replace_held_item(item: StringName) -> void:
 	_held_item = item
+	_eat_ratio = -1.0
 	_melee_draw = 0.0
 	_melee_hitstop = 0.0
 	_clear_melee_trail()
@@ -586,6 +588,8 @@ func _replace_held_item(item: StringName) -> void:
 		_equip_carried_item(Items.scene_for(item_id))
 		Items.tint_fish(_hand_item, item_id)
 		Items.tint_fish(_view_item, item_id)
+		Items.tint_cooked(_hand_item, item_id)
+		Items.tint_cooked(_view_item, item_id)
 	if item == &"good_crab" or item == &"ordinary_crab":
 		var charred := 1.0 if item == &"ordinary_crab" else 0.0
 		CrabAppearance.set_doneness(CrabAppearance.apply_to(_hand_item), 1.0, charred)
@@ -641,6 +645,10 @@ func _equip_carried_item(scene: PackedScene) -> void:
 	_pose_carried_item(0.0)
 
 
+func set_eat_progress(ratio: float) -> void:
+	_eat_ratio = -1.0 if ratio < 0.0 else clampf(ratio, 0.0, 1.0)
+
+
 func _pose_carried_item(delta: float) -> void:
 	_carry_lift = move_toward(_carry_lift, 1.0, delta * 4.5)
 	var lift := smoothstep(0.0, 1.0, _carry_lift)
@@ -649,12 +657,24 @@ func _pose_carried_item(delta: float) -> void:
 	_carry_step = fposmod(_carry_step + delta * 9.0 * walk, TAU)
 	var sway := Vector3(0.012 * sin(_carry_step), 0.018 * cos(_carry_step), 0.0) * walk
 	var hold := Vector3(0.37, 0.74, -0.13).lerp(Vector3(0.37, 1.03, -0.48), lift)
-	_world_arms.right_grip = avatar.to_global(hold + sway)
-	_world_arms.right_socket_basis = avatar.global_basis * CARRY_PALM_BASIS
+	var eat_raise := 0.0
+	var eat_bob := 0.0
+	var eat_scale := 1.0
+	if _eat_ratio >= 0.0:
+		eat_raise = smoothstep(0.0, 0.36, _eat_ratio)
+		var chew := smoothstep(0.28, 0.42, _eat_ratio) * (1.0 - smoothstep(0.92, 1.0, _eat_ratio))
+		eat_bob = sin((_eat_ratio - 0.28) * TAU * 2.8) * 0.026 * chew
+		eat_scale = 1.0 - 0.22 * smoothstep(0.55, 1.0, _eat_ratio)
+	var world_target := (hold + sway).lerp(Vector3(0.06, 1.38 + eat_bob, -0.34), eat_raise)
+	_world_arms.right_grip = avatar.to_global(world_target)
+	_world_arms.right_socket_basis = avatar.global_basis * Basis.from_euler(Vector3(-0.46 * eat_raise, 0.0, 0.20 * eat_raise)) * CARRY_PALM_BASIS
 	if _view_item != null:
-		var palm := Vector3(0.56, -0.89, -0.57).lerp(Vector3(0.38, -0.32, -0.78), lift) + sway + _view_motion_offset * 0.9
-		var view_rot := Basis.from_euler(_view_motion_rot * 0.85)
-		_view_item.transform = Transform3D(view_rot * _carry_model_pose.basis, palm + view_rot * _carry_model_pose.origin)
+		var rest_palm := Vector3(0.56, -0.89, -0.57).lerp(Vector3(0.38, -0.32, -0.78), lift) + sway + _view_motion_offset * (0.9 * (1.0 - eat_raise * 0.7))
+		var mouth_palm := Vector3(0.02, -0.15 + eat_bob, -0.34)
+		var palm := rest_palm.lerp(mouth_palm, eat_raise)
+		var eat_rot := Basis.from_euler(Vector3(-0.52 * eat_raise, -0.22 * eat_raise, 0.24 * eat_raise))
+		var view_rot := Basis.from_euler(_view_motion_rot * (0.85 * (1.0 - eat_raise * 0.7))) * eat_rot
+		_view_item.transform = Transform3D(view_rot * _carry_model_pose.basis.scaled(Vector3.ONE * eat_scale), palm + view_rot * (_carry_model_pose.origin * eat_scale))
 		_view_arms.pose_carry(palm)
 
 

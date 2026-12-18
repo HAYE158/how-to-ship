@@ -3,9 +3,9 @@ extends RefCounted
 ## backup recovery, schema-version protection, and live pose/survival snapshots.
 const Camp := preload("res://scripts/prototype/camp_defs.gd")
 const Store := preload("res://scripts/save/save_store.gd")
-## 5: Work Order 07 §06 adds item id 45 (roast berry) at the end of shore_items.gd. Old saves never carry it
-## and no field changes, so a version 4 payload loads as is and the next commit stamps 5.
-const SCHEMA_VERSION := 5
+## 6: Work Order 07 §06 full single-roast + grill order flow adds item ids 46..57 and state.cooking.
+## Earlier saves (v1..v5) load as is with empty cooking state and upgrade to v6 on the next commit.
+const SCHEMA_VERSION := 6
 const FILE := "user://coconut_bay_v3.json"
 const LEGACY := "user://coconut_bay_v2.json"
 const DEFAULT_PROOF := Vector3(38.6, 1.0, 3.45)
@@ -39,6 +39,7 @@ var data := {}
 var io_issue := false
 var using_backup := false
 var inventory := {}
+var cooking := {}
 
 
 func _init() -> void:
@@ -88,6 +89,7 @@ func reset_defaults() -> void:
 	io_issue = false
 	using_backup = false
 	inventory = {}
+	cooking = {}
 
 
 static func _validate_payload(content: Dictionary) -> bool:
@@ -150,6 +152,8 @@ func _apply_content(content: Dictionary, status: int) -> void:
 	for key in template:
 		data[key] = bool(content[key]) if template[key] is bool else int(content[key])
 	inventory = (content.get("inventory", {}) as Dictionary).duplicate(true)
+	var raw_cooking = content.get("cooking", {})
+	cooking = (raw_cooking as Dictionary).duplicate(true) if raw_cooking is Dictionary else {}
 	crab_won = bool(content.get("crab_won", data.boat))
 	world_time = float(content.get("world_time", 0.0))
 	last_night = int(content.get("last_night", -1))
@@ -267,6 +271,7 @@ func commit() -> bool:
 	save["revision"] = revision
 	save["saved_at"] = saved_at
 	save["inventory"] = inventory
+	save["cooking"] = cooking
 	save["crab_won"] = crab_won
 	save["world_time"] = world_time
 	save["last_night"] = last_night

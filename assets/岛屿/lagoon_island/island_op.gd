@@ -123,6 +123,8 @@ func _clear_runtime() -> void:
 	run.life.hunger = 80.0
 	run.life.equip(-1)
 	run.sidearm.reset_mag()
+	if run.camp != null and run.camp.cooking != null:
+		run.camp.cooking.reset_state(false)
 
 
 func _set_camp_level(lv: int) -> void:
@@ -248,17 +250,25 @@ func _preset_grill() -> void:
 	run.data.sidearm = true
 	run.data.rod = true
 	run.data.points = 50
-	_set_hotbar([I.CRAB, I.LOBSTER, I.RABBIT, I.BERRY], 0)
+	_set_hotbar([I.BERRY, I.CRAB, I.LOBSTER, I.RABBIT], 0)
+	run.camp.cooking.reset_state(false)
+	# Pre-load two same-name different-ratio orders so testers can verify §06 immediately.
+	run.camp.cooking.spawn_order(0, I.MEAL_FRUIT_SEAFOOD, {"fruit": 1, "seafood": 2}, false)
+	run.camp.cooking.spawn_order(1, I.MEAL_FRUIT_SEAFOOD, {"fruit": 2, "seafood": 1}, false)
 	run.camp.refresh()
 	run.travel(8)
 	var grill_pos: Vector3 = run.camp.fixtures.to_global(Vector3(-2.46, 0.08, -0.68))
 	var stand_pos: Vector3 = run.camp.fixtures.to_global(Vector3(-2.46, 0.10, 1.05))
 	stand_pos.y = run.floor_at(stand_pos) + 0.05
+	var extra_spot: Vector3 = run.camp.fixtures.to_global(Vector3(-1.65, 0.12, 0.45))
+	extra_spot.y = run.floor_at(extra_spot) + 0.08
+	run.bag.spawn(I.COCONUT, extra_spot)
+	run.bag.spawn(I.TREE_FRUIT, extra_spot + Vector3(0.55, 0.0, 0.0))
 	run.body.position = stand_pos
 	run.cam.position = stand_pos + Vector3.UP * 1.62
 	run.cam.look_at(grill_pos + Vector3.UP * 0.95)
 	run.life.equip(0)
-	run.notice("OP 起点 5 · 烤架前已备齐海陆食材", 2.4)
+	run.notice("OP 起点 5 · 烤架前已备齐同名异配双单与水果/海鲜/肉类", 2.8)
 
 
 func _cycle_hp() -> void:

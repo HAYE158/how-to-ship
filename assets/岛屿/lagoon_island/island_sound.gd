@@ -17,6 +17,7 @@ const PROFILE := {
 	"crit":[.16,1420.,.22,2140.], "reload_out":[.14,420.,.38,1680.],
 	"reload_in":[.19,560.,.42,2260.], "splash_small":[.22,210.,.88,0.],
 	"hook":[.24,309.,.55,1032.], "land":[1.36,49.,.39,0.],
+	"hut_land":[1.65,42.,.42,0.], "bite":[.16,210.,.72,0.],
 	"rotor":[1.,42.,.63,0.], "falls":[2.,0.,1.,0.]
 }
 var cache := {}
@@ -40,17 +41,22 @@ func _sample(key, version: int) -> AudioStreamWAV:
 	var pcm := PackedByteArray()
 	pcm.resize(n*2)
 	var low := 0.
+	var sub_low := 0.
 	var air := 0.
 	var phase := 0.
 	var throat := 0.
 	var base := float(spec[1])*(1.-version*.087)
 	var call := float(spec[3])
 	var wet: bool = key is int and (key==I.MOONFIN or key>=I.FISH_SILVER and key<=I.FISH_DEEP_GOLD)
+	var raw := PackedFloat32Array()
+	if key is String and key == "hut_land":
+		raw.resize(n)
 	for j in n:
 		var t := float(j)/RATE
 		var u := float(j)/n
 		var white := rng.randf_range(-1.,1.)
 		low += (white-low)*.079
+		sub_low += (low-sub_low)*.045
 		air += (white-air)*.54
 		phase += TAU*base*(1.+1.22*exp(-32.*t)-.26*u)/RATE
 		throat += TAU*call*(1.1-.4*u+.084*sin(t*81.)+low*.11)/RATE
@@ -62,6 +68,20 @@ func _sample(key, version: int) -> AudioStreamWAV:
 			wave += .46*air*maxf(0.,sin(98.*t))*exp(-2.*u)
 		if key is String:
 			match key:
+				"bite":
+					var crunch_1 := (1.15 * white + 0.85 * air) * exp(-62. * t)
+					var crunch_2 := (0.90 * white + 0.75 * air) * exp(-68. * maxf(0., t - .058)) * smoothstep(.050, .062, t)
+					var thud := 0.62 * sin(t * TAU * lerpf(210., 125., u)) * exp(-28. * t)
+					wave = crunch_1 * 0.52 + crunch_2 * 0.48 + thud * 0.45
+				"hut_land":
+					# Deep heavy downward bass thud ("咚"): 46 -> 32 Hz sine + double low-passed rumble, zero crisp high crack.
+					var sweep_freq := lerpf(46.0, 32.0, smoothstep(0.0, 0.52, t))
+					var sub_body := sin(t * TAU * sweep_freq) * exp(-2.85 * t)
+					var sub_weight := sin(t * TAU * 38.0) * exp(-4.1 * t)
+					var rumble := sub_low * 3.4 * exp(-2.4 * t) + low * 0.38 * exp(-5.8 * t)
+					var env := smoothstep(0.0, 0.008, t) * (1.0 - smoothstep(0.76, 1.0, u))
+					raw[j] = (1.15 * sub_body + 0.55 * sub_weight + rumble) * env
+					continue
 				"pop":
 					var crack := (1.85 * white + 0.65 * air) * exp(-135. * t)
 					var body_thump := (1.15 * sin(phase * 1.05) + 1.55 * low) * exp(-22. * t)
@@ -97,6 +117,14 @@ func _sample(key, version: int) -> AudioStreamWAV:
 					wave += air*.4*pow(maxf(0.,sin(t*59.)*cos(23.*t)),2.)*exp(-2.*t)
 		wave *= smoothstep(0.,.0015,t)*(1.-smoothstep(.81 if not loop else .997,1.,u))
 		pcm.encode_s16(2*j,int(29400.*tanh(wave)))
+	if not raw.is_empty():
+		var sq_sum := 0.0
+		for v in raw:
+			sq_sum += v * v
+		var rms := sqrt(sq_sum / maxf(1.0, float(n)))
+		var gain := clampf(0.28 / maxf(rms, 0.001), 0.4, 2.2)
+		for j in n:
+			pcm.encode_s16(2 * j, int(29400.0 * tanh(raw[j] * gain)))
 	snd.data = pcm
 	if loop:
 		snd.loop_mode = AudioStreamWAV.LOOP_FORWARD
@@ -126,7 +154,7 @@ func _ready() -> void:
 	rng.seed = 397
 	if DisplayServer.get_name()!="headless":
 		play_at("falls",Vector3(-30.4,.8,3.36),-5.,7.)
-		for key in ["land","rotor","hook","break","pop","pop_tide","crit","reload_out","reload_in","splash_small"]:
+		for key in ["land","hut_land","bite","rotor","hook","break","pop","pop_tide","crit","reload_out","reload_in","splash_small"]:
 			_sample(key,0)
 
 

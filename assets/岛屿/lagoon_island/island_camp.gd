@@ -3,6 +3,8 @@ extends Node3D
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const I := Items.Id
 const Features := preload("island_features.gd")
+const Cooking := preload("island_cooking.gd")
+const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
 var run
 var art
 var props: Array[Dictionary] = []
@@ -12,8 +14,12 @@ var post: Node3D
 var board: Node3D
 var pole: Node3D
 var wall: Node3D
+var grill_node: Node3D
+var grill_visuals: Node3D
 var ropes: Array[Node3D] = []
 var tickets: Array[Node3D] = []
+var order_cards: Array[Dictionary] = []
+var cooking := Cooking.new()
 var hedge_shader: ShaderMaterial
 const CROWN_LAYER := 1 << 9
 ## Work Order 07 §06: holding E at the fire with one roastable ingredient roasts it (test value).
@@ -87,6 +93,7 @@ func setup(host) -> void:
 	spot(run.key_model,"key","营地钥匙",Vector3.ZERO,3.23)
 	spot(run.token,"proof","首胜印记")
 	_furnish()
+	cooking.setup(run, self)
 	# Only accept downward contacts on canopy surfaces so undergrowth stays walkable.
 	var surfaces := StaticBody3D.new()
 	surfaces.collision_layer = CROWN_LAYER
@@ -117,23 +124,45 @@ func _furnish() -> void:
 	var grill := _stand(Vector3.ZERO)
 	grill.reparent(fixtures,false)
 	grill.position = Vector3(-2.46,.05,-.68)
+	grill_node = grill
 	wood(grill,Vector3(0,.86,0),Vector3(1.24,.15,.63),"334349")
 	for j in 10:
 		wood(grill,Vector3(-.52+j*.115,.955,0),Vector3(.046,.065,.65),"596367")
 		if j%2:
 			art.shape(grill,Vector3(-.52+j*.115,.944,0),Vector3(.105,.052,.43),"ffca54")
+	grill_visuals = art.anchor(grill, Vector3(0.0, 0.99, 0.0))
 	for side in [-1.,1.]:
 		wood(grill,Vector3(side*.72,1.,.31),Vector3(.07,2.14,.07))
 	for i in 9:
 		var x := (i-4)*.16
 		var y := 1.83+.21*x*x
 		wood(grill,Vector3(x,y,.31),Vector3(.17,.02,.024),"f3bd76").rotation.z = x*.42
-		if i%2:
-			var ticket := wood(grill,Vector3(x,y-.12,.292),Vector3(.205,.26,.015),"f7deac")
-			ticket.rotation.z = sin(i)*.13
-			tickets.append(ticket)
-			wood(grill,Vector3(x,y,.27),Vector3(.043,.119,.058),"d55d3c")
-	spot(grill,"mixed","烤架 · 海陆拼盒",Vector3.UP*.95)
+	order_cards.clear()
+	for slot_idx in 2:
+		var tx := -0.34 if slot_idx == 0 else 0.34
+		var ty := 1.83 + 0.21 * tx * tx
+		var card_root: Node3D = art.anchor(grill, Vector3(tx, ty - 0.21, 0.292))
+		card_root.rotation.z = 0.04 if slot_idx == 0 else -0.04
+		var paper := wood(card_root, Vector3.ZERO, Vector3(0.46, 0.34, 0.016), "f7deac")
+		var badge := wood(card_root, Vector3(0.0, 0.148, 0.01), Vector3(0.40, 0.034, 0.012), "d55d3c")
+		wood(grill, Vector3(tx, ty - 0.02, 0.27), Vector3(0.052, 0.135, 0.062), "d55d3c")
+		var lbl := Label3D.new()
+		lbl.position = Vector3(0.0, -0.015, 0.018)
+		lbl.pixel_size = 0.00175
+		lbl.font_size = 22
+		lbl.outline_size = 5
+		lbl.line_spacing = -2.0
+		lbl.modulate = Color("1f2c2e")
+		lbl.outline_modulate = Color("fff6df")
+		lbl.no_depth_test = false
+		lbl.double_sided = true
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		card_root.add_child(lbl)
+		tickets.append(card_root)
+		order_cards.append({"root": card_root, "paper": paper, "badge": badge, "label": lbl})
+		spot(card_root, "order%d" % slot_idx, "烤架订单", Vector3.ZERO, 3.85)
+	spot(grill,"mixed","烤架 · 外卖订单",Vector3.UP*.95)
 	for side in [-1.,1.]:
 		for h in [.46,1.14,1.78]:
 			wood(home,Vector3(side*1.29,h,.62),Vector3(.32,.061,.78))
@@ -233,14 +262,68 @@ func refresh() -> void:
 		if entry.key.begins_with("buy") and entry.key!="buy3":
 			var i := int(entry.key.right(1))
 			entry.node.visible = not (run.data.melee>=0 if i<3 else run.state.owned(i))
+	if fixtures.visible and Features.COOKING_V2:
+		cooking.ensure_orders(false)
+	refresh_cooking_visuals()
+
+
+func grill_world_pos() -> Vector3:
+	return grill_node.global_position if is_instance_valid(grill_node) else run.HUT
+
+
+func refresh_cooking_visuals() -> void:
+	if not is_instance_valid(grill_visuals):
+		return
+	for child in grill_visuals.get_children():
+		child.queue_free()
+	if fixtures.visible and Features.COOKING_V2:
+		for i in order_cards.size():
+			var card: Dictionary = order_cards[i]
+			var order: Dictionary = cooking.order_at(i)
+			var card_root: Node3D = card.root
+			card_root.visible = not order.is_empty()
+			if not order.is_empty():
+				var sel := int(order.uid) == cooking.selected_uid
+				var lbl: Label3D = card.label
+				var meal_name: String = run.bag.label(int(order.meal_id))
+				lbl.text = "%s%s\n%s\n交单 %d点" % ["★ " if sel else "", meal_name, Cooking.format_need(order.need, true), int(order.order_price)]
+				var badge: MeshInstance3D = card.badge
+				badge.scale.y = 0.052 if sel else 0.032
+		if cooking.ready_meal_id > 0:
+			var platter: Node3D = art.item(grill_visuals, cooking.ready_meal_id, 0.24)
+			platter.position = Vector3(0.0, 0.02, 0.0)
+			art.circle(grill_visuals, Vector3(0.0, 0.03, 0.0), 0.28, "ffca54")
+		elif cooking.cooking_meal_id > 0:
+			var simmering: Node3D = art.item(grill_visuals, cooking.cooking_meal_id, 0.20)
+			simmering.position = Vector3(0.0, 0.02, 0.0)
+			art.shape(grill_visuals, Vector3(0.0, 0.14, 0.0), Vector3(0.28, 0.06, 0.22), "fff7c1", 0)
+		elif not cooking.staged_items.is_empty():
+			var n := cooking.staged_items.size()
+			for idx in n:
+				var id: int = cooking.staged_items[idx]
+				var piece: Node3D = art.item(grill_visuals, id, 0.16)
+				var child_root := piece.get_child(0) as Node3D
+				Items.tint_fish(child_root, id)
+				Items.tint_cooked(child_root, id)
+				if id in [I.GOOD_CRAB, I.ORDINARY_CRAB]:
+					CrabAppearance.set_doneness(CrabAppearance.apply_to(child_root), 1.0, 0.0)
+				var x_off := 0.0 if n == 1 else lerpf(-0.28, 0.28, float(idx) / float(n - 1))
+				piece.position = Vector3(x_off, 0.02, 0.0)
+	else:
+		for card: Dictionary in order_cards:
+			(card.root as Node3D).visible = fixtures.visible
+	if run != null and run.focus != null and is_instance_valid(grill_node):
+		run.focus.invalidate(grill_node)
 
 
 func scan(dt: float) -> void:
 	var aimed: Dictionary = focus
 	focus = {}
 	if fixtures.visible:
-		for ticket in tickets:
-			ticket.rotation.x = .074*sin(3.*run.elapsed+ticket.position.x*3.8)
+		cooking.tick(dt)
+		if is_instance_valid(grill_node) and run.body.position.distance_squared_to(grill_node.global_position) < 32.0 * 32.0:
+			for ticket in tickets:
+				ticket.rotation.x = .074*sin(3.*run.elapsed+ticket.position.x*3.8)
 	if hedge_shader:
 		hedge_shader.set_shader_parameter("walker_center",run.body.position+Vector3.UP*.74)
 	if hold>=0.:
@@ -261,9 +344,20 @@ func scan(dt: float) -> void:
 func use() -> void:
 	var key: String = focus.key
 	var held: int = run.bag.held()
-	if key=="cook" and Features.COOKING_V2 and run.data.key!=run.State.Key.HELD and Items.is_roastable(held):
-		hold = 0.
-		roasting = held
+	if key=="cook" and Features.COOKING_V2 and run.data.key!=run.State.Key.HELD:
+		if Items.is_roastable(held):
+			hold = 0.
+			roasting = held
+		elif Items.is_cooked(held) or Items.is_feast(held):
+			run.notice("这件已经熟了，左键食用或抛给白耳朵结款")
+		else:
+			run.notice("手持生食材（果实/生肉/虾蟹/鱼）长按 E 单烤")
+		return
+	if key=="mixed" and Features.COOKING_V2:
+		cooking.interact_grill()
+		return
+	if key.begins_with("order") and Features.COOKING_V2:
+		cooking.interact_ticket(int(key.right(1)))
 		return
 	if key=="pole":
 		if run.bag.receive(I.ROD):
@@ -288,13 +382,13 @@ func use() -> void:
 			run.bag.sync()
 			run.notice("潮汐之印 · 已装饵")
 	elif key=="bait":
-		if held in run.life.FOOD and not Items.is_cooked(held) and run.bag.bait.add(I.BAIT_BEGINNER):
+		if Items.ingredient_category(held) == &"fruit" and run.bag.bait.add(I.BAIT_BEGINNER):
 			run.bag.take()
 			run.bag.bait.active = run.bag.bait.items.find(I.BAIT_BEGINNER)
 			run.bag.sync()
 			run.notice("初级鱼饵 · 已装饵")
 		else:
-			run.notice("需要一份果实与一个空饵格")
+			run.notice("需要一份生果实与一个空饵格")
 	elif key.begins_with("seat"):
 		run.rest = int(key.right(1))
 		run.body.velocity = Vector3.ZERO
@@ -325,6 +419,10 @@ func use() -> void:
 	run.state.commit()
 	refresh()
 	run.tone(772)
+
+
+func cooking_v2() -> bool:
+	return Features.COOKING_V2
 
 
 func roastable() -> bool:

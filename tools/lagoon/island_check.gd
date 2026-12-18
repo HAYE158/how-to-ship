@@ -127,6 +127,27 @@ func _catch(n: int) -> void:
 		_require(game.angling.creatures.is_empty(),"direct pickup")
 
 
+func _key_hold_state(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	await physics_frame
+	await physics_frame
+
+
+func _roast_held() -> void:
+	for item in game.camp.props:
+		if item.key=="cook":
+			await _aim(item.node.to_global(item.offset))
+			break
+	await _key_hold_state(KEY_E, true)
+	await _frames(82)
+	await _key_hold_state(KEY_E, false)
+	await _frames(4)
+
+
 func _process_sale(n: int) -> void:
 	for i in n:
 		await _key(KEY_H)
@@ -135,11 +156,12 @@ func _process_sale(n: int) -> void:
 		if index<0:
 			index = game.bag.slots.find(Items.Id.LOBSTER)
 		_require(index>=0,"raw material")
+		var cooked_id: int = Items.ROAST[game.bag.slots[index]]
 		await _slot(index)
-		await _spot("cook")
-		_require(game.bag.slots.has(Items.Id.SEA_BOX),"cooked item")
+		await _roast_held()
+		_require(game.bag.slots.has(cooked_id),"cooked item")
 		await _go(1)
-		await _slot(game.bag.slots.find(Items.Id.SEA_BOX))
+		await _slot(game.bag.slots.find(cooked_id))
 		var before: int = ledger.points
 		await _throw()
 		_require(ledger.points==before+10 and game.bag.drops.is_empty(),"rabbit only pays on receipt")

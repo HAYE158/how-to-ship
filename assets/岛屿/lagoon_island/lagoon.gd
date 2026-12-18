@@ -299,6 +299,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key: int = event.physical_keycode
 		if key in [KEY_C,KEY_G,KEY_O,KEY_P,KEY_U,KEY_I,KEY_Y,KEY_F1,KEY_F2,KEY_F3,KEY_F4]:
+			if campaign and not campaign.teleport_enabled():
+				campaign.notice("正式试玩已禁用地标快捷传送", 1.8)
+				return
 			if not campaign:
 				_release_walk(true)
 				_start_walk()

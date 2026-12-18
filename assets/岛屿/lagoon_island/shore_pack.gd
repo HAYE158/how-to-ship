@@ -5,8 +5,14 @@ const Items := preload("res://scripts/prototype/shore_items.gd")
 const I := Items.Id
 const Bait := preload("res://scripts/prototype/shore_bait.gd")
 const Bar := preload("res://scripts/prototype/shore_hotbar.gd")
-const PRICE := {I.SCALLOP_SHELL:2,I.JELLYFISH:4,I.FOX_MEAT:8,I.CRAB:6,I.LOBSTER:6,I.SEA_BOX:10,I.LAND_BOX:12,I.RABBIT:8,I.SQUIRREL:8,I.BADGER_MEAT:8,
-	I.BERRY:1,I.COCONUT:3,I.TREE_FRUIT:2,I.FISH_DEEP_GRAY:10,I.FISH_DEEP_CYAN:14,I.FISH_DEEP_VIOLET:18,I.FISH_DEEP_GOLD:24,I.MOONFIN:16,I.FISH_SILVER:9,I.FISH_BLUE:12,I.FISH_RED:17,I.FISH_GOLD:23}
+const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
+const PRICE := {
+	I.SCALLOP_SHELL:2,I.JELLYFISH:4,I.FOX_MEAT:8,I.CRAB:6,I.LOBSTER:6,I.SEA_BOX:10,I.LAND_BOX:12,I.RABBIT:8,I.SQUIRREL:8,I.BADGER_MEAT:8,
+	I.BERRY:1,I.COCONUT:3,I.TREE_FRUIT:2,I.FISH_DEEP_GRAY:10,I.FISH_DEEP_CYAN:14,I.FISH_DEEP_VIOLET:18,I.FISH_DEEP_GOLD:24,I.MOONFIN:16,I.FISH_SILVER:9,I.FISH_BLUE:12,I.FISH_RED:17,I.FISH_GOLD:23,
+	I.GOOD_CRAB:10,I.ORDINARY_CRAB:6,I.ROAST_BERRY:3,I.ROAST_COCONUT:5,I.ROAST_TREE_FRUIT:4,
+	I.ROAST_RABBIT:11,I.ROAST_SQUIRREL:11,I.ROAST_FOX_MEAT:11,I.ROAST_BADGER_MEAT:12,I.ROAST_LOBSTER:10,I.ROAST_FISH:14,
+	I.MEAL_FRUIT_BBQ:26,I.MEAL_FRUIT_SEAFOOD:28,I.MEAL_FRUIT_FEAST:18,I.MEAL_MEAT_BBQ:30,
+}
 const LAND := [I.FOX_MEAT,I.RABBIT,I.SQUIRREL,I.BADGER_MEAT]
 var run
 var life
@@ -22,6 +28,7 @@ var overflow := 0
 var avatar: Player
 var baked := {}
 var recent := ""
+var _last_slots := PackedInt32Array([0, 0, 0, 0])
 var last_mode := 0
 var previous_slot := -1
 
@@ -97,6 +104,7 @@ func sync(commit := true) -> void:
 		var p: Vector3 = drop.node.position
 		world.append([drop.item,p.x,p.y,p.z])
 	run.state.inventory = {"slots":slots,"bait":Array(bait.items),"counts":Array(bait.counts),"active":bait.active,"dropped":world,"overflow":overflow}
+	_sync_slot_snapshot()
 	recent = str(slots)
 	if panel.visible:
 		panel.update_inventory(PackedInt32Array(slots),life.selected,bait.items,bait.counts,bait.active)
@@ -298,10 +306,14 @@ func spaced(at: Vector3, ignore: Node3D = null) -> Vector3:
 
 func spawn(id: int, pos: Vector3, v := Vector3.ZERO) -> Dictionary:
 	var model: Node3D = run.art.item(self,id,.44)
-	Items.tint_fish(model.get_child(0),id)
+	var child_root := model.get_child(0) as Node3D
+	Items.tint_fish(child_root,id)
+	Items.tint_cooked(child_root,id)
+	if id in [I.GOOD_CRAB, I.ORDINARY_CRAB]:
+		CrabAppearance.set_doneness(CrabAppearance.apply_to(child_root), 1.0, 1.0 if id == I.ORDINARY_CRAB else 0.0)
 	var bounds := Items.model_bounds(model,model)
 	model.scale *= clampf(.65/maxf(bounds.get_longest_axis_size(),.01),.12,1.15)
-	if id in [I.RABBIT,I.SQUIRREL]:
+	if id in [I.RABBIT,I.SQUIRREL,I.ROAST_RABBIT,I.ROAST_SQUIRREL]:
 		var child := model.get_child(0) as Node3D
 		child.rotate_z(1.32)
 		var lying := Items.model_bounds(model,model)
@@ -399,7 +411,11 @@ func _step_air(drop: Dictionary,dt: float) -> void:
 			run.data.earned += gain
 			drops.erase(drop)
 			node.queue_free()
-			run.talk("收到了！  +%d 点"%gain)
+			if Items.is_feast(drop.item) and run.camp != null and run.camp.cooking != null:
+				run.talk(run.camp.cooking.next_guide_feast_quote())
+				run.notice("白耳朵收下了 %s · +%d 点" % [label(drop.item), gain], 2.4)
+			else:
+				run.talk("收到了！  +%d 点"%gain)
 			run.tone(912,.34)
 			settled.emit(drop.item,gain)
 			sync()
@@ -412,6 +428,22 @@ func _step_air(drop: Dictionary,dt: float) -> void:
 		node.position = spaced(node.position,node)
 		drop.air = false
 		sync()
+
+
+func _sync_slot_snapshot() -> void:
+	if _last_slots.size() != slots.size():
+		_last_slots.resize(slots.size())
+	for i in slots.size():
+		_last_slots[i] = slots[i]
+
+
+func _slots_changed() -> bool:
+	if _last_slots.size() != slots.size():
+		return true
+	for i in slots.size():
+		if _last_slots[i] != slots[i]:
+			return true
+	return false
 
 
 func tick(dt: float) -> void:
@@ -431,7 +463,7 @@ func tick(dt: float) -> void:
 	if id!=selected_id:
 		selected_id = id
 		avatar.show_held_item(Items.KEYS[id],true)
-	if recent!=str(slots):
+	if _slots_changed():
 		sync()
 	if throwing>=0.:
 		throwing += dt

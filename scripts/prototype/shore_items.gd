@@ -9,7 +9,9 @@ enum Id {
 	FISH_DEEP_GRAY, FISH_DEEP_CYAN, FISH_DEEP_VIOLET, FISH_DEEP_GOLD,
 	PISTOL, RIFLE, SNIPER,
 	BERRY, COCONUT, TREE_FRUIT, TIDE_OPAL, MOONFIN, SEA_BOX, LAND_BOX, MIX_BOX, TIDE_SEAL,
-	ROAST_BERRY,
+	ROAST_BERRY, ROAST_COCONUT, ROAST_TREE_FRUIT, ROAST_RABBIT, ROAST_SQUIRREL,
+	ROAST_FOX_MEAT, ROAST_BADGER_MEAT, ROAST_LOBSTER, ROAST_FISH,
+	MEAL_FRUIT_BBQ, MEAL_FRUIT_SEAFOOD, MEAL_FRUIT_FEAST, MEAL_MEAT_BBQ,
 }
 
 const SLOT_COUNT := 8
@@ -30,7 +32,9 @@ const KEYS: Array[StringName] = [
 	&"fish_deep_gray", &"fish_deep_cyan", &"fish_deep_violet", &"fish_deep_gold",
 	&"pistol", &"rifle", &"sniper",
 	&"berry", &"coconut", &"tree_fruit", &"tide_opal", &"moonfin", &"sea_box", &"land_box", &"mix_box", &"tide_seal",
-	&"roast_berry",
+	&"roast_berry", &"roast_coconut", &"roast_tree_fruit", &"roast_rabbit", &"roast_squirrel",
+	&"roast_fox_meat", &"roast_badger_meat", &"roast_lobster", &"roast_fish",
+	&"meal_fruit_bbq", &"meal_fruit_seafood", &"meal_fruit_feast", &"meal_meat_bbq",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
@@ -40,16 +44,67 @@ const LABELS := [
 	"深水灰鳍鱼", "深水青纹鱼", "深水紫鳍鱼", "深水金背鱼",
 	"手枪", "步枪", "狙击枪",
 	"红串浆果", "椰子", "蜜金果", "潮纹珠贝", "月鳍鱼", "潮汐便当", "山林便当", "海陆拼盒", "潮汐之印",
-	"烤浆果",
+	"烤浆果", "烤椰子", "烤蜜金果", "烤野兔", "烤松鼠", "烤狐肉", "烤蜜獾肉", "烤龙虾", "烤鱼",
+	"水果烧烤大餐", "水果海鲜大餐", "水果大餐", "肉类烧烤",
 ]
 const FOOD := {
+	# 生肉与生虾蟹（工单 07 §07：仅直接恢复饱食度，不直接加血）
+	Id.CRAB: {"satiety": 10, "health": 0},
+	Id.LOBSTER: {"satiety": 12, "health": 0},
+	Id.RABBIT: {"satiety": 12, "health": 0},
+	Id.SQUIRREL: {"satiety": 10, "health": 0},
+	Id.FOX_MEAT: {"satiety": 14, "health": 0},
+	Id.RACCOON_MEAT: {"satiety": 12, "health": 0},
+	Id.BADGER_MEAT: {"satiety": 14, "health": 0},
+	# 野生水果（少量饱食度 + 少量生命）
 	Id.BERRY: {"satiety": 12, "health": 2, "regrow": 75.0, "stack_limit": 1},
 	Id.COCONUT: {"satiety": 28, "health": 5, "regrow": 150.0, "stack_limit": 1},
 	Id.TREE_FRUIT: {"satiety": 20, "health": 3, "regrow": 105.0, "stack_limit": 1},
+	# 单件熟食（中等饱食度 + 中等生命）
 	Id.ROAST_BERRY: {"satiety": 18, "health": 6, "regrow": 75.0, "stack_limit": 1},
+	Id.ROAST_COCONUT: {"satiety": 38, "health": 12},
+	Id.ROAST_TREE_FRUIT: {"satiety": 28, "health": 9},
+	Id.GOOD_CRAB: {"satiety": 32, "health": 12},
+	Id.ORDINARY_CRAB: {"satiety": 22, "health": 6},
+	Id.ROAST_LOBSTER: {"satiety": 32, "health": 12},
+	Id.ROAST_RABBIT: {"satiety": 34, "health": 12},
+	Id.ROAST_SQUIRREL: {"satiety": 30, "health": 10},
+	Id.ROAST_FOX_MEAT: {"satiety": 36, "health": 12},
+	Id.ROAST_BADGER_MEAT: {"satiety": 40, "health": 14},
+	Id.ROAST_FISH: {"satiety": 34, "health": 12},
+	# 旧便当与拼盒（兼容旧存档，可读可食可卖）
+	Id.SEA_BOX: {"satiety": 35, "health": 15},
+	Id.LAND_BOX: {"satiety": 38, "health": 16},
+	Id.MIX_BOX: {"satiety": 55, "health": 28},
+	# 一级烤架大餐（大量饱食度 + 大量生命）
+	Id.MEAL_FRUIT_FEAST: {"satiety": 55, "health": 30},
+	Id.MEAL_FRUIT_BBQ: {"satiety": 65, "health": 35},
+	Id.MEAL_FRUIT_SEAFOOD: {"satiety": 65, "health": 35},
+	Id.MEAL_MEAT_BBQ: {"satiety": 75, "health": 40},
 }
 ## Work Order 07 §06: one raw ingredient in the hand becomes its own roasted item at the campfire.
-const ROAST := {Id.BERRY: Id.ROAST_BERRY}
+const ROAST := {
+	Id.BERRY: Id.ROAST_BERRY,
+	Id.COCONUT: Id.ROAST_COCONUT,
+	Id.TREE_FRUIT: Id.ROAST_TREE_FRUIT,
+	Id.CRAB: Id.GOOD_CRAB,
+	Id.LOBSTER: Id.ROAST_LOBSTER,
+	Id.RABBIT: Id.ROAST_RABBIT,
+	Id.SQUIRREL: Id.ROAST_SQUIRREL,
+	Id.FOX_MEAT: Id.ROAST_FOX_MEAT,
+	Id.RACCOON_MEAT: Id.ROAST_FOX_MEAT,
+	Id.BADGER_MEAT: Id.ROAST_BADGER_MEAT,
+	Id.MOONFIN: Id.ROAST_FISH,
+	Id.FISH_SILVER: Id.ROAST_FISH,
+	Id.FISH_BLUE: Id.ROAST_FISH,
+	Id.FISH_RED: Id.ROAST_FISH,
+	Id.FISH_GOLD: Id.ROAST_FISH,
+	Id.FISH_DEEP_GRAY: Id.ROAST_FISH,
+	Id.FISH_DEEP_CYAN: Id.ROAST_FISH,
+	Id.FISH_DEEP_VIOLET: Id.ROAST_FISH,
+	Id.FISH_DEEP_GOLD: Id.ROAST_FISH,
+}
+const ROAST_TINT := Color(0.86, 0.56, 0.34, 1.0)
 const MELEE_SCENES: Dictionary[StringName, PackedScene] = {
 	&"butterfly_knife": preload("res://assets/道具/butterfly_knife.tscn"),
 	&"field_knife": preload("res://assets/道具/field_knife.tscn"),
@@ -83,9 +138,25 @@ const PICKUP_SCENES: Dictionary[int, PackedScene] = {
 	Id.COCONUT: preload("res://assets/岛屿/lagoon_island/Coconut.scn"),
 	Id.TREE_FRUIT: preload("res://assets/岛屿/lagoon_island/OrchardFruit.scn"),
 	Id.ROAST_BERRY: preload("res://assets/岛屿/lagoon_island/BerryCluster.scn"),
+	Id.ROAST_COCONUT: preload("res://assets/岛屿/lagoon_island/Coconut.scn"),
+	Id.ROAST_TREE_FRUIT: preload("res://assets/岛屿/lagoon_island/OrchardFruit.scn"),
+	Id.ROAST_RABBIT: preload("res://assets/动物/white_rabbit.tscn"),
+	Id.ROAST_SQUIRREL: preload("res://assets/动物/squirrel.tscn"),
+	Id.ROAST_FOX_MEAT: preload("res://assets/道具/fox_meat.tscn"),
+	Id.ROAST_BADGER_MEAT: preload("res://assets/道具/badger_meat.tscn"),
+	Id.ROAST_LOBSTER: preload("res://assets/动物/lobster.tscn"),
+	Id.ROAST_FISH: preload("res://assets/动物/flying_fish.tscn"),
+	Id.MEAL_FRUIT_BBQ: preload("res://assets/岛屿/lagoon_island/meal_fruit_bbq.scn"),
+	Id.MEAL_FRUIT_SEAFOOD: preload("res://assets/岛屿/lagoon_island/meal_fruit_seafood.scn"),
+	Id.MEAL_FRUIT_FEAST: preload("res://assets/岛屿/lagoon_island/meal_fruit_feast.scn"),
+	Id.MEAL_MEAT_BBQ: preload("res://assets/岛屿/lagoon_island/meal_meat_bbq.scn"),
 	Id.TIDE_OPAL: preload("res://assets/岛屿/lagoon_island/TideOpal.scn"),
 	Id.MOONFIN: preload("res://assets/岛屿/lagoon_island/Moonfin.scn"),
 }
+
+
+static func is_edible(item: int) -> bool:
+	return FOOD.has(item)
 
 
 static func is_roastable(item: int) -> bool:
@@ -93,7 +164,55 @@ static func is_roastable(item: int) -> bool:
 
 
 static func is_cooked(item: int) -> bool:
-	return ROAST.values().has(item)
+	return ROAST.values().has(item) or item == Id.ORDINARY_CRAB
+
+
+static func is_feast(item: int) -> bool:
+	return item >= Id.MEAL_FRUIT_BBQ and item <= Id.MEAL_MEAT_BBQ
+
+
+static func ingredient_category(item: int) -> StringName:
+	if item in [Id.BERRY, Id.COCONUT, Id.TREE_FRUIT]:
+		return &"fruit"
+	if item in [Id.RABBIT, Id.SQUIRREL, Id.FOX_MEAT, Id.RACCOON_MEAT, Id.BADGER_MEAT]:
+		return &"meat"
+	if item in [Id.CRAB, Id.LOBSTER, Id.MOONFIN] or fish_tier(item) > 0:
+		return &"seafood"
+	return &""
+
+
+static func tint_cooked(model: Node3D, item: int) -> void:
+	if model == null or item < Id.ROAST_BERRY or item > Id.ROAST_FISH:
+		return
+	var meshes: Array = model.find_children("*", "MeshInstance3D", true, false)
+	if model is MeshInstance3D:
+		meshes.push_front(model)
+	var cache := {}
+	for mesh_node: MeshInstance3D in meshes:
+		if mesh_node.mesh == null:
+			continue
+		var surf_count := mesh_node.mesh.get_surface_count()
+		if surf_count <= 0:
+			continue
+		if mesh_node.material_override is StandardMaterial3D or surf_count == 1:
+			var base: Material = mesh_node.material_override if mesh_node.material_override is StandardMaterial3D else mesh_node.get_active_material(0)
+			if base is StandardMaterial3D:
+				if not cache.has(base):
+					var copy := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
+					copy.albedo_color = copy.albedo_color * ROAST_TINT
+					copy.roughness = clampf(copy.roughness * 0.85, 0.45, 0.88)
+					cache[base] = copy
+				mesh_node.material_override = cache[base]
+		elif DisplayServer.get_name() != "headless":
+			for surf in surf_count:
+				var base: Material = mesh_node.get_active_material(surf)
+				if base is StandardMaterial3D:
+					if not cache.has(base):
+						var copy := (base as StandardMaterial3D).duplicate() as StandardMaterial3D
+						copy.albedo_color = copy.albedo_color * ROAST_TINT
+						copy.roughness = clampf(copy.roughness * 0.85, 0.45, 0.88)
+						cache[base] = copy
+					mesh_node.set_surface_override_material(surf, cache[base])
 
 
 static func is_long_weapon(key: StringName) -> bool:

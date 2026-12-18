@@ -39,7 +39,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $logRoot = Join-Path $root ".checks"
 $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $logDir = Join-Path $logRoot $stamp
-$script:godot = $null
+$script:godotBin = $null
 $script:results = New-Object System.Collections.Generic.List[object]
 
 function Resolve-GodotPath {
@@ -79,7 +79,7 @@ function Invoke-SingleCheck {
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    $output = & $script:godot --headless --path $root --script $ScriptPath 2>&1 | ForEach-Object { "$_" }
+    $output = & $script:godotBin --headless --path $root --script $ScriptPath 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $ErrorActionPreference = $prevEap
     $sw.Stop()
@@ -97,11 +97,11 @@ function Invoke-LanCheck {
     Write-Host "==> $name (host + guest, UDP 7000)" -ForegroundColor Cyan
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
     $common = @("--headless", "--path", $root, "--script", "res://tests/shore_lan_check.gd", "--")
-    $hostProc = Start-Process -FilePath $script:godot -ArgumentList ($common + @("host")) `
+    $hostProc = Start-Process -FilePath $script:godotBin -ArgumentList ($common + @("host")) `
         -RedirectStandardOutput $hostLog -RedirectStandardError $hostErr -PassThru -NoNewWindow
     $null = $hostProc.Handle
     Start-Sleep -Seconds 2
-    $guestProc = Start-Process -FilePath $script:godot -ArgumentList ($common + @("guest", "127.0.0.1")) `
+    $guestProc = Start-Process -FilePath $script:godotBin -ArgumentList ($common + @("guest", "127.0.0.1")) `
         -RedirectStandardOutput $guestLog -RedirectStandardError $guestErr -PassThru -NoNewWindow
     $null = $guestProc.Handle
 
@@ -137,8 +137,8 @@ if (-not (Test-Path -LiteralPath $logRoot)) {
 }
 New-Item -ItemType Directory -Path $logDir | Out-Null
 
-$script:godot = Resolve-GodotPath -Explicit $Godot
-Write-Host "Godot : $script:godot"
+$script:godotBin = Resolve-GodotPath -Explicit $Godot
+Write-Host "Godot : $script:godotBin"
 Write-Host "Root  : $root"
 Write-Host "Logs  : $logDir`n"
 

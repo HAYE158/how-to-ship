@@ -1,5 +1,6 @@
 extends Node3D
 ## The public solo route. In this scene the local game is the sole authority.
+const Features := preload("island_features.gd")
 const State := preload("island_state.gd")
 const Art := preload("island_art.gd")
 const Duel := preload("island_encounter.gd")
@@ -82,6 +83,7 @@ var prompt := ""
 var goal := ""
 var destination := Vector3.ZERO
 var page := ""
+var map_teleport_override := -1
 var title := ""
 var subtitle := ""
 var choices: Array = []
@@ -101,6 +103,8 @@ var save_index_file := State.Store.INDEX_FILE
 var save_slot_focus := 1
 var save_confirm_action := ""
 var _autosave_clock := 0.0
+var _ray_query := PhysicsRayQueryParameters3D.new()
+var _ray_exclude: Array[RID] = []
 
 
 func setup(scene) -> void:
@@ -232,19 +236,25 @@ func move_velocity(dir: Vector3) -> Vector3:
 
 
 func ray(a: Vector3,b: Vector3,layers := 1) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(a,b,layers)
-	query.exclude = [body.get_rid()]
-	return get_world_3d().direct_space_state.intersect_ray(query)
+	if _ray_exclude.is_empty():
+		_ray_exclude.append(body.get_rid())
+		_ray_query.exclude = _ray_exclude
+	_ray_query.from = a
+	_ray_query.to = b
+	_ray_query.collision_mask = layers
+	return get_world_3d().direct_space_state.intersect_ray(_ray_query)
 
 
 func in_sight(p: Vector3,reach: float,tolerance: float) -> bool:
+	if body.position.distance_squared_to(p)>reach*reach:
+		return false
 	var delta := p-cam.position
-	if body.position.distance_to(p)>reach or delta.dot(-cam.basis.z)<.04:
+	if delta.dot(-cam.basis.z)<.04:
 		return false
 	if delta.cross(cam.basis.z).length()>tolerance:
 		return false
 	var hit := ray(cam.position,p)
-	return hit.is_empty() or hit.position.distance_to(p)<.32
+	return hit.is_empty() or hit.position.distance_squared_to(p)<.32*.32
 
 
 func safe_ground(distance := 1.22) -> Vector3:
@@ -301,6 +311,24 @@ func floor_at(pos: Vector3) -> float:
 	q.exclude = [body.get_rid()]
 	var result := get_world_3d().direct_space_state.intersect_ray(q)
 	return result.get("position",pos).y
+
+
+func teleport_enabled() -> bool:
+	if op != null and op.active:
+		return true
+	if map_teleport_override >= 0:
+		return map_teleport_override == 1
+	return Features.MAP_TELEPORT
+
+
+func _teleport(dest: int) -> bool:
+	if not teleport_enabled():
+		notice("正式试玩已禁用主动传送，请步行或驾舟前往", 2.0)
+		return false
+	if dest < 0 or dest >= POSES.size():
+		return false
+	travel(dest)
+	return true
 
 
 func travel(dest: int) -> void:
@@ -428,7 +456,7 @@ func menu(which: String, row := 0) -> void:
 				["继续探索", "", "resume"],
 				["立即保存", save_tag, "save_now"],
 				["存档管理（3 槽位）", "槽位 %d" % maxi(1, state.slot_index) if not op.active and state.slot_index > 0 else "切换 / 读档 / 新建", "saves"],
-				["岛屿航图", "前往地标", "map"],
+				["岛屿航图", "前往地标" if teleport_enabled() else "查看地形与方位", "map"],
 				["结束航程", "保存离开", "quit"],
 			]
 		"saves":
@@ -475,6 +503,10 @@ func menu(which: String, row := 0) -> void:
 			title = "OP 测试模式  /  进度隔离"
 			subtitle = "仅内存生效，不写入主线存档  ·  小键盘 * 开合"
 			choices = op.menu_choices()
+		"grill":
+			title = "一级烤架  /  外卖订单"
+			subtitle = camp.cooking.menu_subtitle()
+			choices = camp.cooking.menu_choices()
 
 
 func _format_slot_brief(s: Dictionary) -> String:
@@ -518,6 +550,8 @@ func capture_live_state() -> void:
 	state.world_time = map.trails.time
 	state.boat_hull = skiff.boat.hull
 	state.boat_sunk = skiff.boat.sunk
+	if camp != null and camp.cooking != null:
+		camp.cooking.sync_to_state(false)
 	bag.sync(false)
 	if revival <= 0.0 and life.health > 0.0:
 		state.player_health = clampf(life.health, 1.0, 100.0)
@@ -557,6 +591,9 @@ func _clear_transient_runtime() -> void:
 	board.hide()
 	breath = 10.0
 	fauna.clear_status()
+	if camp != null:
+		camp.hold = -1.0
+		camp.roasting = 0
 	focus.clear()
 	if cut >= 0.0:
 		if rotor_sound:
@@ -626,6 +663,8 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 			cam.rotation = Vector3(0.0, state.player_yaw, 0.0)
 	if state.level():
 		_wildlife()
+	if camp != null and camp.cooking != null:
+		camp.cooking.load_from_state()
 	camp.refresh()
 	tides._idle_badger()
 	sidearm.reset_mag()
@@ -721,10 +760,13 @@ func choose() -> void:
 	tone(622,.13)
 	if id is int:
 		if page=="map":
-			travel(id)
+			_teleport(id)
 		return
 	if id is String and id.begins_with("op_"):
 		op.apply(id)
+		return
+	if id is String and id.begins_with("grill_"):
+		camp.cooking.apply_menu(id)
 		return
 	if id is String and id.begins_with("slot_open_"):
 		save_slot_focus = int(id.right(1))
@@ -1095,6 +1137,8 @@ func action(event: InputEvent) -> bool:
 			choose()
 		elif event is InputEventMouseMotion or click:
 			var row := hud.at(event.position)
+			if row < 0 and page == "map":
+				row = hud.map_pin_at(event.position)
 			if row>=0:
 				index = row
 				if click:
@@ -1178,14 +1222,14 @@ func action(event: InputEvent) -> bool:
 		return true
 	if duel.kind<0 and not (tides.manual and tides.stage==tides.Stage.SURGE):
 		if k==KEY_H:
-			travel(0)
+			_teleport(0)
 			return true
 		if k==KEY_M:
 			angling.reset()
 			menu("map")
 			return true
 		if k in [KEY_X,KEY_F3]:
-			travel(4 if k==KEY_X else 2)
+			_teleport(4 if k==KEY_X else 2)
 			return true
 	if skiff.mode==2:
 		if k==KEY_E:
@@ -1212,7 +1256,7 @@ func action(event: InputEvent) -> bool:
 	if left:
 		if bag.held()==Items.Id.ROD and duel.kind<0:
 			angling.press(click)
-		elif click and bag.held() in life.FOOD:
+		elif click and Items.is_edible(bag.held()):
 			life.eat()
 		elif click:
 			_strike()
@@ -1446,10 +1490,14 @@ func _drop(dt: float) -> void:
 				drop.air = false
 		var tree := map.get_node("Island/WindSnag") as MeshInstance3D
 		var reach := (tree.position-HUT).slide(Vector3.UP).length()
-		effects.dust(HUT,reach,tree.get_aabb().end.y,78,2.52)
+		if Features.HUT_LANDING_V2:
+			effects.ground_burst(HUT, reach, 22, 2.9, -lodge.global_basis.z)
+			sound.play_at("hut_land", HUT, 0.0, 18.0)
+		else:
+			effects.dust(HUT,reach,tree.get_aabb().end.y,78,2.52)
+			sound.play_at("land",HUT,0.,12.)
 		effects.chunks(HUT,Vector3.ZERO,"c28f55",.14,54,8.)
 		effects.shake(HUT,.157)
-		sound.play_at("land",HUT,0.,12.)
 		data.key = State.Key.USED
 		state.unlock_boat()
 		lodge.collision_layer = 1

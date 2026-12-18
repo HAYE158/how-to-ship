@@ -1,22 +1,11 @@
 extends "res://tools/lagoon/island_check.gd"
-## Work Order 07 §06 step one: one ingredient goes pick up -> hold E at the fire -> roasted in place -> eaten -> both numbers move.
-## The old short-press bento path has to keep working next to the new long press.
-
-
-func _key_state(code: Key, pressed: bool) -> void:
-	var event := InputEventKey.new()
-	event.physical_keycode = code
-	event.keycode = code
-	event.pressed = pressed
-	Input.parse_input_event(event)
-	# Injected events reach the input state at the end of the frame, so wait two physics ticks before reading it.
-	await physics_frame
-	await physics_frame
+## Work Order 07 §06: unified campfire single-roast for all raw ingredients (fruit, meat, seafood).
+## Holding E roasts the held item in place; short press, looking away, or non-roastables do not roast.
 
 
 func _aim_spot(key: String) -> void:
 	for item in game.camp.props:
-		if item.key==key:
+		if item.key == key:
 			await _aim(item.node.to_global(item.offset))
 			return
 
@@ -27,88 +16,120 @@ func _run() -> void:
 	await _key(KEY_H)
 	await _frames(8)
 	var life = game.life
-	_require(life.walking and game.rest<0 and game.revival<=0. and not game.busy(), "player at camp on foot")
+	_require(life.walking and game.rest < 0 and game.revival <= 0. and not game.busy(), "player at camp on foot")
 
-	# Pick up: one raw berry in the hand.
+	# 1. Raw berry: prompt, short press ignored, looking away interrupts, full hold roasts in place.
 	_require(game.bag.receive(Items.Id.BERRY), "berry in the bag")
 	var berry_slot: int = game.bag.slots.find(Items.Id.BERRY)
 	await _slot(berry_slot)
 	await _aim_spot("cook")
-	_require(game.camp.focus.get("key","")=="cook" and game.prompt=="按住烤熟", "fire prompt asks for a long press")
+	_require(game.camp.focus.get("key", "") == "cook" and game.prompt == "按住烤熟", "fire prompt asks for a long press")
 
-	# A short press must not roast anything.
 	await _key(KEY_E)
 	await _frames(4)
-	_require(game.bag.held()==Items.Id.BERRY and game.camp.hold<0. and game.camp.roasting==0, "short press keeps the raw berry")
+	_require(game.bag.held() == Items.Id.BERRY and game.camp.hold < 0. and game.camp.roasting == 0, "short press keeps the raw berry")
 
-	# Looking away ends the hold and spends nothing.
-	await _key_state(KEY_E, true)
+	await _key_hold_state(KEY_E, true)
 	_require(Input.is_physical_key_pressed(KEY_E), "E reads as held after the press event")
 	await _frames(12)
-	_require(game.camp.hold>0., "hold is counting")
+	_require(game.camp.hold > 0., "hold is counting")
 	game.cam.rotation.y += PI
 	await _frames(3)
-	_require(game.camp.hold<0. and game.bag.held()==Items.Id.BERRY, "looking away ends the hold without spending")
-	await _key_state(KEY_E, false)
-	_require(not Input.is_physical_key_pressed(KEY_E), "E reads as released after the release event")
+	_require(game.camp.hold < 0. and game.bag.held() == Items.Id.BERRY, "looking away ends the hold without spending")
+	await _key_hold_state(KEY_E, false)
 	await _aim_spot("cook")
 
-	# Hold through the whole bar: the berry is replaced in place.
-	await _key_state(KEY_E, true)
+	await _key_hold_state(KEY_E, true)
 	await _frames(40)
-	_require(game.camp.hold>0. and game.camp.hold<game.camp.HOLD_SECONDS and game.bag.held()==Items.Id.BERRY, "hold in progress keeps the berry")
+	_require(game.camp.hold > 0. and game.camp.hold < game.camp.HOLD_SECONDS and game.bag.held() == Items.Id.BERRY, "hold in progress keeps the berry")
 	await _show("roast_hold")
 	await _frames(45)
-	_require(game.bag.held()==Items.Id.ROAST_BERRY and game.bag.slots[berry_slot]==Items.Id.ROAST_BERRY and game.camp.hold<0., "hold completes and swaps in place")
-	_require(game.note=="烤好了 · "+game.bag.label(Items.Id.ROAST_BERRY), "done notice names the roasted item")
-	await _show("roast_done")
-	await _key_state(KEY_E, false)
+	_require(game.bag.held() == Items.Id.ROAST_BERRY and game.bag.slots[berry_slot] == Items.Id.ROAST_BERRY and game.camp.hold < 0., "hold completes and swaps in place")
+	_require(game.note == "烤好了 · " + game.bag.label(Items.Id.ROAST_BERRY), "done notice names the roasted item")
+	await _key_hold_state(KEY_E, false)
 	await _frames(3)
 
-	# Eat it: both numbers move by the roasted entry and by nothing else.
+	# 2. Roasted berry cannot be turned into fruit bait or re-roasted.
+	await _walk(Vector3(39.4, 1.69, -6.24), 2.02)
+	await _spot("bait")
+	_require(game.bag.held() == Items.Id.ROAST_BERRY and game.bag.current_bait() == 0, "fruit bait pot rejects cooked berry")
+	await _key(KEY_H)
+	await _frames(6)
+	await _slot(berry_slot)
+	await _aim_spot("cook")
+	_require(game.prompt == "篝火单烤", "cooked berry shows idle campfire prompt")
+	await _key_hold_state(KEY_E, true)
+	await _frames(30)
+	await _key_hold_state(KEY_E, false)
+	_require(game.camp.hold < 0. and game.bag.held() == Items.Id.ROAST_BERRY, "cooked berry cannot be re-roasted")
+
+	# 3. Eat roasted berry: both satiety and health increase more than raw berry.
 	life.health = 60.
 	life.hunger = 20.
 	life.hurt_clock = life.REGEN_DELAY
 	var stats: Dictionary = Items.FOOD[Items.Id.ROAST_BERRY]
-	_require(stats.satiety>Items.FOOD[Items.Id.BERRY].satiety and stats.health>Items.FOOD[Items.Id.BERRY].health, "roasting pays more than the raw berry")
+	_require(stats.satiety > Items.FOOD[Items.Id.BERRY].satiety and stats.health > Items.FOOD[Items.Id.BERRY].health, "roasting pays more than the raw berry")
 	await _bite()
 	await _frames(36)
-	_require(game.bag.slots[berry_slot]==0 and game.bag.held()==0, "bite empties the slot")
-	_require(is_equal_approx(life.health,60.+stats.health) and absf(life.hunger-(20.+stats.satiety))<.35, "bite moves both numbers")
-	await _show("roast_eaten")
+	_require(game.bag.slots[berry_slot] == 0 and game.bag.held() == 0, "bite empties the slot")
+	_require(is_equal_approx(life.health, 60. + stats.health) and absf(life.hunger - (20. + stats.satiety)) < .35, "bite moves both numbers")
 
-	# The old bento path is untouched: raw seafood still becomes a bento on a short press.
+	# 4. Unified campfire roast: raw crab now roasts to GOOD_CRAB on long press (short press no longer makes SEA_BOX).
 	_require(game.bag.receive(Items.Id.CRAB), "raw crab in the bag")
-	await _slot(game.bag.slots.find(Items.Id.CRAB))
+	var crab_slot: int = game.bag.slots.find(Items.Id.CRAB)
+	await _slot(crab_slot)
 	await _aim_spot("cook")
-	_require(game.prompt=="篝火加工", "raw seafood keeps the old prompt")
+	_require(game.prompt == "按住烤熟", "raw crab prompts for long press roast")
 	await _key(KEY_E)
-	await _frames(3)
-	_require(game.bag.slots.has(Items.Id.SEA_BOX) and game.camp.hold<0., "short press still makes a bento")
+	await _frames(4)
+	_require(game.bag.held() == Items.Id.CRAB and not game.bag.slots.has(Items.Id.SEA_BOX), "short press keeps raw crab instead of making bento")
+	await _roast_held()
+	_require(game.bag.slots[crab_slot] == Items.Id.GOOD_CRAB and game.bag.held() == Items.Id.GOOD_CRAB, "long press roasts crab into GOOD_CRAB")
+	# Eat cooked crab via carried-item path (no cam hand needed); hold hurt_clock at 0 so §07 regen doesn't add extra HP after hunger crosses 50.
+	life.health = 50.
+	life.hunger = 20.
+	life.hurt_clock = 0.
+	await _bite()
+	await _frames(36)
+	var crab_stats: Dictionary = Items.FOOD[Items.Id.GOOD_CRAB]
+	_require(game.bag.slots[crab_slot] == 0 and is_equal_approx(life.health, 50. + crab_stats.health) and absf(life.hunger - (20. + crab_stats.satiety)) < .35, "cooked crab restores medium satiety and health")
 
-	# Ingredients outside the roast table get neither the prompt nor the hold.
+	# 5. Raw meat/rabbit eaten raw restores satiety only (+0 health), while roasted rabbit restores both.
+	_require(game.bag.receive(Items.Id.RABBIT), "raw rabbit for raw eat")
+	var raw_r_slot: int = game.bag.slots.find(Items.Id.RABBIT)
+	await _slot(raw_r_slot)
+	life.health = 50.
+	life.hunger = 20.
+	life.hurt_clock = life.REGEN_DELAY
+	await _bite()
+	await _frames(36)
+	var raw_r_stats: Dictionary = Items.FOOD[Items.Id.RABBIT]
+	_require(raw_r_stats.health == 0 and is_equal_approx(life.health, 50.) and absf(life.hunger - (20. + raw_r_stats.satiety)) < .35, "raw rabbit restores satiety only with zero direct health")
+
+	# 6. Roast coconut & rabbit and verify both survive a save/reload under schema v6.
 	_require(game.bag.receive(Items.Id.COCONUT), "coconut in the bag")
-	await _slot(game.bag.slots.find(Items.Id.COCONUT))
-	await _aim_spot("cook")
-	_require(game.prompt=="篝火加工", "coconut keeps the old prompt")
-	await _key_state(KEY_E, true)
-	await _frames(90)
-	await _key_state(KEY_E, false)
-	_require(game.camp.hold<0. and game.bag.held()==Items.Id.COCONUT, "long press does nothing for a coconut")
+	var coco_slot: int = game.bag.slots.find(Items.Id.COCONUT)
+	await _slot(coco_slot)
+	await _roast_held()
+	_require(game.bag.slots[coco_slot] == Items.Id.ROAST_COCONUT, "coconut roasts in place")
 
-	# A roasted berry in the bag survives a save and a reload under the new schema.
-	_require(game.bag.receive(Items.Id.BERRY), "second berry in the bag")
-	var second_slot: int = game.bag.slots.find(Items.Id.BERRY)
-	await _slot(second_slot)
-	await _aim_spot("cook")
-	await _key_state(KEY_E, true)
-	await _frames(80)
-	await _key_state(KEY_E, false)
-	_require(game.bag.slots[second_slot]==Items.Id.ROAST_BERRY, "second berry roasted")
+	_require(game.bag.receive(Items.Id.RABBIT), "second rabbit in the bag")
+	var roast_r_slot: int = game.bag.slots.find(Items.Id.RABBIT)
+	await _slot(roast_r_slot)
+	await _roast_held()
+	_require(game.bag.slots[roast_r_slot] == Items.Id.ROAST_RABBIT, "rabbit roasts in place")
+
 	game.capture_live_state()
 	game.state.commit()
 	await _boot(true)
-	_require(game.bag.slots[second_slot]==Items.Id.ROAST_BERRY and game.bag.label(Items.Id.ROAST_BERRY)=="烤浆果" and game.state.schema_version>=5, "roasted berry survives a reload")
+	_require(
+		game.bag.slots[coco_slot] == Items.Id.ROAST_COCONUT
+		and game.bag.slots[roast_r_slot] == Items.Id.ROAST_RABBIT
+		and game.bag.label(Items.Id.ROAST_COCONUT) == "烤椰子"
+		and game.bag.label(Items.Id.ROAST_RABBIT) == "烤野兔"
+		and game.state.schema_version >= 6,
+		"roasted foods survive save reload under schema v6"
+	)
 
 	if is_instance_valid(scene):
 		scene.queue_free()

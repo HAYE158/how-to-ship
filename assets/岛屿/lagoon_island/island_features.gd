@@ -6,3 +6,8 @@ const VITALS_REGEN := true
 const FAUNA_CONTACT := true
 ## COOKING_V2 (§06): holding E at the campfire roasts the one roastable ingredient in the hand.
 const COOKING_V2 := true
+## HUT_LANDING_V2 (§03): deep sub-bass cabin thud ("hut_land") + non-particle rolling dust spheres.
+const HUT_LANDING_V2 := true
+## MAP_TELEPORT (§05): player-initiated teleport via map / H / X / F3 / landmark shortcuts.
+## Keep true during testing; set false for public Demo builds (OP mode still overrides).
+const MAP_TELEPORT := true

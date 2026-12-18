@@ -47,13 +47,27 @@ function Invoke-LagoonCheck {
         ($Name -eq 'boss_contact' -and $report -notmatch 'BOSS-CONTACT-CHECK PASS') -or
         ($Name -eq 'rock_collision' -and $report -notmatch 'ROCK-COLLISION-CHECK PASS') -or
         ($Name -eq 'roast' -and $report -notmatch 'ROAST-CHECK PASS') -or
+        ($Name -eq 'cooking' -and $report -notmatch 'COOKING-CHECK PASS') -or
+        ($Name -eq 'hut_landing' -and $report -notmatch 'HUT-LANDING-CHECK PASS') -or
+        ($Name -eq 'map' -and $report -notmatch 'MAP-CHECK PASS') -or
         ($Name -eq 'shore' -and $report -notmatch 'SHORE-CHECK PASS')) {
         throw "Incomplete run or wrong Godot version. See $log"
     }
 }
 
+$perfWindowArgs = @("--windowed", "--resolution", "1920x1080")
+try {
+    Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    if ($screen.Width -le 1920 -and $screen.Height -le 1080) {
+        $perfWindowArgs = @("--fullscreen")
+    }
+} catch {
+    $perfWindowArgs = @("--fullscreen")
+}
+
 Invoke-LagoonCheck -Name "normal" -Options @("--quit-after", "300", "--", "--fresh")
-Invoke-LagoonCheck -Name "island" -Options @("--quit-after", "90000", "--script", "res://tools/lagoon/island_check.gd")
+Invoke-LagoonCheck -Name "island" -Options ($perfWindowArgs + @("--quit-after", "90000", "--script", "res://tools/lagoon/island_check.gd"))
 Invoke-LagoonCheck -Name "reuse" -Options @("--fixed-fps", "60", "--quit-after", "2400", "--script", "res://tools/lagoon/reuse_check.gd")
 Invoke-LagoonCheck -Name "options" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/island_options_check.gd")
 Invoke-LagoonCheck -Name "tide" -Options @("--fixed-fps", "60", "--quit-after", "4800", "--script", "res://tools/lagoon/tide_check.gd")
@@ -68,12 +82,15 @@ Invoke-LagoonCheck -Name "boss_contact" -Options @("--headless", "--fixed-fps", 
 # The scatter has no instance buffer without a renderer, so this one runs in an off-screen window.
 Invoke-LagoonCheck -Name "rock_collision" -Options @("--windowed", "--resolution", "960x540", "--position", "-3200,-3200", "--fixed-fps", "60", "--quit-after", "14000", "--script", "res://tools/lagoon/rock_collision_check.gd")
 Invoke-LagoonCheck -Name "roast" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/roast_check.gd")
+Invoke-LagoonCheck -Name "cooking" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9000", "--script", "res://tools/lagoon/cooking_check.gd")
+Invoke-LagoonCheck -Name "hut_landing" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/hut_landing_check.gd")
+Invoke-LagoonCheck -Name "map" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/map_check.gd")
 Invoke-LagoonCheck -Name "save_system" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/save_system_check.gd")
 Invoke-LagoonCheck -Name "pistol_upgrade" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/pistol_upgrade_check.gd")
 Invoke-LagoonCheck -Name "vitals" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/vitals_check.gd")
 Invoke-LagoonCheck -Name "fauna_contact" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/fauna_contact_check.gd")
 Invoke-LagoonCheck -Name "shore" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/shore_check.gd")
-Invoke-LagoonCheck -Name "check" -Options @("--", "--self-check")
+Invoke-LagoonCheck -Name "check" -Options ($perfWindowArgs + @("--", "--self-check"))
 if ($Only.Count -gt 0 -and $script:ran -ne $Only.Count) {
     throw "Some -Only names match no check: $($script:ran) of $($Only.Count) ran."
 }

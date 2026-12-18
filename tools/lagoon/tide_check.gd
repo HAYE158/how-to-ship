@@ -25,11 +25,15 @@ func _run() -> void:
 	await _key(KEY_E)
 	await _go(0)
 	await _slot(1)
-	await _spot("cook")
-	await _slot(game.bag.slots.find(Items.Id.SEA_BOX))
+	await _roast_held()
+	await _slot(1)
 	await _frames(45)
 	await _show("meal")
-	_require(game.body._hand_item.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY and game.body._view_item.visible,"one visible meal")
+	var hand_meshes: Array = game.body._hand_item.find_children("*", "GeometryInstance3D", true, false)
+	if game.body._hand_item is GeometryInstance3D:
+		hand_meshes.push_front(game.body._hand_item)
+	var shadow_only := not hand_meshes.is_empty() and hand_meshes.all(func(g: GeometryInstance3D) -> bool: return g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+	_require(shadow_only and game.body._view_item.visible,"one visible meal")
 	var wildlife = game.fauna
 	var foxes := 0
 	var rabbits := 0

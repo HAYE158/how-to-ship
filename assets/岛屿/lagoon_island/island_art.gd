@@ -4,6 +4,8 @@ const Items := preload("res://scripts/prototype/shore_items.gd")
 const BADGER := preload("res://assets/动物/honey_badger.tscn")
 const CABIN := preload("res://assets/营地/respawn_cabin.tscn")
 var paints := {}
+var _splash_curve: Curve
+var _splash_meshes := {}
 
 
 func anchor(parent: Node, pos := Vector3.ZERO) -> Node3D:
@@ -76,6 +78,18 @@ func circle(parent: Node3D, pos: Vector3, radius: float, tint: String) -> MeshIn
 
 
 func splash(parent: Node3D, pos: Vector3, tint := "acecea", force := 4.) -> void:
+	if _splash_curve == null:
+		_splash_curve = Curve.new()
+		_splash_curve.add_point(Vector2(0,1))
+		_splash_curve.add_point(Vector2(1,0))
+	if not _splash_meshes.has(tint):
+		var mesh := SphereMesh.new()
+		mesh.radial_segments = 6
+		mesh.rings = 3
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(tint)
+		mesh.material = mat
+		_splash_meshes[tint] = mesh
 	var puff := CPUParticles3D.new()
 	puff.one_shot = true
 	puff.amount = 44
@@ -88,17 +102,8 @@ func splash(parent: Node3D, pos: Vector3, tint := "acecea", force := 4.) -> void
 	puff.initial_velocity_max = force*1.25
 	puff.scale_amount_min = .055
 	puff.scale_amount_max = .24
-	var curve := Curve.new()
-	curve.add_point(Vector2(0,1))
-	curve.add_point(Vector2(1,0))
-	puff.scale_amount_curve = curve
-	var mesh := SphereMesh.new()
-	mesh.radial_segments = 6
-	mesh.rings = 3
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(tint)
-	mesh.material = mat
-	puff.mesh = mesh
+	puff.scale_amount_curve = _splash_curve
+	puff.mesh = _splash_meshes[tint]
 	puff.position = pos
 	puff.finished.connect(puff.queue_free)
 	parent.add_child(puff)

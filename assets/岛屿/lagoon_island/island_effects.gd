@@ -1,10 +1,21 @@
 extends Node3D
 var run
 var clouds: Array[Dictionary] = []
+var rolling_clouds: Array[Dictionary] = []
 var falls: Array[Dictionary] = []
+var _puff_pool: Array[MeshInstance3D] = []
+var _chunk_meshes := {}
+var _chunk_mats := {}
+var _chunk_curve := Curve.new()
+var _burst_rng := RandomNumberGenerator.new()
+var _rolling_mesh := SphereMesh.new()
+var _rolling_mat := ShaderMaterial.new()
+var _rolling_mat_night: ShaderMaterial
+var _burst_group: Node3D
 var shake_age := 1.
 var shake_gain := 0.
 var dust_mat := ShaderMaterial.new()
+var dust_mat_night: ShaderMaterial
 var puff_mesh := QuadMesh.new()
 var rng := RandomNumberGenerator.new()
 
@@ -12,25 +23,96 @@ func _ready() -> void:
 	rng.seed = 2041
 	dust_mat.shader = preload("dust.gdshader")
 	dust_mat.set_shader_parameter("grain",preload("grain.res"))
+	dust_mat_night = dust_mat.duplicate() as ShaderMaterial
+	dust_mat_night.set_shader_parameter("warm",Color("8a9396"))
+	dust_mat_night.set_shader_parameter("cool",Color("385166"))
 	puff_mesh.material = dust_mat
+	_rolling_mesh.radius = 0.5
+	_rolling_mesh.height = 1.0
+	_rolling_mesh.radial_segments = 14
+	_rolling_mesh.rings = 8
+	_rolling_mat.shader = preload("rolling_dust.gdshader")
+	_rolling_mat.set_shader_parameter("grain",preload("grain.res"))
+	_rolling_mat_night = _rolling_mat.duplicate() as ShaderMaterial
+	_rolling_mat_night.set_shader_parameter("warm_top",Color("8d969a"))
+	_rolling_mat_night.set_shader_parameter("dust_belly",Color("384b5c"))
+	_chunk_curve.add_point(Vector2(0,1))
+	_chunk_curve.add_point(Vector2(.61,.9))
+	_chunk_curve.add_point(Vector2(1,0))
+
+
+## Work Order 07 §03: non-particle ground-rolling spherical dust ring around the cabin base.
+func ground_burst(at: Vector3, radius := 4.4, count := 22, duration := 2.9, door_dir := Vector3.ZERO) -> Node3D:
+	if is_instance_valid(_burst_group):
+		_burst_group.queue_free()
+	rolling_clouds.clear()
+	_burst_group = Node3D.new()
+	_burst_group.name = "GroundBurst"
+	add_child(_burst_group)
+	_burst_rng.seed = 3070
+	var mat: ShaderMaterial = _rolling_mat_night if run.skiff.night else _rolling_mat
+	var flat_door := door_dir.slide(Vector3.UP)
+	var has_door := flat_door.length_squared() > 0.01
+	if has_door:
+		flat_door = flat_door.normalized()
+	for i in count:
+		var base_angle := float(i) * TAU / float(count)
+		var angle := base_angle + _burst_rng.randf_range(-0.11, 0.11)
+		var dir := Vector3(cos(angle), 0.0, sin(angle))
+		var in_door := has_door and dir.dot(flat_door) > 0.74
+		var primary := i % 2 == 0
+		var lobe := MeshInstance3D.new()
+		lobe.mesh = _rolling_mesh
+		lobe.material_override = mat
+		lobe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var start_r := 2.25 if primary else 1.98
+		if in_door:
+			start_r += 0.55
+		lobe.position = at + dir * start_r + Vector3.UP * 0.16
+		_burst_group.add_child(lobe)
+		var base_size: float = (_burst_rng.randf_range(1.42, 1.95) if primary else _burst_rng.randf_range(1.05, 1.44))
+		if in_door:
+			base_size *= 0.56
+		var travel: float = radius * (_burst_rng.randf_range(0.84, 1.06) if primary else _burst_rng.randf_range(0.60, 0.82))
+		if in_door:
+			travel *= 0.72
+		var life_dur: float = duration * (_burst_rng.randf_range(0.84, 1.02) if primary else _burst_rng.randf_range(0.68, 0.88))
+		if in_door:
+			life_dur *= 0.52
+		rolling_clouds.append({
+			"mesh": lobe,
+			"base": at,
+			"dir": dir,
+			"start_r": start_r,
+			"reach": maxf(travel, start_r + 1.2),
+			"size": base_size,
+			"age": -_burst_rng.randf_range(0.0, 0.06),
+			"life": life_dur,
+			"curl": _burst_rng.randf_range(0.28, 0.52) if primary else _burst_rng.randf_range(0.14, 0.28),
+			"spin": _burst_rng.randf_range(0.6, 1.15) * (1.0 if i % 2 == 0 else -1.0),
+			"in_door": in_door,
+		})
+	return _burst_group
 
 func dust(at: Vector3, radius: float, height: float, count: int, duration: float) -> void:
-	var night: bool = run.skiff.night
-	var mat := dust_mat.duplicate() as ShaderMaterial
-	if night:
-		mat.set_shader_parameter("warm",Color("8a9396"))
-		mat.set_shader_parameter("cool",Color("385166"))
+	var mat: ShaderMaterial = dust_mat_night if run.skiff.night else dust_mat
 	for i in count:
 		var angle := i*2.39996
 		var dir := Vector3(cos(angle),0,sin(angle))
 		var high := i%4==0
-		var puff := MeshInstance3D.new()
-		puff.mesh = puff_mesh
+		var puff: MeshInstance3D
+		if not _puff_pool.is_empty():
+			puff = _puff_pool.pop_back()
+		else:
+			puff = MeshInstance3D.new()
+			puff.mesh = puff_mesh
+			puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(puff)
 		puff.material_override = mat
-		puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		puff.position = at
+		puff.scale = Vector3.ONE
 		puff.transparency = 1.
-		add_child(puff)
+		puff.show()
 		var h := height*(rng.randf_range(.91,1.1) if high else rng.randf_range(.19,.47))
 		var w := radius*rng.randf_range(.34,.56)
 		var reach := radius*rng.randf_range(.58,.81) if not high else radius*rng.randf_range(.52,.73)
@@ -59,42 +141,43 @@ func chunks(at: Vector3, push: Vector3, tint: String, size: float, count: int, f
 	burst.angular_velocity_max = 570.
 	burst.scale_amount_min = .28*size
 	burst.scale_amount_max = size
-	var curve := Curve.new()
-	curve.add_point(Vector2(0,1))
-	curve.add_point(Vector2(.61,.9))
-	curve.add_point(Vector2(1,0))
-	burst.scale_amount_curve = curve
-	# Chipped facets with a narrow end. Three unequal rings avoid uniform prisms.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
-	var rings := []
+	burst.scale_amount_curve = _chunk_curve
+	# Cache chipped-facet mesh templates & materials to avoid rebuilding SurfaceTool meshes per burst.
 	var sides := 5 if count%2 else 6
-	var width := .34 if tint in ["f0842f","603732","286e89"] else .68
-	for j in 4:
-		var ring := PackedVector3Array()
-		for i in sides:
-			var a := (i+.21*j)*TAU/sides
-			var r := rng.randf_range(.31,.58) if j in [1,2] else 0.
-			ring.append(Vector3(r*cos(a)+.07*j,(j-1.5)*width*.51,r*sin(a)*1.2))
-		rings.append(ring)
-	for j in 3:
-		var low: PackedVector3Array = rings[j]
-		var high: PackedVector3Array = rings[j+1]
-		for i in sides:
-			if j>0:
-				for vertex in [low[i-1],low[i],high[i]]:
-					st.add_vertex(vertex)
-			if j<2:
-				for vertex in [low[i-1],high[i],high[i-1]]:
-					st.add_vertex(vertex)
-	st.generate_normals()
-	var piece := st.commit()
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(tint)
-	paint.roughness = .45
-	piece.surface_set_material(0,paint)
-	burst.mesh = piece
+	var narrow := tint in ["f0842f","603732","286e89"]
+	var mesh_key := (10 if narrow else 20) + sides
+	if not _chunk_meshes.has(mesh_key):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(-1)
+		var rings := []
+		var width := .34 if narrow else .68
+		for j in 4:
+			var ring := PackedVector3Array()
+			for i in sides:
+				var a := (i+.21*j)*TAU/sides
+				var r := rng.randf_range(.31,.58) if j in [1,2] else 0.
+				ring.append(Vector3(r*cos(a)+.07*j,(j-1.5)*width*.51,r*sin(a)*1.2))
+			rings.append(ring)
+		for j in 3:
+			var low: PackedVector3Array = rings[j]
+			var high: PackedVector3Array = rings[j+1]
+			for i in sides:
+				if j>0:
+					for vertex in [low[i-1],low[i],high[i]]:
+						st.add_vertex(vertex)
+				if j<2:
+					for vertex in [low[i-1],high[i],high[i-1]]:
+						st.add_vertex(vertex)
+		st.generate_normals()
+		_chunk_meshes[mesh_key] = st.commit()
+	if not _chunk_mats.has(tint):
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color(tint)
+		paint.roughness = .45
+		_chunk_mats[tint] = paint
+	burst.mesh = _chunk_meshes[mesh_key]
+	burst.material_override = _chunk_mats[tint]
 	burst.position = at
 	burst.finished.connect(burst.queue_free)
 	add_child(burst)
@@ -206,7 +289,11 @@ func tick(dt: float) -> void:
 		var t := clampf(c.age/c.life,0.,1.)
 		var m: MeshInstance3D = c.mesh
 		if t>=1.:
-			m.queue_free()
+			if _puff_pool.size() < 64:
+				m.hide()
+				_puff_pool.append(m)
+			else:
+				m.queue_free()
 			clouds.remove_at(i)
 			continue
 		var expand := 1.-pow(1.-minf(1.,t*2.72),3.)
@@ -215,6 +302,37 @@ func tick(dt: float) -> void:
 		m.position = c.base+c.offset*(.25+.75*expand)+Vector3(t*t*c.size.x*.41,m.scale.y*(.47+.17*t),0)
 		var opacity := .67 if c.tall and c.life>1. else .94
 		m.transparency = 1.-opacity*smoothstep(0.,.065,t)*(1.-smoothstep(.24,1.,t))
+	for i in range(rolling_clouds.size()-1,-1,-1):
+		var rc := rolling_clouds[i]
+		rc.age += dt
+		var rm: MeshInstance3D = rc.mesh
+		if not is_instance_valid(rm):
+			rolling_clouds.remove_at(i)
+			continue
+		if rc.age < 0.0:
+			rm.hide()
+			continue
+		var u := clampf(rc.age / rc.life, 0.0, 1.0)
+		if u >= 1.0:
+			rm.queue_free()
+			rolling_clouds.remove_at(i)
+			continue
+		rm.show()
+		# Rapid ground-hugging outward roll, curling up slightly at rim, puffing wide then thinning away.
+		var expand := 1.0 - pow(1.0 - u, 2.35)
+		var radial: float = lerpf(rc.start_r, rc.reach, expand)
+		var inflate := smoothstep(0.0, 0.16, u)
+		var thin := 1.0 - 0.58 * smoothstep(0.32, 1.0, u)
+		var sx: float = rc.size * (0.48 + inflate * 0.72 + u * 0.42)
+		var sy: float = rc.size * (0.36 + inflate * 0.56) * thin
+		var rim_lift: float = rc.curl * sin(PI * clampf((u - 0.12) / 0.88, 0.0, 1.0)) + sy * 0.30
+		rm.position = rc.base + rc.dir * radial + Vector3.UP * rim_lift
+		rm.scale = Vector3(sx, maxf(sy, 0.08), sx)
+		rm.rotation.y += dt * rc.spin * 0.75
+		rm.transparency = smoothstep(0.38, 1.0, u)
+	if rolling_clouds.is_empty() and is_instance_valid(_burst_group):
+		_burst_group.queue_free()
+		_burst_group = null
 	if shake_age<.38 and run.revival<=0.:
 		var k := shake_gain*pow(1.-shake_age/.38,2.)
 		run.cam.v_offset = clampf(run.cam.v_offset-k*cos(57.*shake_age),-.16,.16)
