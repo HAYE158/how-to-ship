@@ -405,9 +405,19 @@ GameRoot (Node)
 
 **沿用现有计数时点**　普通兔由[巢穴路径](assets/岛屿/lagoon_island/island_run.gd)或[巡游路径](assets/岛屿/lagoon_island/island_fauna.gd)记录玩家直接击倒事件。拾取和交付不累加。`chat()` 在 `rabbits >= 10` 且未领取时发放现有奖励并置 `gift`。此规则已由玩家确认，单独验收持久化和去重。
 
+### 4.19 椰影湾第十版进展：甲板木舟、Boss 重做、多槽位存档与手枪交互（2026-12-17）
+
+对照 §4.18 与[工单 07](docs/工单_07_椰影湾试玩反馈与下一轮调整.md)，本轮已落地的共享实现与首岛接入约定如下（完整变更见 [LOG-043](docs/ai-log.md#log-043--2026-12-17--工单-07-前两批3-槽位存档与手枪交互升级)）：
+
+- **共享木舟与水面起跳**：[canoe.gd](scripts/vehicles/canoe.gd) 承载耐久（`DEFAULT_HULL_MAX = 100`）、咬船常量（`25/30/10`）、沉没禁碰撞与隐身、`can_climb_from_water`（`±2.9m × ±3.9m`）及通过 `PhysicsServer3D.body_set_state` 同步刚体坐标的 `reset()` / `set_saved_pose()`；[shore_prototype.gd](scripts/prototype/shore_prototype.gd) 与 [night_fishing.gd](assets/岛屿/lagoon_island/night_fishing.gd) 共用该几何契约。[lagoon.gd](assets/岛屿/lagoon_island/lagoon.gd) 为水中步行体补充 `6.6 m/s` 水面起跳与 `0.35 s` 冷却，避免浮力回拉吃掉起跳速度。
+- **隔离 OP 测试面板**：[island_op.gd](assets/岛屿/lagoon_island/island_op.gd) 由 **小键盘 `*`** 或 `--op` 唤起，进入即置空 `state.path` 严禁写盘，提供 5 个测试起点、生命/饱食度循环、模拟咬船/沉船与情境重置；在 OP 模式下主动读取或新建正式槽位会自动退出 OP 模式。
+- **Boss 破水与真实碰撞**：[island_tides.gd](assets/岛屿/lagoon_island/island_tides.gd) 用 `dome` 隆起 + 15 股错峰外挤水柱（起始半径 `≥ 1.28 m`）+ `1.35 s` 余波替代同步圆锥；[island_encounter.gd](assets/岛屿/lagoon_island/island_encounter.gd) 移除 `t >= 0.49` 定时假命中，用 `strike_hit_player` / `strike_hit_boat` / `body_contact_cd` 保证单次接触不重复扣血，三头鲨实时绕船并在 `z < 50 m` 或非 `DEEP` 水域启用 `0.58×` 冲撞缩短与 `0.5×` 半伤。
+- **手枪视听、机制与环境交互**：[shore_shot_fx.gd](scripts/prototype/shore_shot_fx.gd) 扩展可选参数（星芒火光、`OmniLight3D`、薄烟、黄铜抛壳、高速光梭与 `water/spark/dust/foliage/crit` 表面反馈）并保持 4 参向后兼容；[player.gd](assets/角色/player.gd) 改用弹簧阻尼后坐、拔枪过渡、潮印微光并修正外部相机下抢写 FOV 与枪口挂点判定；[island_sidearm.gd](assets/岛屿/lagoon_island/island_sidearm.gd) 承载 12 发弹匣、自动/智能 `R` 换弹、右键 `1.08×` ADS 与 `run.cam` 弹性回正后坐；[island_encounter.gd](assets/岛屿/lagoon_island/island_encounter.gd) 将手枪 Boss 受击间隔收敛到 `0.20 s` 并补充眼冠/鱼吻弱点暴击；[ecology.gd](assets/岛屿/lagoon_island/ecology.gd) 的 `knock_fruit()` 与 [island_run.gd](assets/岛屿/lagoon_island/island_run.gd) 的 `_shoot_environment()` 实现射击树果落地拾取、踢飞掉落物、篝火火花与水面水花。
+- **验证入口**：新增 [boat_op_check.gd](tools/lagoon/boat_op_check.gd)、[boss_rework_check.gd](tools/lagoon/boss_rework_check.gd)、[save_system_check.gd](tools/lagoon/save_system_check.gd)、[pistol_upgrade_check.gd](tools/lagoon/pistol_upgrade_check.gd)，均已登记到 [verify.ps1](tools/lagoon/verify.ps1)。
+
 ## 5. 数据结构与持久化设计
 
-**当前首岛单机**　[island_state.gd](assets/岛屿/lagoon_island/island_state.gd) 按主档 `user://coconut_bay_v3.json`、备份 `.previous` 的顺序读取。两者都不存在时，才依次尝试 v2 和 v1 及各自备份。`--fresh` 将普通游玩的路径设为空串，`load_save()` 和 `commit()` 直接返回。[shore_pack.gd](assets/岛屿/lagoon_island/shore_pack.gd) 的 `sync()` 汇总四格、六格饵、临时手持和落地物。钥匙使用单独的 `Key` 状态。以下表格描述目标模型，不可直接用作当前存档格式。
+**当前首岛单机与共享存储底层（2026-12-17 更新）**　新增无场景依赖的通用存储层 [save_store.gd](scripts/save/save_store.gd)（对齐下方 `user://worlds/<world_id>/save.json` 边界，并预留 `make_world_envelope` 与 `default_player_record` 供后续联机房主复用）。[island_state.gd](assets/岛屿/lagoon_island/island_state.gd) 现基于 `SaveStore` 管理 **3 个存档槽**（`user://worlds/slot_1..3/save.json` 与活跃槽位索引 `user://worlds/index.json`，`SCHEMA_VERSION = 4`）：每次写入先落 `.pending` 并回读校验 JSON，再轮转 `.previous` 后替换主档；槽位 1 为空时自动兼容迁移旧版 `user://coconut_bay_v3.json`（及 v2/v1）且保留旧文件不改动。主档损坏自动回退 `.previous`；主档与备份均损坏（`CORRUPTED`）或检测到更高 `schema_version`（`FUTURE_VERSION`）时置 `write_locked = true` 拒绝静默覆写。除账本与 [shore_pack.gd](assets/岛屿/lagoon_island/shore_pack.gd) 的库存外，额外在非战斗安全状态下记录玩家实时坐标/朝向、生命/饱食度、在船状态与木舟停泊位，并支持暂停菜单（`Esc`）热重载切槽与二次确认删档。`--fresh`、OP 模式与 `demo_check` 测试场景均与正式槽位严格隔离。以下表格描述后续多人目标模型，不可直接当作当前单机 JSON 字段。
 
 | 数据 / 类型 | 必要字段与不变量 |
 |---|---|

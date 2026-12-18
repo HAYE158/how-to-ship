@@ -2,6 +2,43 @@
 
 最新记录放在最前面，编号接续[原日志 LOG-038](ai-log-xianyan/ai-log-xianyan-2026-12-07.md)。当前状态看[开发索引](dev.md)。此前按成员归档的 [xianyan](ai-log-xianyan/) 和 [haye](ai-log-haye/) 记录保留原位。
 
+## LOG-043 · 2026-12-17 · 工单 07 前两批、3 槽位存档与手枪交互升级
+
+**开始时的基线**　本地同步远端 `origin/main` 至 `c5aac0c`（椰影湾第九版代码与文档归档）。本地 `project.godot`、`addons/godot_mcp/` 与 `assets/水/coastal_water_preview.tscn` 为开发调试本地文件，未纳入功能改动。
+
+**玩家已确认的取舍与试玩修正**
+
+1. 在 [剧情与数值分析页](../narrative_and_faust_analysis.html) 新增与 TTK 沙盒联动的**载具耐久拉表与三头鲨生存模拟器**（`#sec-sandbox-hull`）。
+2. 工单 07 未决项拍板：① **§05 地图传送**：测试期保留总开关，正式 Demo 禁用主动传送；② **§07 饱食度回血**：`>= 50` 触发自动回血，`< 50` 停止；③ 按批次先实现并试玩，暂不提交 Git。
+3. 实机试玩连续反馈并当场修复：
+   - OP 快捷键由 `F8`（Godot 停止运行）→ `F9`（Godot 暂停进程）最终定为 **小键盘 `*`（`KEY_KP_MULTIPLY`）**；
+   - 修复海中游近木舟无法爬回与未解锁木舟零提示（放宽四向爬船包络至 `±2.9m × ±3.9m`，不吞 `boat` 焦点的 `E` 键，补清晰提示）；
+   - 修复水面无法起跳导致难上礁石/岸边（[lagoon.gd](../assets/岛屿/lagoon_island/lagoon.gd) 水面起跳 `6.6 m/s`、`0.35 s` 冷却、无空中二段跳）；
+   - 修复击败钳将军并解锁船后再次召唤钳将军导致无法上船/掌舵（解除 `duel.kind == 2` 硬限制，改为按 `data.boat` 放行，并把 Boss 战期间 OP 标识移至右上角避免遮挡血条）；
+   - 去掉鼠标右键闪避，仅保留 `Ctrl`（手柄 LB）闪避，腾出鼠标右键给手枪轻度举枪瞄准（ADS）。
+4. 存档机制定案：**椰影湾 3 槽位 + 暂停菜单（`Esc`）管理 + 通用 `SaveStore` 底层（供后续联机 L-12 复用）+ 保存非战斗实时坐标、生命/饱食度与木舟停泊位**，槽位 1 自动兼容迁移旧版 `coconut_bay_v3.json`。
+5. 手枪全面优化（P0 + P1 + P2）并加入环境物品射击交互（枪击树上椰子/树果/灌木浆果掉落可拾取等）。
+
+**本次实际改动清单**
+
+| 模块 | 改动文件 | 主要内容 |
+|---|---|---|
+| 数值分析页 | [narrative_and_faust_analysis.html](../narrative_and_faust_analysis.html) | 新增 `#sec-sandbox-hull` 载具耐久度拉表、五档载具与三头鲨各头咬船生存计算器，并与 TTK 沙盒联动。 |
+| 工单 07 第一批：自由甲板、水中起跳、OP 与木舟耐久 | [canoe.gd](../scripts/vehicles/canoe.gd)、[shore_prototype.gd](../scripts/prototype/shore_prototype.gd)、[island_op.gd](../assets/岛屿/lagoon_island/island_op.gd)、[lagoon.gd](../assets/岛屿/lagoon_island/lagoon.gd)、[voyage.gd](../assets/岛屿/lagoon_island/voyage.gd)、[night_fishing.gd](../assets/岛屿/lagoon_island/night_fishing.gd)、[island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)、[island_focus.gd](../assets/岛屿/lagoon_island/island_focus.gd)、[island_controls.gd](../assets/岛屿/lagoon_island/island_controls.gd)、[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)、[island_angling.gd](../assets/岛屿/lagoon_island/island_angling.gd) | 抽离共享木舟耐久/沉没/四向水中爬船/甲板边界逻辑并接入双端；取消首岛 `DECK` 逐帧锁位，支持自由甲板走动、随时跳水不重置船、四向水中爬船、水面跳跃、船上 `Q` 防误丢与偏离泊位提示；新增小键盘 `*` 隔离 OP 面板（5 个测试起点、生命/饱食度调节、模拟咬船/沉船、重置）；实现 `100` 耐久、沉船禁爬与栈桥 `E` 同局无复制重召（补 `PhysicsServer3D` 服务端重置）。 |
+| 工单 07 第二批：钳将军与夺命三头鲨重做 | [island_tides.gd](../assets/岛屿/lagoon_island/island_tides.gd)、[island_encounter.gd](../assets/岛屿/lagoon_island/island_encounter.gd) | 钳将军改为「水面隆起 → 15 股错峰外挤破水 → `1.35s` 余波涟漪」三段式演出；蜜獾与钳将军升级平滑转向、侧移与左右钳自适应，移除定时假命中，改为真实碰撞与 `TRACK/TELL` 贴身碰撞（`OPEN` 期关闭、单招严格去重）；三头鲨改为实时绕船游弋、左咬 `-25` / 中激流 `-10` / 右重撞 `-30` + 船体冲量、侧舷预警、甲板对侧避伤、改航咬空 `0` 伤、浅水缩短冲撞（`0.58×`）与半伤（`0.5×`）、致命咬沉不秒人且游出深海脱战。 |
+| 通用存档底层与 3 槽位热重载 | [save_store.gd](../scripts/save/save_store.gd)、[island_state.gd](../assets/岛屿/lagoon_island/island_state.gd)、[shore_pack.gd](../assets/岛屿/lagoon_island/shore_pack.gd)、[island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)、[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)、[canoe.gd](../scripts/vehicles/canoe.gd) | 新增共享 `SaveStore`（原子写盘 + 回读校验 + `.previous` 轮转 + 损坏/高版本 `write_locked` 拒写 + `WorldSave`/`PlayerRecord` 预留）；椰影湾升级 3 槽位（`user://worlds/slot_1..3/save.json`），槽位 1 自动迁移旧档；保存非战斗实时坐标、生命/饱食度、在船状态与木舟停泊位，支持暂停菜单（`Esc`）手动保存、热重载切槽、新建、带二次确认的重置/删除及 25 秒安全自动存档。 |
+| 手枪升级与环境射击交互 | [shore_shot_fx.gd](../scripts/prototype/shore_shot_fx.gd)、[shore_hud.gd](../scripts/prototype/shore_hud.gd)、[player.gd](../assets/角色/player.gd)、[shore_prototype.gd](../scripts/prototype/shore_prototype.gd)、[island_sound.gd](../assets/岛屿/lagoon_island/island_sound.gd)、[island_sidearm.gd](../assets/岛屿/lagoon_island/island_sidearm.gd)、[island_encounter.gd](../assets/岛屿/lagoon_island/island_encounter.gd)、[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)、[ecology.gd](../assets/岛屿/lagoon_island/ecology.gd)、[island_run.gd](../assets/岛屿/lagoon_island/island_run.gd) | 统一手枪与 Boss 受击节奏（`0.20s ≤ 0.222s`）消除连点吞子弹；合并 Boss 战双准星；接通镜头弹簧回正后坐、右键 `1.08×` 轻度 ADS、12 发弹匣与自动/智能 `R` 换弹（切槽打断不补弹）、潮印枪口蓝光与强化弹效；升级星芒火光/动态光/薄烟/黄铜抛壳/高速曳光/分层 4 变体枪声/弱点金叉暴击与蟹壳跳弹；新增射击树上椰子/树果/浆果击落为可拾取实体掉落、踢飞地面掉落物、篝火火花与水面/岩壁/沙地材质反馈。同时修复外部相机下第一人称枪口误取腰间挂点与拔枪自动缩角两处旧缺陷。 |
+| 自动化专项与门禁 | [boat_op_check.gd](../tools/lagoon/boat_op_check.gd)、[boss_rework_check.gd](../tools/lagoon/boss_rework_check.gd)、[save_system_check.gd](../tools/lagoon/save_system_check.gd)、[pistol_upgrade_check.gd](../tools/lagoon/pistol_upgrade_check.gd)、[verify.ps1](../tools/lagoon/verify.ps1) | 新增 4 项椰影湾无头专项测试（共 195 项新断言）并登记进 `verify.ps1`。 |
+
+**验证结果（自动检查 vs 实机试玩分别记录）**
+
+- **海岸原型全量回归**（`tools/run_checks.ps1`）：**6 / 6 PASS**（`shore_water_zones`、`shore_ecology`、`shore_firearm`、`shore_camp`、`asset_audit`、`shore_lan` 含木舟双人乘客与换座）。
+- **椰影湾全量回归**：**12 / 12 PASS**（0 Error / 0 Warning）——`pistol_upgrade`（30/30）、`save_system`（45/45）、`boat_op`（58/58）、`boss_rework`（62/62），以及 `reuse`、`options`、`tide`、`reef`、`staging_edges`、`voyage`、`normal`、`island`（三 Boss 全程通关）。
+- **玩家已试玩并确认修复**：OP 快捷键改小键盘 `*`、海中爬船、水面起跳、再召钳将军登船、去除右键闪避。
+- **待玩家实机最终复验**：钳将军破水自然度、三头鲨咬船摇晃与侧舷可读性、3 槽位热切手感、手枪视听与枪击树果掉落手感。
+
+**未实施与下次接手**　尚未实施工单 07 **第三批**（§03 一级小屋重低音与球状烟团、§06 零级篝火长按单烤与一级烤架外卖订单、§07 饱食度 `>= 50` 自动消耗回血）与 **第四批**（§05 俯视地图与传送开关）；本轮代码、专项回归与文档已随本轮提交归档至 `main`。
+
 ## LOG-042 · 2026-12-16 · 两段录像改为仅本地保存
 
 - 用户确认从最后一次归档提交中移除演出实录和交互复测视频。两段原件保留在本地，由 [.gitignore](../.gitignore) 精确排除。截图、日志与其他资源保留。
