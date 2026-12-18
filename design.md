@@ -417,7 +417,7 @@ GameRoot (Node)
 
 ### 4.20 工单 07 第三、四批实现方案（计划稿，未实施）
 
-**状态（2026-12-18）**　§07 与 §08 已实现并通过新增专项；§06 第一步（篝火单烤）已实现并通过新增专项，烤架订单与 §03、§05 仍是计划稿，未实施。
+**状态（2026-12-19）**　§07、§08、§09、§10、§06（完整单烤 + 烤架订单全流程）、§03（一级小屋落地重低音与 22 球非粒子翻卷烟团，连同通用进食动画与 `"bite"` 音效）与 **§05（俯视手绘海图与 `MAP_TELEPORT` 传送总开关）**均已全部实现并通过自动化回归（首岛 24 项全覆盖 + 海岸 6 项），待玩家集中实机终验。
 
 [工单 07](docs/工单_07_椰影湾试玩反馈与下一轮调整.md)第三批（§03、§06、§07）与第四批（§05）的开发前计划。本节不表示已实现；数值、范围和取舍以用户确认与试玩为准。开工前先补跑 [verify.ps1](tools/lagoon/verify.ps1) 全部 16 项和[海岸回归](tools/run_checks.ps1) 6 项作为基线（LOG-043 同轮只记录了 12 项）。
 
@@ -427,11 +427,11 @@ GameRoot (Node)
 
 | 约束 | 约定 |
 |---|---|
-| 特性开关 | 已新增 [island_features.gd](assets/岛屿/lagoon_island/island_features.gd)，目前有 `VITALS_REGEN`、`FAUNA_CONTACT` 与 `COOKING_V2`（默认开启）；`HUT_LANDING_V2`、`MAP_TELEPORT` 随各自批次加入，OP 面板切换在 §03 做 A/B 对照时补齐。 |
-| 存档兼容 | §07 不新增存档字段；§06 第一步引入新物品「烤浆果」（编号 `45`）时 `SCHEMA_VERSION` 已 4 → 5：旧档不含该编号、字段无变化，按原样读入后下次写入标 `5`；新物品编号只在 `shore_items.gd` 的 `Id` 末尾追加（库存按整数编号保存）；旧便当、拼盒和 `data.sea / land` 计数保持可读，改动后重跑 `save_system_check.gd`（2026-12-18 已跑）。 |
-| 共享脚本 | `shore_items.gd`、`shore_pack.gd`、`save_store.gd` 改动后同时跑首岛与测试场回归。 |
+| 特性开关 | 已在 [island_features.gd](assets/岛屿/lagoon_island/island_features.gd) 落地 `VITALS_REGEN`、`FAUNA_CONTACT`、`COOKING_V2`、`HUT_LANDING_V2` 与 `MAP_TELEPORT`（均默认开启；正式 Demo 发布时将 `MAP_TELEPORT` 设为 `false`，OP 模式强制放行）。 |
+| 存档兼容 | §07 不新增存档字段；§06 全流程引入单件熟食与 4 道烤架大餐（`shore_items.gd` `Id` 末尾追加 `46..57`）并新增 `state.cooking` 持久化活动订单、补单倒计时、备料列表、10 秒烤制进度与待取成品，`SCHEMA_VERSION` 由 `5` 升到 `6`：旧档（v1..v5）按原样读入且 `cooking` 置空，下次写入标 `6`；旧便当/拼盒（41..43）可读可吃可卖；改动后重跑 `save_system_check.gd`、`roast_check.gd`、`cooking_check.gd` 全部通过。 |
+| 共享脚本 | `shore_items.gd`、`shore_hotbar.gd`、`player.gd`、`save_store.gd` 改动后同时跑首岛与测试场回归（已修 `run_checks.ps1` `-Godot` 参数被清空问题）。 |
 | 键位 | 不占用 `F8`、`F9`、`V`；右键仍为手枪瞄准；小键盘 `*` 仍为 OP。 |
-| 自动化 | 每项新增一项无头专项并登记到 `verify.ps1`（§08 后为 18 项，全部完成时 21 项）；断言标题不包含 `warning`、`error`、`fail`、`failed`、`cancelled`。 |
+| 自动化 | 每项新增专项并登记到 `verify.ps1`（§05 完成后共 24 项，含 `roast`、`cooking`、`hut_landing` 与 `map`）；断言标题不包含 `warning`、`error`、`fail`、`failed`、`cancelled`。 |
 | 基线 | 2026-12-18 在 `main`（`402e994`）补跑 [verify.ps1](tools/lagoon/verify.ps1) 16 项与[海岸回归](tools/run_checks.ps1) 6 项，全部通过；记录见 [LOG-045](docs/ai-log.md#log-045--2026-12-18--取舍确认文档同步与基线回归)。之后每步改动都要重跑受影响的检查。 |
 
 **§07 饱食度回血（2026-12-18 已实现）**
@@ -470,49 +470,42 @@ GameRoot (Node)
 - 边界：物理引擎把凸包的棱和尖倒圆 `5 cm`，石块主体与模型吻合（棱角处约 `4 cm`），很尖的钟乳尖端会短几厘米到几十厘米。
 - 验证：新增 [rock_collision_check.gd](tools/lagoon/rock_collision_check.gd)（需真实渲染，登记到 `verify.ps1`，19 → 20 项）：`240/240` 生成且实体、表皮与凸包吻合、瀑布净空 `flow_clear=true`、`ROUTE` 两段试走走通、蜜獾场地 `blocked=0`；`boat_op` 无头回归确认岛心没有多出碰撞体。
 
-**§06 篝火单烤与烤架订单**
+**§06 篝火单烤与烤架订单（2026-12-18 已实现）**
 
-- 现状：`shore_pack.gd` 的 `cook(mixed)` 把手持海产或山味直接换成便当，`mixed` 分支合成拼盒；`island_camp.gd` 的 `use()` 用 `cook`、`mixed`、`bait`、`build` 等锚点区分交互，夹单绳 `ropes` 与 `tickets` 只是装饰。
-- 数据：把 `shore_items.gd` 的 `FOOD` 与 `ecology.gd` 的 `FOOD` 合并为一份食材表（类别 `fruit / meat / seafood`、熟制品编号、饱食度、生命），否则熟食无法进食。订单定义为餐名加类别份数列表；订单编号唯一，餐名固定，配比随机。**第一步只做了能进食的最小改动**：在 `shore_items.gd` 的 `FOOD` 加「烤浆果」（饱食度 `18`、生命 `6`）和 `ROAST` 对应表，在 `ecology.gd` 的可食列表末尾加同一编号；两张表合并与类别留到订单批次。
-- 篝火（**2026-12-18 第一步已实现**）：手持可烤食材时提示改为长按 `E`，计时 `HOLD_SECONDS`（测试值 `1.2 s`），松开即取消且不扣物，完成后原位换成对应熟食；手持钥匙时 `E` 仍是建屋，制饵小锅提示不变。实现上长按轮询按键状态，焦点离开篝火、持有物变化、打开行囊或坐下都会中断；可烤表暂时只有红串浆果 → 烤浆果；旧的「手持生鲜短按 `E` 做便当」没有动。
-- 烤架：选中一张订单后逐件放入合格食材，份数满足后开始 `10 s` 进度条（可离开），成品留在烤架上待取；开始后不可退回食材，避免复制。
-- 计价：库存只保存整数编号，成品不带配比信息，所以先按餐名固定价；若要按食材计价，需要给物品加实例数据，属于更大的改动。价目表随实现给出并标为测试值。
-- 已定范围（2026-12-18）：本批做到篝火单烤 + 烤架订单全流程；熟透、熟过头、烧焦不做。
-- 已定交付方式（2026-12-18）：大餐做好后直接与烤架上方夹单绳上的订单交互即可交付，按基础价的 `1.5` 倍结款；也可以按基础价卖给兔子向导，兔子向导不涨价，但会随机说三句之一：「哇，真是太美味了！」「谢谢，我最喜欢吃这个了」「要是有瓶啤酒就更好了」。夹单绳上的订单（现有 `ropes` / `tickets` 装饰）改为交互点。
-- 提案（待确认）：① 同时最多 2 张订单，完成或手动取消后 20 秒补一张；② 食材放入烤架即扣除并留在架上，开始烤制后不可退回；③ 读档按存档原样恢复活动订单、已投食材、进度和待取成品，不复制也不丢失；④ 旧便当与拼盒保留现有编号，可读可食，不改旧存档。
-- 待确认的细节：基础价价目表；兔子向导收任意大餐还是只收当前订单那一道；卖给兔子向导后夹单绳上的订单是否关闭。
-- 存档：schema 5 新增活动订单、烤架进度与待取成品，旧档迁移为空；读档按原样恢复（见提案 ③）。第一步已把 `SCHEMA_VERSION` 升到 `5`（只因为新物品编号），订单相关字段留到订单批次。
-- 资产：熟食先用原料模型加烤色过渡，大餐用现有餐盒模型拼装；新图标沿用 `tools/lagoon/render_*.gd` 的正交渲染脚本。第一步的烤浆果直接用原料模型和原料图标，没有烤色，只靠名字区分。
-- 验证：`cooking_check.gd` 覆盖长按完成与中断、食材身份、同名异配、缺料提示、取消、离开、满栏、读档不复制、结款与进食互斥、订单交付 `1.5` 倍与兔子向导原价及三句气泡随机；扩展 OP 预设 `op_grill`。第一步先落 [roast_check.gd](tools/lagoon/roast_check.gd)（23 条：提示、短按不烤、转开镜头中断、长按原位替换、吃下两条数值、便当旧路径、不可烤食材、读档保留），订单批次再扩成 `cooking_check.gd`。
+- 数据与统一进食：[shore_items.gd](scripts/prototype/shore_items.gd) 末尾追加 8 种单件熟食（`ROAST_COCONUT..ROAST_FISH`，编号 `46..53`；生蟹复用 `GOOD_CRAB` 编号 `3`）与 4 道烤架大餐（`MEAL_FRUIT_BBQ / MEAL_FRUIT_SEAFOOD / MEAL_FRUIT_FEAST / MEAL_MEAT_BBQ`，编号 `54..57`），补齐 `ingredient_category()`（`fruit / meat / seafood`）、`is_edible()`、`is_feast()` 与 `tint_cooked()`；[ecology.gd](assets/岛屿/lagoon_island/ecology.gd) 放开全部 `Items.is_edible()` 进食（6 种生/熟果实沿用相机 `hand`，其余生肉/熟食/旧便当/大餐复用 `player.gd` 双手托举视图模型且保持第三人称投影正确）。生肉/生虾蟹直食仅加饱食度（`health = 0`），水果少量，单件熟食中等，大餐大量。
+- 零级篝火（已定案统一长按单烤）：在 `COOKING_V2` 下，手持任意可烤生食材（果实/生肉/兔子/虾蟹/鱼）面向篝火提示「按住烤熟」，长按 `E` `1.2 s`（测试值）原位替换为对应熟食，松开/移开视角/切物/忙碌即打断不扣物；旧短按便当路径不再从篝火触发（`shore_pack.gd` 保留 `cook()` 供旧兼容测试与回退开关，旧便当 41..43 可读可吃可卖）；制饵小锅限定仅收生果实（`ingredient_category == &"fruit"`）。
+- 一级烤架与夹单绳订单（新增 [island_cooking.gd](assets/岛屿/lagoon_island/island_cooking.gd)）：
+  - 4 道固定餐名 + 多套可变类别配比（同名异配），基础价（测试值）：水果大餐 `18`、水果烧烤大餐 `26`、水果海鲜大餐 `28`、肉类烧烤 `30`；夹单绳交互交付按 `1.5×` 结款（`27 / 39 / 42 / 45` 点），同时最多挂 2 张活动订单（`order0 / order1` 带 `Label3D` 展示），完成或手动取消后 20 秒补新单。
+  - 交互与防复制：对准烤架投合格生食材即扣除并展示在铁网上，未满额前可取消并原样退回（满栏时安全落于烤架旁），类别不对或已放够明确报缺项；凑齐立即进入 `10 s` 不可退料烤制（可离开，HUD 右上角同步倒计时条），烤好后大餐模型留置铁网待取（满栏暂留不丢）；空手按 `E` 打开订单板切换/取消。
+  - 兔子向导白耳朵收购（已定案）：抛掷任意大餐给白耳朵按基础价（`1.0×`）结款，随机播出三句气泡之一（「哇，真是太美味了！」「谢谢，我最喜欢吃这个了」「要是有瓶啤酒就更好了」），**不关闭夹单绳上的现有订单**；自食与交付严格互斥。
+- 资产与图标：新增 [render_cooking_assets.gd](tools/lagoon/render_cooking_assets.gd)，生成 4 套低多边形大餐盘装模型（`meal_*.scn`）与 13 张 256×256 透明正交图标（4 道大餐 + 9 种单件熟食，替换此前借用生浆果的占位图标），并在 `player.gd`、`ecology.gd`、`shore_pack.gd` 与烤架上对熟食模型统一施加暖焦糖烤色。
+- 存档与 OP：`SCHEMA_VERSION` 升至 `6`，`state.cooking` 持久化活动订单、补单倒计时、已投食材、10 秒烤制进度与待取成品；OP `op_grill` 预设自动挂好同名异配双单（水果海鲜大餐 `果1 鲜2` 与 `果2 鲜1`）并备齐水果/海鲜/肉类原料。
+- 验证：更新 [roast_check.gd](tools/lagoon/roast_check.gd)（27 条）、[island_check.gd](tools/lagoon/island_check.gd)、[tide_check.gd](tools/lagoon/tide_check.gd)，新增 [cooking_check.gd](tools/lagoon/cooking_check.gd)（29 条）并登记到 `verify.ps1`（21 → 22 项）；首岛专项、主线 `island` 与海岸 6 项全量回归均通过。
 
-**§03 一级小屋落地**
+**§03 一级小屋落地（2026-12-19 已实现）**
 
-- 现状：`island_run.gd` 接地时依次触发 `effects.dust()`（`QuadMesh` 面片）、`effects.chunks()`（碎屑粒子）、`effects.shake()` 与 `sound.play_at("land")`；`"land"` 样本 `1.36 s`、基频 `49 Hz`。`dust()` 还被 `island_encounter.gd` 的 Boss 演出复用。
-- 声音：新增独立样本键，不改 `"land"` 现有调用者；合成以 `38–46 Hz` 下滑正弦和低通噪声为主，去掉高频脆响，保留短尾音，并按 RMS 归一响度。
-- 烟团：新增 `effects.ground_burst()`，不动 `dust()`；用 `12–18` 个低面数球体 `MeshInstance3D` 加新着色器，沿地基外缘出生，贴地向外滚动、先胀后薄、边缘噪声侵蚀；固定随机种子便于同机位 A/B。
-- 验证：`hut_landing_check.gd` 断言先接地再起尘、烟团为非粒子、门口不被长期遮挡、`dust()` 行为未变，并输出 `0.1 / 0.5 / 1.0 / 2.0 / 3.5 s` 同机位截图与新旧样本的频谱对比；性能复测 `staging_perf_check.gd`。
+- 开关：[island_features.gd](assets/岛屿/lagoon_island/island_features.gd) 新增 `HUT_LANDING_V2 := true`。
+- 声音：[island_sound.gd](assets/岛屿/lagoon_island/island_sound.gd) 保留旧 `"land"` 供既有调用者不变，新增独立样本 `"hut_land"`（`1.65 s`、`46 → 32 Hz` 下滑低音 + 双级低通 `sub_low` 闷响，RMS 归一去除高频脆响）与通用进食 `"bite"`（`0.16 s`）；实测 `"land"`（`hf_ratio = 0.574`，`zcr = 4934.6 Hz`）→ `"hut_land"`（`hf_ratio = 0.027`，`zcr = 135.2 Hz`）。
+- 烟团：新增 [rolling_dust.gdshader](assets/岛屿/lagoon_island/rolling_dust.gdshader)（基于 `normalize(VERTEX)` 的三维无接缝谐波扰动，`diffuse_burley, specular_disabled`）；[island_effects.gd](assets/岛屿/lagoon_island/island_effects.gd) 保留 `dust()` 不动供 Boss/蜜獾复用，新增 `ground_burst()` 在地基外缘（`1.98..2.25 m`）生成 22 个低面数 `SphereMesh`（非粒子、纯 Y 轴翻卷），门廊 `-Z` 前侧更外扩、更小且更早消散，确保门口不被遮挡。[island_run.gd](assets/岛屿/lagoon_island/island_run.gd) 在 `cut >= 5.0` 接地时刻触发新声与新烟团。
+- 验证：新增 [hut_landing_check.gd](tools/lagoon/hut_landing_check.gd)（17 条断言，覆盖开关、音色频谱、`"bite"` 合成、熟兔第一/第三人称进食抬手与大餐中断、落地前无尘、22 球非粒子、门前提前消散、`3.5 s` 清空与旧 `dust()` 未变）并登记到 `verify.ps1`（22 → 23 项）；离屏复拍 `demo_hut_01/05/10/20.jpg` 确认无 UV 接缝、无侧倾与门廊清晰，`verify.ps1` 23/23 与海岸 6/6 全绿（详见 [LOG-053](docs/ai-log.md#log-053--2026-12-19--通用进食动画咬食音效与工单-07-03-一级小屋重低音球状烟团)）。
 
-**§05 俯视地图与传送**
+**§05 俯视地图与传送（2026-12-19 已实现）**
 
-- 现状：`TRIPS` 与 `POSES` 定义十个地标，`menu("map")` 列出地标与距离，确认后调用 `travel()`；`island_run.gd` 的 `H`、`X`、`F3` 快捷键、读档、死亡回营、OP 预设和测试脚本也调用 `travel()`。`lagoon.gd` 的 `C / G / O / P / U / I / Y / F1–F4` 地标快捷键不经过 `travel()`，直接写 `walker.position`。
-- 底图（已定 2026-12-18）：以手绘风为主，按真实地形重画，并叠加玩家朝向箭头和视野扇形。
-- 底图怎么来（已确认）：工具脚本正交俯拍真实场景 → Python 转成手绘墨线风 → 存 PNG 和世界坐标变换，运行时只显示图片、箭头与扇形。现有 `island_map_bw_v1–v4` 是通用岛形，箭头和扇形会落在错误位置，不直接用。
-- 箭头与扇形：已定箭头按玩家朝向、扇形按视角的视野范围并发亮；扇形用相机朝向和水平视场角、按固定视距绘制、打开地图时实时重绘，这几点是提案。
-- 传送：`travel()` 保留给读档、死亡回营、OP 预设和测试脚本等系统摆位；新增 `_teleport()` 供地图点选、航图菜单确认和 `H / X / F3` 快捷键使用，`lagoon.gd` 的地标快捷键改为走同一开关或直接拦截。所有主动入口统一受 `MAP_TELEPORT` 总开关控制：测试期默认开启，正式 Demo 关闭，OP 模式强制开启。
-- 验证：`map_check.gd` 断言 `M` 打开、底图与标记存在且在图内、玩家朝向正确、开关关闭时各主动入口都不能传送而系统摆位仍可用。
+- 底图管线：新增 [capture_island_chart.gd](tools/lagoon/capture_island_chart.gd) 正交俯拍真实椰影湾（`CAM_CENTER = (-15, 180, 2)`、`ORTHO_SIZE = 272`，导出 `256×256` 高程与浅水掩码）→ [build_island_chart.py](tools/lagoon/build_island_chart.py) 合成暖羊皮纸与等高墨线风格手绘海图 [island_chart.png](assets/岛屿/lagoon_island/island_chart.png)（`1024×1024`）及世界↔UV 转换模块 [island_chart_meta.gd](assets/岛屿/lagoon_island/island_chart_meta.gd)（正逆转换误差 `< 2 cm`）。
+- 界面叠加：[island_hud.gd](assets/岛屿/lagoon_island/island_hud.gd) 的 `_draw_map()` 渲染宽幅海图弹窗（左侧海图 + 右侧 10 地标距离列表 + 矢量图例 + 传送策略提示条），实时叠加 10 地标图钉（支持鼠标直接点击）、目标菱形、木舟位置/沉船叉号、按 `cam.global_basis` 与水平 FOV 计算的发光视野扇形和朝向箭头。
+- 传送总开关：[island_features.gd](assets/岛屿/lagoon_island/island_features.gd) 新增 `MAP_TELEPORT := true`；[island_run.gd](assets/岛屿/lagoon_island/island_run.gd) 新增 `map_teleport_override`、`teleport_enabled()` 与 `_teleport()`（OP 模式强制放行）。`travel()` 保留给读档、死亡回营、结局返营与安全保底；地图确认/图钉点击、`H / X / F3` 以及 [lagoon.gd](assets/岛屿/lagoon_island/lagoon.gd) 的 `C / G / O / P / U / I / Y / F1–F4` 全部受开关统一控制。
+- 验证：新增 [map_check.gd](tools/lagoon/map_check.gd)（18 条断言，使用 `root.push_input(ev, true)` 避免无头拉伸偏移）并登记到 `verify.ps1`（23 → 24 项）；`--headless` 与 `--fullscreen` 双模式均 18/18 通过，离屏截图 `demo_map_open.jpg`、`demo_map_boat.jpg`、`demo_map_locked.jpg` 已目检（详见 [LOG-054](docs/ai-log.md#log-054--2026-12-19--工单-07-05-俯视手绘地图与传送总开关落地)）。
 
 **顺序与依赖**
 
-1. 补跑基线回归（2026-12-18 已完成：16 / 16 与 6 / 6），再建特性开关与 schema 迁移骨架。
-2. §07 饱食度回血（2026-12-18 已完成）；§06 篝火单烤的「拿起 → 长按烤熟 → 吃下 → 两条数值」闭环已打通（2026-12-18，自动化通过，待实机试玩）。
-3. 下一步：§06 烤架订单与菜单扩展，先验证同名异配的两张订单；§03 与其并行，互不依赖。
-4. §05 俯视地图与传送总开关。
+1. 补跑基线回归（2026-12-18 已完成），再建特性开关与 schema 迁移骨架。
+2. §07 饱食度回血、§08/§09 接触伤害、§10 石块碰撞、§06 完整单烤与烤架订单全流程、§03 一级小屋重低音球状烟团（连同通用进食动画与咬食音效）以及 §05 俯视手绘海图与传送总开关已全部实现并通过自动化回归（2026-12-19，待玩家集中实机终验）。
 
 每步先跑新增专项与全量回归，再交用户实机试玩；自动检查与玩家验收分别记录。
 
 ## 5. 数据结构与持久化设计
 
-**当前首岛单机与共享存储底层（2026-12-18 更新）**　新增无场景依赖的通用存储层 [save_store.gd](scripts/save/save_store.gd)（对齐下方 `user://worlds/<world_id>/save.json` 边界，并预留 `make_world_envelope` 与 `default_player_record` 供后续联机房主复用）。[island_state.gd](assets/岛屿/lagoon_island/island_state.gd) 现基于 `SaveStore` 管理 **3 个存档槽**（`user://worlds/slot_1..3/save.json` 与活跃槽位索引 `user://worlds/index.json`，`SCHEMA_VERSION = 5`，2026-12-18 因 §06 第一步的新物品编号由 `4` 升到 `5`）：每次写入先落 `.pending` 并回读校验 JSON，再轮转 `.previous` 后替换主档；槽位 1 为空时自动兼容迁移旧版 `user://coconut_bay_v3.json`（及 v2/v1）且保留旧文件不改动。主档损坏自动回退 `.previous`；主档与备份均损坏（`CORRUPTED`）或检测到更高 `schema_version`（`FUTURE_VERSION`）时置 `write_locked = true` 拒绝静默覆写。除账本与 [shore_pack.gd](assets/岛屿/lagoon_island/shore_pack.gd) 的库存外，额外在非战斗安全状态下记录玩家实时坐标/朝向、生命/饱食度、在船状态与木舟停泊位，并支持暂停菜单（`Esc`）热重载切槽与二次确认删档。`--fresh`、OP 模式与 `demo_check` 测试场景均与正式槽位严格隔离。以下表格描述后续多人目标模型，不可直接当作当前单机 JSON 字段。
+**当前首岛单机与共享存储底层（2026-12-18 更新）**　新增无场景依赖的通用存储层 [save_store.gd](scripts/save/save_store.gd)（对齐下方 `user://worlds/<world_id>/save.json` 边界，并预留 `make_world_envelope` 与 `default_player_record` 供后续联机房主复用）。[island_state.gd](assets/岛屿/lagoon_island/island_state.gd) 现基于 `SaveStore` 管理 **3 个存档槽**（`user://worlds/slot_1..3/save.json` 与活跃槽位索引 `user://worlds/index.json`，`SCHEMA_VERSION = 6`，2026-12-18 因 §06 完整单烤/烤架大餐新物品编号 `46..57` 与 `cooking` 状态字段由 `5` 升到 `6`）：每次写入先落 `.pending` 并回读校验 JSON，再轮转 `.previous` 后替换主档；槽位 1 为空时自动兼容迁移旧版 `user://coconut_bay_v3.json`（及 v2/v1）且保留旧文件不改动。主档损坏自动回退 `.previous`；主档与备份均损坏（`CORRUPTED`）或检测到更高 `schema_version`（`FUTURE_VERSION`）时置 `write_locked = true` 拒绝静默覆写。除账本、[shore_pack.gd](assets/岛屿/lagoon_island/shore_pack.gd) 的库存与 [island_cooking.gd](assets/岛屿/lagoon_island/island_cooking.gd) 的烤架订单进度外，额外在非战斗安全状态下记录玩家实时坐标/朝向、生命/饱食度、在船状态与木舟停泊位，并支持暂停菜单（`Esc`）热重载切槽与二次确认删档。`--fresh`、OP 模式与 `demo_check` 测试场景均与正式槽位严格隔离。以下表格描述后续多人目标模型，不可直接当作当前单机 JSON 字段。
 
 | 数据 / 类型 | 必要字段与不变量 |
 |---|---|

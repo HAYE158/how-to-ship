@@ -2,6 +2,169 @@
 
 最新记录放在最前面，编号接续[原日志 LOG-038](ai-log-xianyan/ai-log-xianyan-2026-12-07.md)。当前状态看[开发索引](dev.md)。此前按成员归档的 [xianyan](ai-log-xianyan/) 和 [haye](ai-log-haye/) 记录保留原位。
 
+## LOG-054 · 2026-12-19 · 工单 07 §05 俯视手绘地图与传送总开关落地
+
+**开始时的基线**　在 `LOG-053`（通用进食动画 + §03 一级小屋重低音球状烟团）未提交工作区上继续推进工单 07 最后一项 **§05 俯视手绘地图与传送总开关**。仓库内此前无可用旧底图（原 `island_map_bw_*` 已不在库内）；`island_run.gd` 中 `menu("map")`、`H`/`X`/`F3` 与系统摆位共用 `travel()`，`lagoon.gd` 中 `C/G/O/P/U/I/Y/F1–F4` 绕过 `travel()` 直接写 `walker.position`。未提交 Git。
+
+**本轮做了什么**
+
+- **真实地形正交俯拍 → 手绘海图管线**：
+  - 新增 [capture_island_chart.gd](../tools/lagoon/capture_island_chart.gd)：关闭雾与 SSAO 后以正北朝上（`CAM_CENTER = (-15, 180, 2)`、`ORTHO_SIZE = 272`）正交俯拍真实椰影湾场景，并导出 `256×256` 真实射线高程网格与浅水区掩码到 `.checks/lagoon/chart/`（完整覆盖西岸潮池 `-126.0` 至东岸礁石 `116.2`）。
+  - 新增 [build_island_chart.py](../tools/lagoon/build_island_chart.py)：基于 `PIL / numpy / cv2` 将实景俯拍融合真实等高线、浅海等深波纹、有机曲线海浪笔触、暖羊皮纸肌理、深棕墨线海岸与左下角黄铜指针罗盘，生成 [island_chart.png](../assets/岛屿/lagoon_island/island_chart.png)（`1024×1024`，`1132 KB`）与零开销世界坐标↔UV 映射常量脚本 [island_chart_meta.gd](../assets/岛屿/lagoon_island/island_chart_meta.gd)（正逆转换误差 `< 2 cm`）。首轮目检发现东岸轻度裁边与海浪虚线过于规则后，扩大 `ORTHO_SIZE` 并改用随机有机弧线与暖棕海岸墨线后二次目检确认居中对称。
+- **手绘航图界面与动态指示**：
+  - [island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)：将 `page == "map"` 升级为宽幅海图弹窗 `_draw_map()`（左侧正方形海图 + 右侧 10 地标距离列表 + 底部传送策略状态条）；实时叠加 **10 个 `TRIPS` 地标图钉**（选中项金色脉冲环 + 浮动名牌）、**金色目标菱形**、**青色木舟位置 / 红色沉船叉号**、**根据 `cam.global_basis` 与实时水平 FOV 角度计算的发光视野扇形及朝向箭头**、以及与图面配色完全一致的矢量图标图例；支持直接点击地标图钉交互。
+- **传送总开关 `MAP_TELEPORT`（统一收敛所有主动传送入口）**：
+  - [island_features.gd](../assets/岛屿/lagoon_island/island_features.gd)：新增 `const MAP_TELEPORT := true`（测试期默认开启；正式 Demo 置 `false`；OP 模式自动放行）。
+  - [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)：新增 `map_teleport_override`、`teleport_enabled()` 与 `_teleport(dest)`；保留 `travel()` 给读档、死亡回营、结局返营与安全保底等系统摆位；玩家主动的地图确认/点击、`KEY_H`、`KEY_X`、`KEY_F3` 全部改为调用 `_teleport()`（关闭时仅弹提示不移动）；暂停菜单「岛屿航图」副标题随开关动态切换为「前往地标 / 查看地形与方位」。
+  - [lagoon.gd](../assets/岛屿/lagoon_island/lagoon.gd)：`C / G / O / P / U / I / Y / F1–F4` 全部受 `campaign.teleport_enabled()` 约束，关闭时弹提示且不修改 `walker.position`。
+- **专项校验与目检**：
+  - 新增 [map_check.gd](../tools/lagoon/map_check.gd)（18 条断言，覆盖底图加载、10 地标边界、UV 往返误差 `< 2 cm`、`M` 打开与正方形视口、四向箭头朝向、开启时点图钉传送、模拟 Demo 关闭锁定时 `M` 可读而列表确认/图钉点击/`H/X/F3`/地标快捷键全部拦截、系统 `travel()` 与 OP 模式放行）并登记到 [verify.ps1](../tools/lagoon/verify.ps1)（23 → **24 项**）。
+  - 排查并修复无头模式下 `Input.parse_input_event` 鼠标坐标受虚拟窗口拉伸偏移的问题：改用 `root.push_input(ev, true)` 后，`map_check.gd` 在 `--headless` 与 `--fullscreen` 双模式均 18/18 通过。
+  - 离屏渲染目检 `.checks/lagoon/demo_map_open.jpg`、`demo_map_boat.jpg`、`demo_map_locked.jpg`：山巅平台、瀑布洞口、木舟栈桥、青色木舟、西岸潮池、沉船海岸与真实地形像素级重合，视野扇形与镜头一致，矢量图例与底部锁态提示条清晰无重叠。
+
+**测试结果（全部本地实跑）**
+
+- `map_check.gd` 双模式：**18 / 18 PASS**（`--headless` 与 `--fullscreen` 均 0 Error / 0 Warning）。
+- 椰影湾全量回归 [verify.ps1](../tools/lagoon/verify.ps1)（24 项分两段无重叠全覆盖，本次 §05 未改动任何海岸共享脚本）：
+  - 前 17 项（`normal`、`island` `195.85 FPS / 148.07 s`、`reuse`、`options`、`tide`、`canopy`、`forage`、`explore`、`voyage`、`reef`、`boat_op`、`boss_rework`、`boss_contact`、`rock_collision`、`roast`、`cooking`、`hut_landing`）：**17 / 17 PASS**（0 Error / 0 Warning）。
+  - 后 7 项（`-Only map,save_system,pistol_upgrade,vitals,fauna_contact,shore,check`）：**7 / 7 PASS**（`PASS - 0 Error, 0 Warning`，`SELF-CHECK = 212.25 FPS / p95 6.985 ms`）。
+- 海岸测试场回归（[LOG-053](#log-053--2026-12-19--通用进食动画咬食音效与工单-07-03-一级小屋重低音球状烟团) 刚跑过 **6 / 6 PASS**）：本轮未改动任何海岸共享脚本，无需重复跑。
+
+**没测什么**
+
+- 尚未经玩家在真实手柄 / `1280×720` 小窗下实机体验海图点击与缩放观感（仅自动化与 `1920×1080` 全屏截图确认）。
+- 正式 Demo 发布前需手动将 `island_features.gd` 的 `MAP_TELEPORT` 设为 `false`（或接入导出构建开关）。
+
+**下次接手**　工单 07 全部 10 项 + 附加项已 100% 落地并通过自动化回归。建议玩家用 `F5` 集中终验一遍（`M` 手绘海图、小键盘 `*` OP 切换、§03 落屋重低音球状烟团、§06 烤架订单与通用进食动作），确认满意后按批次提交 Git，再规划下一阶段（如第 2 岛、联机接入或 `island_run.gd` / `shore_prototype.gd` 巨型脚本拆分）。
+
+## LOG-053 · 2026-12-19 · 通用进食动画、咬食音效与工单 07 §03 一级小屋重低音球状烟团
+
+**开始时的基线**　在 `LOG-052`（运行期底层重构与无边框全屏）未提交工作区上继续开发。玩家反馈「吃熟肉的动画没做，做好后分析并推进下一批工作」。本轮完成全食材通用进食动画与咬食音效，并推进工单 07 **§03 一级小屋落地重低音与非粒子球状烟团**；未提交 Git。
+
+**本轮做了什么**
+
+- **通用进食动画与咬食音效（熟肉 / 生肉 / 虾蟹 / 鱼 / 便当 / 大餐，第一与第三人称同步）**：
+  - [player.gd](../assets/角色/player.gd)：新增 `_eat_ratio`（默认 `-1.0`）与 `set_eat_progress(ratio)`，在 `_replace_held_item()` 时重置；`_pose_carried_item()` 在进食期间将第一人称 `_view_item` + `_view_arms.pose_carry(palm)` 与第三人称 `_world_arms.right_grip` 抬向嘴部（`eat_raise`），叠加两口咀嚼摆动（`eat_bob`）、内倾（`eat_rot`）与渐缩（`eat_scale`）。
+  - [ecology.gd](../assets/岛屿/lagoon_island/ecology.gd)：新增 `_bite_sfx_played`、`_eat_cam_dip`、`_hand_base_scale` 与 `_clear_eat_cam_dip()`；`equip()` 重置状态与镜头俯仰偏移；`_feed()` 对非果实驱动 `player.set_eat_progress(ratio)`、对 `hand` 果实补咀嚼摆动与渐缩、叠加微幅 `cam.v_offset` 点头（最大 `-0.022`），并在 `eat_u >= 0.42` 播放 `"bite"` 音效，结束或切槽中断时完整复位。保留 `MOUTH := 0.48` 兼容既有 36 帧测试节奏。
+  - [island_sound.gd](../assets/岛屿/lagoon_island/island_sound.gd)：新增 `"bite"` 咬食脆响样本（`0.16 s`、`210 Hz` 基底、`rms = 0.125`）。
+- **工单 07 §03 一级小屋落地重低音与非粒子球状烟团（`HUT_LANDING_V2`）**：
+  - [island_features.gd](../assets/岛屿/lagoon_island/island_features.gd)：新增 `const HUT_LANDING_V2 := true`。
+  - [island_sound.gd](../assets/岛屿/lagoon_island/island_sound.gd)：新增独立样本键 `"hut_land"`（`1.65 s`、`46 → 32 Hz` 下滑低音 + 双级低通 `sub_low` 闷响，RMS 归一且去除清脆高频；预热入 `_ready()`），旧 `"land"` 原样保留不改既有调用者。
+  - 新增 [rolling_dust.gdshader](../assets/岛屿/lagoon_island/rolling_dust.gdshader)：非粒子风格化球状尘团着色器（`diffuse_burley, specular_disabled`），采用基于 `normalize(VERTEX)` 的三维无接缝谐波扰动（修复球体 UV 接缝裂纹）。
+  - [island_effects.gd](../assets/岛屿/lagoon_island/island_effects.gd)：保留 `dust()` 不动供 Boss/蜜獾复用；新增 `ground_burst(at, radius, count=22, duration=2.9, door_dir)`，生成 22 个相互叠合的低面数 `SphereMesh` 烟团（0 个 `CPUParticles3D` / `GPUParticles3D`），沿地基外缘（`start_r = 1.98..2.25 m`）出生，仅做水平 Y 轴翻卷（避免侧倾像枕头）、贴地外滚并渐薄消散；门廊前侧（`-Z`）烟团更靠外、更小、消散更早，确保门口与门廊不被长期遮挡。
+  - [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)：接入 `Features.HUT_LANDING_V2`，在小屋接地时刻（`cut >= 5.0`）切换为 `effects.ground_burst(HUT, reach, 22, 2.9, -lodge.global_basis.z)` 与 `sound.play_at("hut_land", HUT, 0.0, 18.0)`（已核对 `respawn_cabin.tscn` 门廊朝向局部 `-Z`）。
+- **专项检查与离屏视觉修正**：
+  - 新增 [hut_landing_check.gd](../tools/lagoon/hut_landing_check.gd)（17 条断言，覆盖开关、新旧音色频谱对比、`"bite"` 合成、熟兔第一/第三人称抬手进食、大餐切槽取消不扣物、落地前无尘、22 球非粒子生成、门前提前消散、`3.5 s` 清空与旧 `dust()` 未变）并登记到 [verify.ps1](../tools/lagoon/verify.ps1)（22 → **23 项**）。
+  - 离屏渲染目检 `.checks/lagoon/demo_eat_cooked_meat.jpg`（熟兔与衣袖臂明显抬向嘴部，中心进度环正常）及 `demo_hut_01/05/10/20.jpg`（首版发现球体 UV 接缝裂纹、侧倾枕头感和轻微叠门廊，修复为三维谐波 + 纯 Y 旋转 + `start_r` 外扩 22 球后复拍确认接缝消失、烟团贴地柔和、门口清晰）。
+
+**测试与声学实测（全部本地实跑）**
+
+- **新旧落地音频对比（`hut_landing_check.gd`）**：
+  - 旧 `"land"`：`rms = 0.132`，`hf_ratio = 0.574`，`zcr = 4934.6 Hz`，`1.36 s`
+  - 新 `"hut_land"`：`rms = 0.211`，`hf_ratio = 0.027`（`-95.3%`），`zcr = 135.2 Hz`（`-97.3%`），`1.65 s`
+  - 新 `"bite"`：`rms = 0.125`，`hf_ratio = 1.179`，`zcr = 6362.5 Hz`，`0.16 s`
+- 椰影湾全量回归 [verify.ps1](../tools/lagoon/verify.ps1)：**23 / 23 PASS（0 Error, 0 Warning）**（耗时 `10m42s`；1080p `--fullscreen` 下 `ISLAND = 194.52 FPS`，`SELF-CHECK = 209.18 FPS / p95 7.005 ms`）。
+- 海岸测试场全量回归 [run_checks.ps1](../tools/run_checks.ps1)（因改动共享 `player.gd` 必跑）：**6 / 6 PASS**（耗时 `2m23s`，含双进程 LAN 与资产审计）。
+
+**没测什么**
+
+- 尚未经玩家实机佩戴耳机试听 `"hut_land"` 与 `"bite"` 响度/低频体感及键鼠下进食/落屋观感（当前为自动化频谱与离屏截图验收）。
+- `demo_hut_35.jpg` 通过了 `3.5 s` 节点清空断言，修复后未二次人工打开复看。
+
+**下次接手**　玩家可按小键盘 `*` 选「起点 5 · 烤架有食材」左键吃熟兔/大餐验收进食动作与咬食声，选「起点 4 · 小屋吊装前」在地基木牌按 `E` 听重低音并从低机位看 22 团无接缝球状烟团；工单 07 仅剩最后一项 **§05 俯视手绘地图与传送总开关**。
+
+## LOG-052 · 2026-12-19 · 运行期底层重构（缓存复用 / 远距休眠 / 零分配热路径）与无边框全屏
+
+**开始时的基线**　在 `LOG-051`（§06 完整单烤 + 烤架订单）未提交工作区上继续重构。玩家反馈「改成无边框全屏」并要求「重构一下底层架构，减少用量，增加效率」；经对齐，本轮聚焦**零玩法与零协议变更的运行期底层性能重构**，保留前后基准实测与双端全量门禁对比。本轮未提交 Git。
+
+**本轮做了什么**
+
+- **无边框全屏与门禁分辨率自适应**：
+  - [project.godot](../project.godot)：`[display]` 增加 `window/size/mode=3`（`WINDOW_MODE_FULLSCREEN`，非独占无边框全屏）。
+  - [verify.ps1](../tools/lagoon/verify.ps1)：为 `island` / `check` 增加主屏分辨率探测（`≤ 1920×1080` 自动传 `--fullscreen`，更高分辨率传 `--windowed --resolution 1920x1080`），单条命令可在不同显示器上直接跑绿。
+- **共享特效与粒子资源缓存（消除每枪 / 每次碎屑的网格与材质抖动）**：
+  - [shore_shot_fx.gd](../scripts/prototype/shore_shot_fx.gd)：惰性构建并缓存共享 `Mesh`（10 个基础几何体）与共享 `StandardMaterial3D`（按配色/材质复用），改用每实例独立的 `GeometryInstance3D.transparency` 做淡出动画（重叠射击互不干扰），并将 `spark`/`crit`/`foliage` 多粒子合并到单个 `Tween`。保持 4/5 参签名与全部时长/配色不变。
+  - [island_effects.gd](../assets/岛屿/lagoon_island/island_effects.gd)：缓存昼/夜两份 `dust_mat` 替代每次 `.duplicate()`，为 `clouds` 增加最多 64 个节点的复用池 `_puff_pool`；缓存 `chunks()` 的 `Curve`、程序化碎块网格模板（按细长/边数）与 `tint` 材质。
+  - [island_art.gd](../assets/岛屿/lagoon_island/island_art.gd)：`splash()` 缓存共享 `Curve` 与按颜色索引的 `SphereMesh`。
+- **局部水场 `Image` 复用与远距休眠**：
+  - [island_flow.gd](../assets/岛屿/lagoon_island/island_flow.gd)：每个 `Field` 复用单个持久 `Image`（`set_data` 替代 30 Hz `Image.create_from_data`）；提取 `step()` 内邻居 `bed`/`base` 局部引用；仅在 `night` 变化时更新三份材质的 `darkness` uniform；限制单帧 `bank` 最大补算步数为 2；增加独立远距休眠（同时检查玩家与相机距 `BROOK_CENTER` `< 42 m`、`POOL` `< 48 m`），远距时停止 `step()` 与 GPU `RGBAF` 纹理上传（保留已有场数据供 `surface()` / `current()` 读取）。
+- **每帧热点零堆分配与缓存**：
+  - [island_focus.gd](../assets/岛屿/lagoon_island/island_focus.gd)：缓存各候选节点 `MeshInstance3D` 列表（`_mesh_cache`，带有效性校验与定期清理，并暴露 `invalidate()` 供烤架重建后刷新），消除每物理帧重复递归 `find_children()`；`sites` 与 `finds` 分开遍历消除每帧数组拼接；提前 `distance_squared_to` / `dot` / `offset` 剪枝。
+  - [island_camp.gd](../assets/岛屿/lagoon_island/island_camp.gd)：`refresh_cooking_visuals()` 重建后调用 `run.focus.invalidate(grill_node)`；玩家距烤架 `> 32 m` 时跳过夹单绳纸牌摆动三角函数更新。
+  - [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)：`ray()` 复用单个 `_ray_query` 与 `_ray_exclude`；`in_sight()` 改用 `distance_squared_to`。
+  - [shore_pack.gd](../assets/岛屿/lagoon_island/shore_pack.gd)：`tick()` 用 `_last_slots` 定长 `PackedInt32Array` 逐元素比对替代每帧 `str(slots)` 字符串分配。
+  - [ecology.gd](../assets/岛屿/lagoon_island/ecology.gd) 与 [island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)：`_panel()` 改为整数键嵌套字典缓存 `StyleBoxFlat`（消除每物理帧 6 次 `StyleBoxFlat.new()`）；`_box()` 去除每次调用新建 `[color, radius, border]` 临时数组键。
+
+**前后实测对比（全部本地实跑）**
+
+| 基准项 | 重构前 | 重构后 | 变化 |
+|---|---|---|---|
+| `check`（209 s 1080p 全屏真渲染巡游） | `187.28 FPS` / `p95 8.721 ms`（`39,142` 帧） | **`211.69 FPS` / `p95 6.932 ms`（`44,244` 帧）** | **帧率 `+13.0%`、`p95 -20.5%`** |
+| `island`（1080p 全屏全流程主线） | `170.35 FPS`（`7127cf0`）/ `176.32 FPS`（§06） | **`179.06 FPS`** | **`+5.1%`（vs 基线）** |
+| `shot_fx_20`（20 枪含多材质命中） | `7,017 µs` / `1,356` 对象 | **`2,860 µs` / `928` 对象**（稳态，每枪 0 网格/材质新建） | **`-59.2%` CPU、`-31.6%` 对象** |
+| `flow_sea_120`（出海/栈桥/山顶 120 步） | `176,026 µs`（满载模拟 + 传 GPU） | **`158 µs`**（双场休眠，0 上传） | **`-99.91%` CPU** |
+| `flow_far_120`（营地篝火 120 步） | `176,026 µs` | **`106,497 µs`**（瀑潭休眠，上传减半） | **`-39.5%` CPU** |
+| `effects_10`（10 组尘雾+碎屑） | `1,858 µs` / `180` 对象 | **`1,252 µs` / `142` 对象** | **`-32.6%` CPU、`-21.1%` 对象** |
+| `splash_20`（20 次水花粒子） | `719 µs` / `100` 对象 | **`529 µs` / `43` 对象**（稳态 20 对象） | **`-26.4%` CPU、`-57.0%` 对象** |
+| `ray_500`（500 次射线查询） | `1,236 µs` | **`927 µs`** | **`-25.0%` CPU** |
+| `focus_scan_300`（300 帧焦点扫描） | `58,037 µs` | **`56,733 µs`** | **`-2.2%` CPU（消除递归树遍历与数组拼接）** |
+
+**验证结果（零误差 / 零警告）**
+
+- 椰影湾全量回归 [verify.ps1](../tools/lagoon/verify.ps1)：**22 / 22 PASS**（0 Error / 0 Warning，耗时 10 分 46 秒），首次单条命令全绿。
+- 海岸测试场全量回归 [run_checks.ps1](../tools/run_checks.ps1)：**6 / 6 PASS**（2 分 22 秒，含双进程 LAN 与资产审计）。
+- 离屏渲染检查 `ShotFX`：烟团、黄铜抛壳、弱点青色火花与水花柱/涟漪渲染正常，动画结束后 `remaining_children = 0`。
+
+**没测什么 / 后续可选**
+
+- 本轮仅重构运行期底层热路径，未拆解巨型脚本（`shore_prototype.gd` 2,444 行、`shore_wildlife.gd` 1,721 行、`island_run.gd` 1,675 行）；后续如需降低维护成本与 AI 上下文消耗，可单独排期拆分。
+- `ecology.gd` 的 `_paint()` 与 `island_hud.gd` 的 `StyleBoxFlat` 缓存未在无头脚本里直接触发 `_draw()` 计时，但已随全量渲染 `island` / `check` 验证无视觉异常。
+- 未进行电池模式实机帧率复测。
+
+**下次接手**　玩家实机终验无边框全屏、§06 烤架订单与重构后流畅度；满意后提交 Git 或继续推进工单 07 剩余项（§03 一级小屋重低音球状烟团、§05 俯视手绘地图与传送总开关）。
+
+## LOG-051 · 2026-12-18 · 工单 07 §06 完整单烤与烤架订单全流程落地 + 7127cf0 全量复验
+
+**开始时的基线**　从远端 `origin/main` 拉取 `7127cf0`（`LOG-044`～`LOG-050`），先修好 `tools/run_checks.ps1` 的 `-Godot` 覆盖 bug 并对 `7127cf0` 补跑双端全量门禁（海岸 6/6、首岛 21/21 全绿；在 1080p 屏幕下验证了 `island`/`check` 需 `--fullscreen` 避免 Windows 窗口标题栏裁切到 `1920×1061`）。随后按用户确认推进工单 07 §06 全流程，本轮未提交 Git。
+
+**用户确认的三条定案**
+
+1. 本轮先专注做完 **§06（完整单烤 + 烤架订单全流程）**，待实机验收后再推进 §03 与 §05。
+2. **零级篝火统一改为长按单烤**：果实/生肉/兔子/虾蟹/鱼均长按烤出各自对应熟食；旧便当（`SEA_BOX / LAND_BOX / MIX_BOX`）仅保留旧编号存档兼容，可读、可吃、可卖，不再从篝火短按生成。
+3. **白耳朵（兔子向导）收购烤架大餐**：按基础价收购**任意**烤架大餐，随机说出三句气泡之一（「哇，真是太美味了！」「谢谢，我最喜欢吃这个了」「要是有瓶啤酒就更好了」），且**不影响夹单绳上的现有订单**。
+
+**本轮做了什么**
+
+- **门禁脚本修复**：[run_checks.ps1](../tools/run_checks.ps1) 将 `$script:godot` 改名为 `$script:godotBin`，修复 PowerShell 大小写不敏感清空 `-Godot` 参数的问题。
+- **低多边形大餐模型与正交透明图标**：新增 [render_cooking_assets.gd](../tools/lagoon/render_cooking_assets.gd)，生成 4 道烤架大餐实体模型（`assets/岛屿/lagoon_island/meal_fruit_bbq.scn`、`meal_fruit_seafood.scn`、`meal_fruit_feast.scn`、`meal_meat_bbq.scn`）与 13 张 256×256 透明正交图标（4 道大餐 + 9 种单件熟食 `roast_*.png`，替换此前烤浆果借用原料图标的占位），经 Godot `--import` 导入并逐张目检确认居中无裁边。
+- **统一食材/食谱表与全食谱进食**：
+  - [shore_items.gd](../scripts/prototype/shore_items.gd)：在 `enum Id` 末尾追加 `46..57`（8 种单件熟食 + 4 道大餐；生蟹单烤复用已有 `GOOD_CRAB` 编号 `3`），统一 `FOOD`（生肉/虾蟹 `health = 0`、水果少量、单件熟食中等、大餐大量、旧便当可读可食）、补齐完整 `ROAST` 映射与 `ingredient_category()` / `is_edible()` / `is_feast()` / `tint_cooked()`（使用 `material_override` + 源材质缓存，规避 Godot 4.7 无头 dummy 渲染器 `set_surface_override_material` 空材质报错）。
+  - [shore_hotbar.gd](../scripts/prototype/shore_hotbar.gd) 注册 13 张新图标；[player.gd](../assets/角色/player.gd) 对手持熟食施加烤色；[ecology.gd](../assets/岛屿/lagoon_island/ecology.gd) 放开全部 `Items.is_edible()` 进食（6 种生/熟果沿用 `cam` 手模，其余食物复用 `player.gd` 托举模型）。
+- **一级烤架与夹单绳订单系统**：
+  - 新增 [island_cooking.gd](../assets/岛屿/lagoon_island/island_cooking.gd)：4 道固定餐名 + 多套可变类别配比（同名异配）、最多 2 张活动订单、20 秒补单倒计时、投料即扣与开烤前原样退料、10 秒可离开且不可退料烤制、满栏成品暂留烤架保护、夹单绳 `1.5×` 直接交付、白耳朵三句随机台词与完整 `serialize()` / `deserialize()`。
+  - [island_camp.gd](../assets/岛屿/lagoon_island/island_camp.gd)、[island_focus.gd](../assets/岛屿/lagoon_island/island_focus.gd)、[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)、[island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)、[shore_pack.gd](../assets/岛屿/lagoon_island/shore_pack.gd)：篝火统一长按单烤、制饵小锅限定生果实、夹单绳升级为 2 个带 `Label3D` 的可交互订单牌（`order0 / order1`）、铁网实时摆出已投食材与烤好成品、HUD 新增烤架 10 秒倒计时条与动态宽度提示框、新增 `"grill"` 订单板菜单、白耳朵按基础价收任意大餐并随机播三句气泡。
+  - [island_state.gd](../assets/岛屿/lagoon_island/island_state.gd)：`SCHEMA_VERSION` 5 → 6，持久化 `cooking` 字段（v1..v5 旧档无损读取）。
+  - [island_op.gd](../assets/岛屿/lagoon_island/island_op.gd)：OP 起点 5（`op_grill`）预置同名异配双单（水果海鲜大餐 `果1 鲜2` + `果2 鲜1`）与全套水果/海鲜/肉类原料。
+- **自动化测试与视觉实检**：
+  - 新增 [cooking_check.gd](../tools/lagoon/cooking_check.gd)（29 条断言）并登记到 [verify.ps1](../tools/lagoon/verify.ps1)（21 → 22 项）；更新 [roast_check.gd](../tools/lagoon/roast_check.gd)（27 条，覆盖统一单烤与生肉 0 回血）、[island_check.gd](../tools/lagoon/island_check.gd)（主线 5 次售卖改为长按单烤）与 [tide_check.gd](../tools/lagoon/tide_check.gd)（适配 `Node3D` 根的熟蟹/熟虾阴影检查）。
+  - 离屏真渲染查看 `demo_grill_orders.jpg` / `demo_grill_ready.jpg`，发现夹单绳订单牌初版偏高后微调了挂高与 `Label3D` 字号并二次截图确认 3 行文字全部清晰落框。
+
+**测了什么（全部本地实跑）**
+
+- **改前 `7127cf0` 基线全量复验**：海岸 6/6 PASS（`-Godot` 传参，2 分 25 秒）；首岛 21/21 PASS（0 Error / 0 Warning，含 1080p `--fullscreen` 下 `island` `170.35 FPS` 与 `check` `187.28 FPS / p95 8.721 ms`）。
+- **改后 §06 全量验证**：
+  - 首岛核心/受影响专项全部通过（0 Error / 0 Warning）：`roast`（27 条）、`cooking`（29 条，无头 + 离屏真渲染双通）、`save_system`（45 条）、`vitals`（23 条）、`reuse`、`options`、`tide`、`boat_op`、`boss_rework`、`boss_contact`、`pistol_upgrade`、`fauna_contact`。
+  - 首岛全流程主线 `island`（1080p `--fullscreen`）：**ISLAND-CHECK PASS**，67 条全过（含全部 5 次统一长按单烤售卖），`elapsed=148.74 s`，`rendered=176.32 FPS`，0 Error / 0 Warning。
+  - 海岸测试场全量回归 [run_checks.ps1](../tools/run_checks.ps1)（6 项，含双进程 LAN 与资产审计）：**6 / 6 PASS**（2 分 24 秒），`git diff docs/asset_quality_audit.md` 为空。
+  - 全库文档链接检查：`python tools/check_doc_links.py` 通过（0 缺失、0 歧义）。
+
+**没测什么**
+
+- 改后未重复跑与烹饪无关的 `canopy`、`forage`、`explore`、`voyage`、`reef`、`rock_collision`、`shore` 与 209 秒 `check` 巡游（这 8 项已在同日改前基线实跑全绿）。
+- 尚未经玩家实机键鼠/手柄试玩验收长按单烤手感、夹单绳交互距离与 4 道大餐定价/饱食度数值（均为测试初值）。
+
+**下次接手**　玩家可按小键盘 `*` 选「起点 5 · 烤架有食材」直接验收 §06 同名异配双单、10 秒烤制、夹单绳 `1.5×` 交付与白耳朵三句气泡，并在篝火前验收统一长按单烤；确认满意后继续按工单推进 **§03 一级小屋重低音与球状烟团** 与 **§05 俯视手绘地图**。
+
 ## LOG-050 · 2026-12-18 · 工单 07 §06 篝火单烤第一步落地
 
 **开始时的基线**　`main` 的 HEAD 仍为 `402e994`，工作区有 LOG-047/048/049 未提交的改动。LOG-049 那一轮末尾已写好 §06 第一步的 18 处代码，但没有运行过任何测试。本轮没有提交 Git。
