@@ -19,3 +19,6 @@
 
 # Python 工具缓存
 tools/__pycache__/
+
+# 本地一键拉取/上传脚本（仅本机使用，不提交到仓库）
+/git-tools/
