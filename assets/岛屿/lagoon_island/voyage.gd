@@ -99,13 +99,32 @@ func _at_ledge() -> bool:
 	return life.player.position.distance_to(LEDGE)<2.32 and life.player.position.y>32.86
 
 
+func sync_chest_lid() -> void:
+	if is_instance_valid(lid):
+		lid.rotation.x = -1.95 if book.owned[0] else 0.0
+
+
+func try_open_chest() -> bool:
+	if book.owned[0] or life.player.position.distance_to(chest.position) >= 2.51:
+		return false
+	if life.receive(Items.Id.TREE_FRUIT):
+		create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(lid, "rotation:x", -1.95, 0.65)
+		book.unlock(0)
+		if life.journey != null:
+			life.journey.tone(710, 0.16)
+			life.journey.notice("开启漂流箱 · 获得果实并收录《退潮以前》", 2.8)
+	return true
+
+
 func action(event: InputEvent) -> bool:
 	var key := 0
 	if event is InputEventKey and event.pressed and not event.echo:
 		key = event.physical_keycode
 	if book.visible:
-		if key==KEY_TAB:
-			book.flip()
+		if key in [KEY_TAB, KEY_RIGHT, KEY_D]:
+			book.flip(1)
+		elif key in [KEY_LEFT, KEY_A]:
+			book.flip(-1)
 		elif key in [KEY_N,KEY_ESCAPE] or (event is InputEventMouseButton and event.pressed):
 			book.hide()
 		return not key in [KEY_F,KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_U,KEY_I,KEY_Y,KEY_B,KEY_C,KEY_G,KEY_O,KEY_P,KEY_R]
@@ -131,10 +150,7 @@ func action(event: InputEvent) -> bool:
 			life.cam.look_at(LANDMARKS[focus])
 			life.cam.fov = [14.,20.,12.][focus]
 		return true
-	if key==KEY_E and not book.owned[0] and life.player.position.distance_to(chest.position)<2.51:
-		if life.receive(Items.Id.TREE_FRUIT):
-			create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(lid,"rotation:x",-1.95,.65)
-			book.unlock(0)
+	if key==KEY_E and try_open_chest():
 		return true
 	return false
 

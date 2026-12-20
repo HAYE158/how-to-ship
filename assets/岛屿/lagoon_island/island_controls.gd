@@ -204,7 +204,16 @@ func _physics_process(dt: float) -> void:
 		body._rowing_pose.set_stroke(boat.rowing_motion())
 	else:
 		body.set_rowing(null)
-	if run.busy() or run.map.voyage.book.visible:
+	if run.page!="" or run.bag.panel.visible or run.map.voyage.book.visible:
+		return
+	if run.rest>=0:
+		# Allow free head look (mouse & right stick) while resting on a campfire log.
+		if pad and look.length()>.18:
+			turn(look.limit_length()*Vector2(2.55,1.84)*dt)
+		body.camera_rig.rotation.y = camera.rotation.y
+		body.pitch_pivot.rotation.x = camera.rotation.x
+		return
+	if run.busy():
 		return
 	if focus:
 		camera.position = eye()

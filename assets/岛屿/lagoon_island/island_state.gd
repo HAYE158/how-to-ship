@@ -6,7 +6,8 @@ const Store := preload("res://scripts/save/save_store.gd")
 ## 6: Work Order 07 §06 full single-roast + grill order flow adds item ids 46..57 and state.cooking.
 ## 7: preserve portions on the grill, in the bag and on the ground. Older meals have no portion tag.
 ## 8: tide claw serials follow equipment between slots, the world and the grill.
-const SCHEMA_VERSION := 8
+## 9: Work Order 09 B-batch persists discovered logbook/lore ids in state.lore.
+const SCHEMA_VERSION := 9
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const FILE := "user://coconut_bay_v3.json"
 const LEGACY := "user://coconut_bay_v2.json"
@@ -42,6 +43,7 @@ var io_issue := false
 var using_backup := false
 var inventory := {}
 var cooking := {}
+var lore: Array[String] = []
 
 
 func _init() -> void:
@@ -92,6 +94,7 @@ func reset_defaults() -> void:
 	using_backup = false
 	inventory = {}
 	cooking = {}
+	lore.clear()
 
 
 static func _validate_payload(content: Dictionary) -> bool:
@@ -122,6 +125,13 @@ static func _validate_payload(content: Dictionary) -> bool:
 			return false
 		if not _valid_equipment(inv):
 			return false
+	if content.has("lore"):
+		var raw_lore = content.get("lore")
+		if raw_lore is not Array:
+			return false
+		for entry in raw_lore:
+			if entry is not String:
+				return false
 	return true
 
 
@@ -194,6 +204,12 @@ func _apply_content(content: Dictionary, status: int) -> void:
 	inventory = (content.get("inventory", {}) as Dictionary).duplicate(true)
 	var raw_cooking = content.get("cooking", {})
 	cooking = (raw_cooking as Dictionary).duplicate(true) if raw_cooking is Dictionary else {}
+	lore.clear()
+	var raw_lore = content.get("lore", [])
+	if raw_lore is Array:
+		for item in raw_lore:
+			if item is String and not lore.has(item):
+				lore.append(item)
 	crab_won = bool(content.get("crab_won", data.boat))
 	world_time = float(content.get("world_time", 0.0))
 	last_night = int(content.get("last_night", -1))
@@ -321,6 +337,7 @@ func _write_snapshot(destination: String, slot: int, preserve_backup: bool) -> b
 	var save := Store.make_world_envelope(world_id, SCHEMA_VERSION, revision + 1, data)
 	save["inventory"] = inventory
 	save["cooking"] = cooking
+	save["lore"] = lore.duplicate()
 	save["crab_won"] = crab_won
 	save["world_time"] = world_time
 	save["last_night"] = last_night
@@ -352,6 +369,13 @@ func _write_snapshot(destination: String, slot: int, preserve_backup: bool) -> b
 	return not io_issue
 
 
+func add_lore(id: String) -> bool:
+	if id.is_empty() or lore.has(id):
+		return false
+	lore.append(id)
+	return true
+
+
 func level() -> int:
 	return int(data.key == Key.USED)
 
@@ -369,7 +393,7 @@ func buy(i: int) -> String:
 	if i < 3 and data.melee >= 0:
 		return "本次航程已选定随身装备"
 	if data.points < offer.price:
-		return "还差 %d 点  ·  抛给白耳朵结款" % (offer.price - data.points)
+		return "还差 %d 点  ·  抛给兔子教练凑学费" % (offer.price - data.points)
 	data.points -= offer.price
 	if i < 3:
 		data.melee = i

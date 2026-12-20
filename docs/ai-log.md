@@ -2,6 +2,169 @@
 
 最新记录放在最前面，编号接续[原日志 LOG-038](ai-log-xianyan/ai-log-xianyan-2026-12-07.md)。当前状态看[开发索引](dev.md)。此前按成员归档的 [xianyan](ai-log-xianyan/) 和 [haye](ai-log-haye/) 记录保留原位。
 
+## LOG-070 · 2026-12-20 · 补通漂流箱展卷、北坡观景台航图传送与兔子教练交互面板
+
+**范围**　响应用户实测反馈，修复并实装三项交互：漂流箱拿《退潮以前》自动展卷、按 `M` 传送「北坡观景台」触发《北岭望海图》、以及兔子教练聊天/交付物品面板。未提交 Git，未改动用户本地 `worlds/slot_2|3` 存档。
+
+**改动**
+
+- [voyage.gd](../assets/岛屿/lagoon_island/voyage.gd)、[island_lore.gd](../assets/岛屿/lagoon_island/island_lore.gd)、[logbook.gd](../assets/岛屿/lagoon_island/logbook.gd)：抽离 `try_open_chest()` 与 `sync_chest_lid()`，与 `voyage_check` 共用同一开箱逻辑；读档/状态同步时按 `book.owned[0]` 保持箱盖开启；调整第 1 页（《退潮以前》）三行正文 `y`（`487/533/579 → 466/508/550`），消除第 3 行贴近页脚 `Tab / ← → 翻页 · N 关闭` 的拥挤。
+- [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)、[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)：
+  1. `_interact()` 修复此前忽略 `focus.use() == false` 并直接返回 `true` 导致正常游玩模式下 `KEY_E` 永远传不到 `voyage.action()` 的缺陷；同时保留 `skiff.mode == 0` 下距箱 `2.51m` 内兜底开启。
+  2. `TRIPS` / `POSES` 新增第 11 处地标 `北坡观景台`（`Vector3(-32.35, 33.28, -43.97)`，UV `(0.436, 0.331)`，地面实测 `33.24`），传送抵达后自动触发 `book.unlock(1)` 展卷《北岭望海图》、持久化 `voyage_1` 并提示关闭后可按 `V` 使用望远镜；`island_hud.gd` `_panel()` 副标题补宽度限制防溢出。
+  3. 实装 `open_guide()`（打开 `page = "guide"` 前先执行 `chat()` 保持 10 兔奖励即时结算）、`guide_status_line()`、`guide_sellable_entries()`、`deliver_guide_slot()` 与 `deliver_guide_all()`：`guide` 提供「当前阶段指引 / 隐藏委托 · 野兔清理 / 闲聊 · 鲁滨逊？ / 驾校规矩与收购 / 交付物品 / 离开」，`guide_deliver` 列出 `slots` 与 `overflow`（标记`临时手持`）中的可售物，排除工具武器，支持单件或一键交付，大餐按原价结算且不关闭订单，`Esc` / 右键从交付页退回聊天页再退出；保留原有 `Q` 抛投交付。
+- [island_camp.gd](../assets/岛屿/lagoon_island/island_camp.gd)：`guide` 交互点改为调用 `run.open_guide()`。
+- [island_check.gd](../tools/lagoon/island_check.gd)、[rabbit_quest_check.gd](../tools/lagoon/rabbit_quest_check.gd)、[map_check.gd](../tools/lagoon/map_check.gd)、[capture_island_chart.gd](../tools/lagoon/capture_island_chart.gd)：同步面板关闭按键、地标数文案动态化（11 项）与重采元数据；`rabbit_quest_check` 改为在第 60 帧等待后挑选当前存活野兔做第 10 击，避免 `PACKS[0]` 内野狐先咬死 `rabbits[0]` 引起误报。
+
+**验证（全部本地实跑）**
+
+- `verify_wo10_fixes.gd`（`1280×720` 窗口，隔离临时档）：**24 / 24 PASS**（含满包防吞箱、正常战役模式开箱展卷 + 持久化 `voyage_0` + 读档箱盖保持、11 项航图传送自动展卷《北岭望海图》+ 持久化 `voyage_1` + `V` 望远镜、兔子教练聊天与交付含 `overflow`/排除工具武器/一键交付/`Esc` 回退/10 兔自动领奖）。目检 5 张截图（含 `logbook.gd` 微调后的 `demo_chest_book.jpg`）均排版清晰无裁切重叠。
+- `tools/lagoon/verify.ps1 -Offscreen`：**10 / 10 PASS（0 Error, 0 Warning）**——`island`（191.99 FPS）、`reuse`、`options`、`voyage`（含微调后复跑）、`survival`、`cooking`、`map`、`map_window`、`lore`、`rabbit_quest`。
+
+## LOG-069 · 2026-12-20 · 编辑器调试器报错排查与鼠标捕获防脱锁加固
+
+**范围**　响应用户反馈「检查 Godot 调试器中的报错，又出现了无法转向的 bug，请全面地检查修改」。未改动全局 `editor_settings-4.7.tres`，未提交 Git。
+
+**排查结论**
+
+- **Godot 编辑器进程报错（经 `godot_editor_read get_log_messages` 读取，共 100 条 / 4 组，均在编辑器进程内）**：
+  - `display_server_windows.cpp:7268` `_create_window`：`Failed to create Windows OS window.`（×25）
+  - `display_server_windows.cpp:1850` `create_sub_window`：`Failed to create sub window.`（×25）
+  - `scene/main/window.cpp:727` `_make_window`：`INVALID_WINDOW_ID`（×25）
+  - `display_server_windows.cpp:2250` `window_get_current_screen`：`INVALID_SCREEN`（×77）
+  - 根因：本地 `editor_settings-4.7.tres` 中 `interface/editor/display/single_window_mode = false` 且 `interface/multi_window/enable = true`，触发 Godot 4.7 Windows 多窗口/子窗口句柄创建失败（建议用户在编辑器设置开启 `Single Window Mode` 后重启编辑器）。
+- **游戏代码与运行期全量核查**：
+  - 对 `assets/岛屿/lagoon_island/`（38 个）与 `scripts/`、`assets/角色/`（36 个）共 **74 个 GDScript** 执行 `--check-only`：全部 **0 Error / 0 Warning**。
+  - 首岛全量 **30 / 30** 回归（`LOG-068` 的 13 项 + 本轮剩余 17 项，含 `island` 191.35 FPS、`check` 212.76 FPS）：全部 **`PASS - 0 Error, 0 Warning`**。
+  - 读取 `godot.log`（19:36:22）及在编辑器内以 `frozen=true` 挂载运行 `slot_3` 内存快照（`key=2, hunger=0.0`，不写盘）验证：0 运行期报错，且 `stop_controls = []`（无 `MOUSE_FILTER_STOP` 控件遮挡）。注：`godot_editor_read` 仅覆盖编辑器进程日志，不包含 DAP 运行期调试器面板专属消息。
+  - 回放 `slot_3` 实战链路（山巅→蜜獾战→胜利→营地碎片→背包→坐枕木→起立→取消抛竿）均正常转向，0 运行期报错。
+
+**防御性加固**
+
+- [lagoon.gd](../assets/岛屿/lagoon_island/lagoon.gd)：`toggle_window_mode()` 切换全屏/窗口时保留并延迟恢复 `MOUSE_MODE_CAPTURED`（仅限此前已捕获且无弹窗），防止 `F11` 瞬态失焦意外解除锁定。
+- [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)：同时校验 `Input.mouse_mode` 与 `DisplayServer.mouse_get_mode()`，点击重捕时同步调用 `DisplayServer.mouse_set_mode()` 与 `Input.mouse_mode`，消除两者失步。
+- [island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)：非测试局且无弹窗时，若 `Input.mouse_mode` 或 `DisplayServer.mouse_get_mode()` 脱离 `CAPTURED`，在顶部居中显示提示「`光标未锁定 · 点击画面恢复转向`」，便于实机一眼区分光标脱锁与逻辑异常。
+
+**复验**
+
+- `verify_fixes_and_op.gd`：**26 / 26 PASS**。
+- `verify.ps1 -Only normal,reuse,map_window,vitals`：**4 / 4 PASS（0 Error, 0 Warning）**。
+
+## LOG-068 · 2026-12-20 · 修复失焦/坐枕木视角卡死隐患并重组 OP 菜单
+
+**范围**　响应用户反馈「坐了篝火旁枕木后视角卡死无法转向、钓完鱼后也会出现，并重组 OP 检查点」。保留原有 OP 命令 ID 兼容全部自动化测试；未提交 Git。
+
+**排查结论（4 组实机探针，`test=false`，Godot 4.7.2 / D3D12）**
+
+- 在 `Input.mouse_mode == MOUSE_MODE_CAPTURED` 下实测全部 4 张枕木（1P/3P、空手/持竿、`E`/`W`/`A`/`D`）、岸钓抛收竿与拖拽、洞湖蟹钳、开合 `B`/`N`/`OP` 与 `F11` 切换，均未复现 `CAPTURED` 态下的硬锁定，但定位出 **3 处真实缺陷**：
+  1. [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd) 陆地视角转动严格要求 `MOUSE_MODE_CAPTURED`，而 `player.gd` 的点击重捕因 `external_view` 被禁用，失焦后（`Alt+Tab` / 点窗外）光标变为 `VISIBLE` 且点击游戏窗口永不恢复捕获（船上与 Boss 战绕过该校验，表现为仅陆地营地/栈桥彻底卡死）。
+  2. [island_controls.gd](../assets/岛屿/lagoon_island/island_controls.gd) 在 `rest >= 0` 时随 `run.busy()` 提前返回，导致坐枕木期间手柄右摇杆转向失效、角色 `camera_rig`/`pitch_pivot` 停止同步；且 [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd) 未允许按 `A`/`D` 起身。
+  3. [island_camp.gd](../assets/岛屿/lagoon_island/island_camp.gd) 坐下时未防御性清理残余抛竿状态与 ADS 缩放。
+
+**改动**
+
+- [lagoon.gd](../assets/岛屿/lagoon_island/lagoon.gd)：`_notification()` 监听失焦事件（`NOTIFICATION_WM_WINDOW_FOCUS_OUT` / `NOTIFICATION_APPLICATION_FOCUS_OUT`），非测试局切为 `MOUSE_MODE_VISIBLE`，确保切回点击必然触发有效重捕。
+- [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)：非测试局且无弹窗时，点击鼠标立即重捕 `MOUSE_MODE_CAPTURED` 并吞掉该次聚焦点击防误开火/抛竿；坐枕木允许 `WASD`/`空格`/`E` 起身并更新提示为「起身（E / 移动）」；接入 OP 分组子菜单与 `Esc`/`右键` 回退。
+- [island_controls.gd](../assets/岛屿/lagoon_island/island_controls.gd)：坐枕木期间放行手柄右摇杆转向与 `camera_rig`/`pitch_pivot` 同步（仍冻结位移）。
+- [island_camp.gd](../assets/岛屿/lagoon_island/island_camp.gd)：坐下时防御性调用 `angling.reset()` 与 `sidearm.set_ads(false)`。
+- [island_op.gd](../assets/岛屿/lagoon_island/island_op.gd)：主菜单由平铺 14 行重组为紧凑 **9 行**（4 个分类子菜单：`营地与养成`、`钓鱼与水域`、`实战 Boss`、`状态与船只工具` + `双 Boss 演出 · 08` + 3 个高频一键快捷项：`栈桥试船钓鱼`、`烤架双单食材`、`洞湖钓蟹钳` + `重置当前 OP 情境` 并显示中文名称）。新增检查点与工具：`op_campfire`（篝火与枕木休息，残血 60 + 鱼竿与生食材）、`op_lore`（林间树径 + 手枪直指树冠信封）、`op_badger_fight`（山巅蜜獾实战入口）、`op_lowtide`（西岸石拱最低潮测废锚碎片⑤）、`op_time`（循环切换白昼/阵雨/黄昏/星夜）。
+
+**验证（全部本地实跑）**
+
+- `verify_fixes_and_op.gd`：**26 / 26 PASS**（覆盖失焦释放、点击重捕不误抛竿、鼠标恢复转向、坐枕木清抛竿、手柄转向、按 `A` 起身、4 个子菜单 `Esc` 返回与 4 个新检查点）；目检 `demo_op_menu.jpg`（`1280×720` 排版清爽无裁切）。
+- `verify.ps1 -Only boat_op,boss_preview,boss_rework,boss_contact,claw,cooking,hut_landing,pistol_upgrade,survival,vitals,lore,save_system,reuse`：**13 / 13 PASS（0 Error, 0 Warning）**。
+
+**待用户确认**
+
+- 若后续在实机全屏/窗口下仍出现**光标已隐藏（已捕获）**但依旧无法转向的现象，请补充触发前是否开过 `B`/`N`/`Esc`、使用键鼠还是手柄、以及 `WASD` 是否仍能移动。
+
+## LOG-067 · 2026-12-20 · 支持窗口化/全屏启动与默认窗口化测试
+
+**范围**　按用户要求保留 `project.godot` 的 `F5` 无边框全屏默认值（`mode=3`），补齐显式窗口化/全屏启动参数与运行期切换键，并将剩余渲染测试（`rock_collision`、`map_window`）一并改为默认可见小窗口运行。未提交 Git。
+
+**改动**
+
+- [lagoon.gd](../assets/岛屿/lagoon_island/lagoon.gd)：新增 `WINDOWED_DEFAULT (1280×720)`、`_set_window_mode()`、`_release_window_max_size()` 与 `toggle_window_mode()`。支持编辑器与导出包通过用户参数 `-- --windowed` / `-- --fullscreen`（及 `-- -w` / `-- -f`）启动；游玩中按 **`F11`** 或 **`Alt+Enter`** 在全屏与 `1280×720` 带标题栏窗口间切换。
+- **修复 Godot 4.7.2 Windows 切窗回弹问题**：实测 `project.godot` 设 `viewport=1920×1080` + `mode=3` 时，直接退出 `MODE_FULLSCREEN` 会回弹为 `MODE_EXCLUSIVE_FULLSCREEN`（`ds=4`），且裸引擎参数 `-w`/`--windowed` 会被 Godot 提前消费并被 `mode=3` 覆盖；改为在退出全屏前短暂钳制 `window.max_size = target_size`，两帧后再异步复位为 `Vector2i.ZERO`（带 `_window_req_id` 防竞态）。
+- [verify.ps1](../tools/lagoon/verify.ps1)：移除 `rock_collision` 与 `map_window` 的硬编码 `--verify-offscreen`，现全部常规渲染用例默认以 `960×540` / `1280×720` 带标题栏小窗口运行；`island` / `check` 仍默认 `--verify-offscreen --verify-1080p`（避免 1080p 标题栏裁切），可加 `-Visible1080p` 前台显示或加 `-Offscreen` 隐藏全部渲染测试。
+- 同步更新[交付说明](../art_source/岛屿/交付说明.md)与[开发索引](dev.md)（并将交付说明旧写「24 项」修正为「30 项」）。
+
+**验证（全部本地实跑，Godot 4.7.2 / D3D12）**
+
+- 窗口模式探针（`scratch/window_mode_probe.gd`）：`-- --windowed`（含 `F11` → 全屏 → `Alt+Enter` → 窗口）、`-- --fullscreen`（含切换）与默认 `F5` 全屏启动（含切换）**3 组全部 PASS**；实测窗口态 `mode=0 ds=0 borderless=false size=(1280, 720) dec=(1296, 759) max=(0, 0)`，全屏态 `mode=3 ds=3 size=(1920, 1080)`。另复核裸引擎 `-w`/`--windowed` 在 GDScript 层不可见且被 `mode=3` 覆盖，已在文档明确需写在 `--` 之后。
+- `verify.ps1 -Only normal,reuse,map_window,rock_collision`（不加 `-Offscreen`）：**4 / 4 PASS（0 Error, 0 Warning）**，`reuse` 实测 `window (960, 540)`，`map_window` 实测 `real 1280x720 chart window PASS`，`rock_collision` 实测 `ROCK-COLLISION-CHECK PASS`（`walk_frames=4377`）。
+
+**遗留**
+
+- 本轮改动位于首岛入口 `lagoon.gd`，未触碰海岸测试场（`assets/水/测试场地.tscn`）；`run_checks.ps1` 仍全程 `--headless`。
+
+## LOG-066 · 2026-12-20 · 工单 09 B/C 批碎片化叙事、航海册 v9 与 0 字造景
+
+**起点**　在 `LOG-065`（工单 09 A 批基础剧情骨架、改名「兔子教练」与默认小窗口测试）未提交工作区上继续完成 [工单 09](工单_09_方向A船长驾校剧情骨架与碎片化叙事.md) 剩余的 **B 批（6 片驾校碎片 + 保留《退潮以前》两页 + 存档 v8→v9 + 海图红圈）** 与 **C 批（4 处 0 字视觉造景）**。未提交 Git。
+
+**本轮做了什么**
+
+- **新增 [island_lore.gd](../assets/岛屿/lagoon_island/island_lore.gd)（挂载在 `Island/LoreProps`，零改 `lagoon.scn` 原地形）**：
+  - **B 批 6 片驾校碎片**（均按对应区域 `y_hint + 3.5` 向下射线贴合地面，防洞窟/海底吸附错层，全部采用 `stylized_base.tres` 哑光材质）：`camp_bill`（篝火枕木旁，固定地标 `+2 点`）、`pier_marks`（栈桥尾柱，固定地标 `+2 点`）、`badger_board`（山顶入口，`+3 点`）、`cave_note`（洞窟水滴岸，油布便签暗示 A2 洞窟蟹钳彩蛋）、`arch_anchor`（西岸石拱退潮限定 `tide <= 0.16`，拾取触发兔子教练停顿气泡「……少翻沙里的废铁，螃蟹跑了。」）、`canopy_letter`（林间树径悬枝信封，近距 `E` 或**手枪击落**掉落地面后拾取，`+5 点` 并解锁熊铁匠第 3 句台词「真有学员嫌打完没证？外海可不像考场，拿着防身。」）。
+  - **C 批 4 处 0 字造景**：`C1_BrokenOarAndHat`（栈桥斜插断桨与水面轻晃草帽）、`C2_TornBanner`（山顶破横幅）、`C3_SketchBoard`（熊铁匠旁红叉巨兽草图板，仅一级营地后显示）、`C4_OctopusCrateAndCreel`（沉船破鱼篓与紫墨章鱼印章木箱）。
+- **泛化航海册 [logbook.gd](../assets/岛屿/lagoon_island/logbook.gd) 与翻页 [voyage.gd](../assets/岛屿/lagoon_island/voyage.gd)**：
+  - 保留原有下标 `0/1`（《退潮以前》《北岭望海图》）与自动展卷体验，扩展为 **8 页**（`旧航记` 2 页 + `考场碎片` 6 页），为 6 片新增各绘制极简手绘墨线图，支持 `Tab / ← / → / A / D` 翻页并显示 `收录 X / 8`；修复切回空槽位时 `owned[0..1]` 可能残留的复位问题。
+- **存档升级（`SCHEMA_VERSION` 8 → 9）**：
+  - [island_state.gd](../assets/岛屿/lagoon_island/island_state.gd) 新增 `lore: Array[String]`、`add_lore()`、校验与持久化（v1..v8 旧档无损读入默认空数组，读档不重复发点数），并顺手清理最后一处残留文案「抛给白耳朵结款」→「抛给兔子教练凑学费」。
+  - 同步 [claw_check.gd](../tools/lagoon/claw_check.gd) 硬编码 `==8` 为 `==State.SCHEMA_VERSION`。
+- **交互、手枪与海图红圈**：
+  - [island_focus.gd](../assets/岛屿/lagoon_island/island_focus.gd) 接入 `lore` 白边高亮与 `E` 提示（未收集提示查看/拾取，固定地标已收集提示「重读」）；
+  - [island_run.gd](../assets/岛屿/lagoon_island/island_run.gd) 在 `_shoot_environment()` 接入 `lore.try_shoot()` 支持枪击落信封，并连接 `book.on_unlocked` 自动入档 `voyage_0 / voyage_1`；
+  - [island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd) 在 `M` 键 `island_chart.png` 上仅对已发现条目画红墨水编号圈 ①–⑥（经目检错开重叠的 ③ 山顶 / ④ 洞窟编号），并在收集 ≥ 1 页后于右下角 `M 航图` 左侧显示 `N 航海册 X/8`。
+- **新增专项 [lore_check.gd](../tools/lagoon/lore_check.gd)（29 条断言）并接入 [verify.ps1](../tools/lagoon/verify.ps1)（29 → 30 项）**。
+
+**验证结果（全部本地实跑）**
+
+- `lore_check.gd`（`--verify-offscreen --verify-720p`）：**29 / 29 PASS**（0 Error / 0 Warning）。目检 `demo_lore_logbook.jpg`（含背景 `C3_SketchBoard` 与 `№ 01` 铭牌页 `收录 8/8`）及修正偏移后的 `demo_lore_map.jpg`（①–⑥ 红圈全部清晰分离无重叠）。
+- `verify.ps1 -Offscreen -Only lore,explore,voyage,claw,save_system,roast,cooking,map,map_window,pistol_upgrade,rabbit_quest,options,reuse,island,survival`：**15 / 15 PASS（0 Error / 0 Warning）**，耗时 `5m01s`，其中 `island = 191.92 FPS / 148.46 s`，`reuse = window (960, 540)`。
+
+**未测项与待玩家验收**
+
+- 未在本轮重跑未涉及的 15 项首岛检查（如 `boss_preview`、`rock_collision`、`hut_landing` 等）与海岸 6 项（`LOG-065` 已记既有 `T-29` `shore_lan_check` 时序抖动）。
+- B 批碎片目前默认「拾取后右下角轻提示 + 按 `N` 翻阅」（固定地标二次按 `E` 重读直接展卷；旧两页保留自动展卷）；玩家实机体验后可按手感决定是否改为首次拾取直接展卷。
+
+## LOG-065 · 2026-12-20 · 工单 09 A 批基础剧情骨架与改名兔子教练
+
+**起点**　在 `7de0f89`（工单 08，存档 v8，`verify.ps1` 29 项）上按 [工单 09](工单_09_方向A船长驾校剧情骨架与碎片化叙事.md) 执行用户拍板的「先做 A 批，改名字」。跳过已被 `dev.md` 引用的 `LOG-064` 编号以免锚点撞车。本轮**不升存档版本（保持 v8）**，未做 B 批碎片与 C 批造景，未提交 Git。
+
+**本轮做了什么**
+
+- **统一改名「兔子向导 / 白耳朵」→「兔子教练」**：
+  - 首岛：[island_run.gd](../assets/岛屿/lagoon_island/island_run.gd)（`TRIPS[1]`、`_route()`）、[island_camp.gd](../assets/岛屿/lagoon_island/island_camp.gd)（交互点与熟食提示）、[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd)（气泡署名）、[shore_pack.gd](../assets/岛屿/lagoon_island/shore_pack.gd)（交付提示）、[capture_island_chart.gd](../tools/lagoon/capture_island_chart.gd)（地标表）。
+  - 海岸测试场（F6）：[camp_defs.gd](../scripts/prototype/camp_defs.gd)、[shore_camp_panel.gd](../scripts/prototype/shore_camp_panel.gd)、[shore_props.gd](../scripts/prototype/shore_props.gd)、[shore_prototype.gd](../scripts/prototype/shore_prototype.gd)。
+  - 全库脚本扫描确认无残留旧称呼与旧「离岛许可」字面值；保留玩家已定案的三句大餐气泡 `GUIDE_FEAST_QUOTES` 不动。
+- **A 批基础剧情骨架（A1–A8，约 350 字，无长过场、不改战斗数值）**：
+  - **A1 开场前情**：[island_run.gd](../assets/岛屿/lagoon_island/island_run.gd) 新档在营地面向兔子教练时触发一次开场气泡（「科目一考场到了。经费零元，拿火边木杆先混口饭吃。」），并在 `_apply_loaded_state()` 随切档复位。
+  - **A2 教练人设**：重写 `chat()` 全部 7 段指引为抠门嘴硬驾校教练口吻（保留 `+30 点` 与清晰指路）。
+  - **A3 空投与经济包装**：小屋落地同步提示并播气泡（「过科换宿，不退押金。旧篝火不算公物。」）；加工与投递提示改为「凑学费」。
+  - **A4 熊铁匠人设**：`menu("smith")` 增加 `_smith_note` 状态与两句切换短台词（默认「哪家驾校要发破甲钳？别问，先拿去防海盗。」/ 基础配置「省力气也行，外面那东西皮越来越厚。」）。
+  - **A5 Boss 考纲定位**：`_route()` 更新目标文案，[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd) `_fight()` 血条左侧增加轻量身份标（`占章恶霸` / `守关蟹` / `深海加试`）。
+  - **A6 倒地补考包装**：复活条扩宽至 `388×60` 并改为「科目一补考免费 · 回营 %d」，回营触发教练轻气泡。
+  - **A7 反预期结业页**：`menu("end")` 标题改为「椰影湾 / 科目一结业」（首次截屏发现长标题压住右上 `×` 后缩短并把「暂未签发船长证」挪入副标题），右上目标同步为「科目一已结业 · 暂未签发船长证」。
+  - **A8 可选提问入口**：`K` 键 `menu("abilities")` 末尾（下标 3，不影响既有 `0/1/2`）新增「问兔子教练：我算鲁滨逊还是星期五？」，点击后关窗播停顿气泡「……少看闲书。螃蟹跑了，不想变成怪物就赶紧练船。」。
+- **气泡宽度适配**：[island_hud.gd](../assets/岛屿/lagoon_island/island_hud.gd) 将气泡扩至 `492×106`、字号 `18`、文本宽 `462`，确保全部 24 字内台词单行无裁边。
+- **测试窗口改小窗（不占全屏）**：保留正常 `F5` 游玩的 `project.godot` 无边框全屏（`mode=3`）不变；在 [lagoon.gd](../assets/岛屿/lagoon_island/lagoon.gd) `_enter_tree()` 支持 `--verify-540p` / `--verify-window`（`960×540` 带标题栏小窗，停在 `(80, 60)`）并对直接命令行运行的非 1080p 测试脚本自动切小窗；[verify.ps1](../tools/lagoon/verify.ps1) 默认给 10 项常规渲染用例加 `--verify-540p`，`island` / `check` 两项 1080p 性能基准默认加 `--verify-offscreen` 离屏不占桌面（新增 `-Visible1080p` 开关供显式在前台观看）。
+
+**验证结果（全部本地实跑）**
+
+- **离屏渲染探针**（`scratch/story_a_probe.gd`）：**17 / 17 PASS**（0 Error / 0 Warning），校验 `SCHEMA_VERSION == 8`、`TRIPS[1]`、开场气泡、`ask_friday`、熊铁匠两态、7 段 `chat()` 与结业反转。目检 `demo_story_opening.jpg`、`demo_story_friday.jpg`、`demo_story_end.jpg`（修复标题与 `×` 重叠后复拍确认清晰无遮挡）。
+- **小窗口验证**（不加 `-Offscreen`）：`verify.ps1 -Only normal,reuse,map_window` **3 / 3 PASS**（0 Error / 0 Warning），确认 `reuse` 输出 `window (960, 540)`、`map_window` 输出 `real 1280x720 chart window PASS`；直接命令行运行 `shore_check.gd`（不带 `--verify-540p`）同步复核自动切小窗。
+- **首岛关联回归**（`verify.ps1 -Offscreen`，共 9 项，0 Error / 0 Warning）：
+  - `options`、`rabbit_quest`、`cooking`、`hut_landing`、`map`、`boss_rework`、`save_system`、`vitals`：**8 / 8 PASS**；
+  - `island`：首次与 `boss 1 victory` 处落入浅水失败，单独复跑 **`ISLAND-CHECK PASS`**（`149.25 s`，`166.36 FPS`）。
+- **海岸测试场回归**（`tools/run_checks.ps1`）：**5 / 6 PASS**（`shore_water_zones_check`、`shore_ecology_check`、`shore_firearm_check`、`shore_camp_check`、`asset_audit_check` 全绿）；`shore_lan_check` 连续两次卡在既有的 `T-29` 狐狸/兔子游走同步时序断言（本轮未修改任何动物或网络同步代码，已在 logs `.checks/20261220-181848` 与 `20261220-182125` 保留记录）。
+
+**未测项与下一步**
+
+- 尚未经玩家实机键鼠/手柄终验全部气泡节奏、熊铁匠切装台词与 Boss 血条左侧角色标观感（`island_hud.gd` 血条标签本轮未另拍截图）。
+- `shore_lan_check` 的 `T-29` 同步时序问题属既有抖动，未在本轮顺手修改；后续可单独排查 `tests/shore_lan_check.gd`。
+- 确认 A 批口吻满意后，即可按 [工单 09 §3](工单_09_方向A船长驾校剧情骨架与碎片化叙事.md#3-b-批--碎片化叙事p16-片新增--2-页旧航记保留) 拍板拾取展卷/角标偏好并推进 **B 批（6 片驾校碎片 + 保留《退潮以前》两页 + 存档 v8→v9 + 海图红圈 + `lore_check.gd`）**。
+
 ## LOG-063 · 2026-12-20 · 洞窟蟹钳
 
 **范围**　按工单 08 顺序推进 [A2 洞窟蟹钳](工单_08_椰影湾战斗演出与系统调整.md#e1-洞窟蟹钳)。保留原有 07 与 A 批未提交工作、双 Boss 演出和第四轮镜头。未调 Boss 难度。沿海岸测试场的物品表、饵盒、热栏、角色持物和近战轨迹复查。F5 继续用原抛竿、浮漂、鱼线、烤架和世界掉落。共享物品表在尾部追加蟹钳，角色增加横扫与喷泡握姿，F6 不新增发放入口。

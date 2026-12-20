@@ -1,6 +1,6 @@
 extends RefCounted
 
-## T-39 / T-40 营地升营、商店目录、兔子向导与 Boss 蜜獾召唤状态常量配置（测试初值，集中便于调参）。
+## T-39 / T-40 营地升营、商店目录、兔子教练与 Boss 蜜獾召唤状态常量配置（测试初值，集中便于调参）。
 
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Item := Items.Id
@@ -191,7 +191,7 @@ static func boss_state_label(state: int) -> String:
 			return "待召唤"
 
 
-## 兔子向导分阶段指引对话（严格仅指首岛方向，不剧透后续岛屿或 Boss 解法）。
+## 兔子教练分阶段指引对话（严格仅指首岛方向，不剧透后续岛屿或 Boss 解法）。
 static func guide_dialogue(camp_level: int, points: int, lure_count: int,
 		boss_state: int, has_key: bool, pistol_claimed: bool) -> String:
 	if camp_level < 1:

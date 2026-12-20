@@ -433,7 +433,7 @@ func cook(mixed := false) -> void:
 		run.notice("手持食材再加工")
 		return
 	sync()
-	run.notice("加工完成 · 抛给白耳朵结款")
+	run.notice("加工完成 · 抛给兔子教练凑学费")
 	run.tone(760)
 
 
@@ -580,7 +580,7 @@ func _step_air(drop: Dictionary,dt: float) -> void:
 			node.queue_free()
 			if Items.is_feast(drop.item) and run.camp != null and run.camp.cooking != null:
 				run.talk(run.camp.cooking.next_guide_feast_quote())
-				run.notice("白耳朵收下了 %s · +%d 点" % [label(drop.item), gain], 2.4)
+				run.notice("兔子教练收下了 %s · +%d 点" % [label(drop.item), gain], 2.4)
 			else:
 				run.talk("收到了！  +%d 点"%gain)
 			run.tone(912,.34)

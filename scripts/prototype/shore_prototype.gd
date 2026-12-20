@@ -1577,7 +1577,7 @@ func _update_prompt(now: int) -> void:
 				&"camp_seat": prompt = _seat_prompt()
 				&"pistol_crate": prompt = _pistol_crate_prompt()
 				&"camp_shop": prompt = "[E] 打开营地商店"
-				&"rabbit_guide": prompt = "[E] 与兔子向导对话 / 兑换召唤物"
+				&"rabbit_guide": prompt = "[E] 与兔子教练对话 / 兑换召唤物"
 				&"boss_summon": prompt = _boss_summon_prompt()
 				_:
 					if Items.is_display_weapon(focused):
@@ -2005,7 +2005,7 @@ func _close_connection(message: String) -> void:
 
 # ==============================================================================
 # T-39 & T-40：营地升营（0→1）、占座弹开、2.5s 灰盒过场、免费手枪、营地商店、
-# 兔子向导与 Boss 蜜獾召唤 / 团灭免费重试（全部房主权威）
+# 兔子教练与 Boss 蜜獾召唤 / 团灭免费重试（全部房主权威）
 # ==============================================================================
 
 func get_camp_level() -> int:
@@ -2047,7 +2047,7 @@ func get_player_purchased(game_id: String = "") -> Array:
 	return (table.get(key, []) as Array).duplicate()
 
 
-## 兔子向导隐藏任务计数入口（接口预留，本期不发奖励；仅在玩家直接击倒普通野兔时计数）。
+## 兔子教练隐藏任务计数入口（接口预留，本期不发奖励；仅在玩家直接击倒普通野兔时计数）。
 func record_rabbit_guide_kill(amount: int = 1) -> Dictionary:
 	if _mode == Mode.CLIENT:
 		return get_rabbit_guide_quest_progress()
@@ -2376,7 +2376,7 @@ func _try_summon_boss(angler: Angler, now: int) -> void:
 			_broadcast_notice("使用免费重试资格！Boss 蜜獾已在内陆现身（未消耗召唤物）。")
 		return
 	if _badger_lures <= 0:
-		angler.tell("缺少蜜獾召唤物：请向营地兔子向导用 %d 点兑换。" % CampDefs.LURE_PRICE)
+		angler.tell("缺少蜜獾召唤物：请向营地兔子教练用 %d 点兑换。" % CampDefs.LURE_PRICE)
 		return
 	if _wildlife.summon_boss(now):
 		_badger_lures -= 1
@@ -2453,4 +2453,4 @@ func _boss_summon_prompt() -> String:
 		_:
 			var lures := get_badger_lures()
 			return "[E] 消耗召唤物召唤 Boss 蜜獾（持有 %d）" % lures if lures > 0 \
-					else "[E] 蜜獾召唤石（需向兔子向导兑换召唤物）"
+					else "[E] 蜜獾召唤石（需向兔子教练兑换召唤物）"

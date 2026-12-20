@@ -57,7 +57,7 @@ func reload_pack() -> void:
 	check(state.commit(),"isolated inventory write")
 	var saved := State.new()
 	saved.load_save(STORE,"")
-	check(not saved.write_locked and saved.schema_version==8,"read equipment schema")
+	check(not saved.write_locked and saved.schema_version==State.SCHEMA_VERSION,"read equipment schema")
 	g.state.inventory = saved.inventory
 	b.reload_from_state(false)
 
@@ -90,7 +90,7 @@ func legacy_round_trips() -> void:
 		var saved_cooking: Dictionary = JSON.parse_string(JSON.stringify(old.get("cooking",{})))
 		valid = valid and data.commit()
 		data.load_save(STORE,"")
-		valid = valid and data.schema_version==8 and data.inventory==saved_inventory and data.cooking==saved_cooking
+		valid = valid and data.schema_version==State.SCHEMA_VERSION and data.inventory==saved_inventory and data.cooking==saved_cooking
 		check(valid,"legacy round trip v%d"%version)
 
 

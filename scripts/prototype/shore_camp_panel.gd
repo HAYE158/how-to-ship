@@ -1,6 +1,6 @@
 extends ColorRect
 
-## T-40 营地商店与兔子向导轻量交互面板（与 shore_hud.gd / shore_player_panel.gd 视觉风格一致）。
+## T-40 营地商店与兔子教练轻量交互面板（与 shore_hud.gd / shore_player_panel.gd 视觉风格一致）。
 
 signal closed
 signal buy_requested(product_id: StringName)
@@ -100,7 +100,7 @@ func open_shop() -> void:
 
 func open_guide() -> void:
 	mode = TabMode.GUIDE
-	_title.text = "兔子向导"
+	_title.text = "兔子教练"
 	_shop_box.hide()
 	_guide_box.show()
 	show()

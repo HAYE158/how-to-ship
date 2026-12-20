@@ -65,27 +65,110 @@ var captured := 0
 
 var flow := preload("island_flow.gd").new()
 
-func _enter_tree() -> void:
-	# Fullscreen project settings can override the engine's --resolution on Windows.
-	# Only the local verification runner requests these physical (not UI-scaled) sizes.
-	if not OS.has_feature("editor") or DisplayServer.get_name() == "headless":
+const WINDOWED_DEFAULT := Vector2i(1280, 720)
+var _window_req_id := 0
+
+
+func _release_window_max_size(req_id: int, restore_capture := false) -> void:
+	var tree := get_tree()
+	if tree == null:
 		return
-	var args := OS.get_cmdline_user_args()
-	var offscreen := args.has("--verify-offscreen")
-	var target := Vector2i(1920, 1080)
-	if args.has("--verify-720p"):
-		target = Vector2i(1280, 720)
-	elif args.has("--verify-540p"):
-		target = Vector2i(960, 540)
-	elif not offscreen and not args.has("--verify-1080p"):
+	await tree.process_frame
+	await tree.process_frame
+	if _window_req_id != req_id or not is_inside_tree():
 		return
 	var window := get_window()
-	if not offscreen and window.size == target:
+	if window != null:
+		window.max_size = Vector2i.ZERO
+	if restore_capture and campaign != null and not campaign.test and campaign.page == "" and not campaign.bag.panel.visible and not voyage.book.visible and campaign.revival <= 0.0:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _set_window_mode(fullscreen: bool, target_size := WINDOWED_DEFAULT, offscreen := false, restore_capture := false) -> void:
+	_window_req_id += 1
+	var req_id := _window_req_id
+	var window := get_window()
+	if fullscreen and not offscreen:
+		window.max_size = Vector2i.ZERO
+		window.borderless = false
+		window.mode = Window.MODE_FULLSCREEN
+		if restore_capture:
+			_release_window_max_size.call_deferred(req_id, true)
 		return
+	# Clamp max_size briefly before exiting fullscreen: on Windows Godot 4.7 with a native-sized
+	# viewport (1920x1080), exiting MODE_FULLSCREEN otherwise snaps to MODE_EXCLUSIVE_FULLSCREEN.
+	var needs_clamp := not offscreen and target_size != Vector2i(1920, 1080)
+	window.max_size = target_size if needs_clamp else Vector2i.ZERO
 	window.mode = Window.MODE_WINDOWED
-	window.borderless = true
-	window.size = target
-	window.position = Vector2i(-3200, -3200) if offscreen else (DisplayServer.screen_get_size() - target) / 2
+	window.borderless = offscreen or target_size == Vector2i(1920, 1080)
+	window.size = target_size
+	if offscreen:
+		window.position = Vector2i(-3200, -3200)
+	elif target_size == Vector2i(1920, 1080):
+		window.position = (DisplayServer.screen_get_size() - target_size) / 2
+	else:
+		window.position = Vector2i(80, 60) if target_size == Vector2i(960, 540) else (DisplayServer.screen_get_size() - target_size) / 2
+	if needs_clamp or restore_capture:
+		_release_window_max_size.call_deferred(req_id, restore_capture)
+
+
+func toggle_window_mode() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var window := get_window()
+	var had_capture := campaign != null and not campaign.test and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var go_fullscreen := window.mode != Window.MODE_FULLSCREEN and window.mode != Window.MODE_EXCLUSIVE_FULLSCREEN
+	_set_window_mode(go_fullscreen, WINDOWED_DEFAULT, false, had_capture)
+
+
+func _enter_tree() -> void:
+	# Support explicit user args (-- --windowed / -- --fullscreen) in both editor & exports.
+	# Bare engine -w/--windowed flags are consumed before GDScript and overridden by project mode=3.
+	# In editor, test scripts default to a small window so verification never hijacks fullscreen.
+	if DisplayServer.get_name() == "headless":
+		return
+	var user_args := OS.get_cmdline_user_args()
+	var engine_args := OS.get_cmdline_args()
+	var req_windowed := user_args.has("--windowed") or user_args.has("-w")
+	var req_fullscreen := user_args.has("--fullscreen") or user_args.has("-f")
+	if not OS.has_feature("editor"):
+		if req_fullscreen:
+			_set_window_mode(true)
+		elif req_windowed:
+			_set_window_mode(false, WINDOWED_DEFAULT)
+		return
+	var offscreen := user_args.has("--verify-offscreen")
+	var is_small_test := false
+	for i in engine_args.size():
+		if engine_args[i] in ["-s", "--script"] and i + 1 < engine_args.size():
+			var s: String = engine_args[i + 1]
+			is_small_test = (s.contains("tools/lagoon/") or s.contains("tests/")) and not (
+				s.ends_with("island_check.gd") or s.ends_with("night_check.gd") or s.ends_with("staging_perf_check.gd")
+			)
+			break
+	var wants_1080 := user_args.has("--verify-1080p")
+	var wants_720 := user_args.has("--verify-720p")
+	var wants_540 := user_args.has("--verify-540p") or user_args.has("--verify-window")
+	if not offscreen and not wants_1080 and not wants_720 and not wants_540 and not is_small_test:
+		if req_fullscreen:
+			_set_window_mode(true)
+		elif req_windowed:
+			_set_window_mode(false, WINDOWED_DEFAULT)
+		return
+	var target := Vector2i(1280, 720) if wants_720 else (
+		Vector2i(960, 540) if (wants_540 or is_small_test) and not wants_1080 else Vector2i(1920, 1080)
+	)
+	var window := get_window()
+	if not offscreen and window.size == target and window.mode == Window.MODE_WINDOWED and window.borderless == (target == Vector2i(1920, 1080)):
+		return
+	_set_window_mode(false, target, offscreen)
+
+
+func _notification(what: int) -> void:
+	# Release capture on OS focus loss so clicking back into the game window reliably re-captures.
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		if campaign != null and not campaign.test and DisplayServer.get_name() != "headless":
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _ready() -> void:
@@ -292,6 +375,12 @@ func _check_highlands() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var raw_k: int = event.physical_keycode
+		var is_alt_enter: bool = event.alt_pressed and (raw_k == KEY_ENTER or event.keycode == KEY_ENTER)
+		if raw_k == KEY_F11 or event.keycode == KEY_F11 or is_alt_enter:
+			toggle_window_mode()
+			return
 	if campaign:
 		event = campaign.controls.adapt_event(event)
 		if campaign.action(event):

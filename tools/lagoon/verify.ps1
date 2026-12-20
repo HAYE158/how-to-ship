@@ -3,7 +3,9 @@ param(
     # Run just the named checks, for example -Only boss_contact,rock_collision. Empty runs everything.
     [string[]] $Only = @(),
     # Real rendering without covering the desktop. Keep the same 1080p performance requirements.
-    [switch] $Offscreen
+    [switch] $Offscreen,
+    # Opt in to showing the 1920x1080 benchmark windows (island / check) visibly on screen.
+    [switch] $Visible1080p
 )
 
 # "powershell -File" hands a comma list over as one string, so split it here.
@@ -60,41 +62,45 @@ function Invoke-LagoonCheck {
         ($Name -eq 'cooking' -and $report -notmatch 'COOKING-CHECK PASS') -or
         ($Name -eq 'hut_landing' -and $report -notmatch 'HUT-LANDING-CHECK PASS') -or
         ($Name -in @('map', 'map_window') -and $report -notmatch 'MAP-CHECK PASS') -or
+        ($Name -eq 'lore' -and $report -notmatch 'LORE-CHECK PASS') -or
         ($Name -eq 'shore' -and $report -notmatch 'SHORE-CHECK PASS')) {
         throw "Incomplete run or wrong Godot version. See $log"
     }
 }
 
-Invoke-LagoonCheck -Name "normal" -Options @("--quit-after", "300", "--", "--fresh")
-Invoke-LagoonCheck -Name "island" -Options @("--quit-after", "90000", "--script", "res://tools/lagoon/island_check.gd", "--", "--verify-1080p")
-Invoke-LagoonCheck -Name "reuse" -Options @("--fixed-fps", "60", "--quit-after", "2400", "--script", "res://tools/lagoon/reuse_check.gd")
-Invoke-LagoonCheck -Name "options" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/island_options_check.gd")
-Invoke-LagoonCheck -Name "tide" -Options @("--fixed-fps", "60", "--quit-after", "4800", "--script", "res://tools/lagoon/tide_check.gd")
-Invoke-LagoonCheck -Name "canopy" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/canopy_check.gd", "--", "--fresh")
-Invoke-LagoonCheck -Name "forage" -Options @("--quit-after", "6000", "--script", "res://tools/lagoon/forage_check.gd")
-Invoke-LagoonCheck -Name "explore" -Options @("--fixed-fps", "60", "--quit-after", "5400", "--script", "res://tools/lagoon/explore_check.gd")
-Invoke-LagoonCheck -Name "voyage" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/voyage_check.gd")
-Invoke-LagoonCheck -Name "reef" -Options @("--fixed-fps", "60", "--quit-after", "9500", "--script", "res://tools/lagoon/reef_check.gd")
+$perfFlags = if ($Visible1080p) { @("--verify-1080p") } else { @("--verify-offscreen", "--verify-1080p") }
+
+Invoke-LagoonCheck -Name "normal" -Options @("--quit-after", "300", "--", "--fresh", "--verify-540p")
+Invoke-LagoonCheck -Name "island" -Options (@("--quit-after", "90000", "--script", "res://tools/lagoon/island_check.gd", "--") + $perfFlags)
+Invoke-LagoonCheck -Name "reuse" -Options @("--fixed-fps", "60", "--quit-after", "2400", "--script", "res://tools/lagoon/reuse_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "options" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/island_options_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "tide" -Options @("--fixed-fps", "60", "--quit-after", "4800", "--script", "res://tools/lagoon/tide_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "canopy" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/canopy_check.gd", "--", "--fresh", "--verify-540p")
+Invoke-LagoonCheck -Name "forage" -Options @("--quit-after", "6000", "--script", "res://tools/lagoon/forage_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "explore" -Options @("--fixed-fps", "60", "--quit-after", "5400", "--script", "res://tools/lagoon/explore_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "voyage" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/voyage_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "reef" -Options @("--fixed-fps", "60", "--quit-after", "9500", "--script", "res://tools/lagoon/reef_check.gd", "--", "--verify-540p")
 Invoke-LagoonCheck -Name "survival" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "7200", "--script", "res://tools/lagoon/survival_check.gd", "--", "--op", "--water-lab")
 Invoke-LagoonCheck -Name "boat_op" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boat_op_check.gd")
 Invoke-LagoonCheck -Name "boss_rework" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_rework_check.gd")
 Invoke-LagoonCheck -Name "claw" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "3000", "--script", "res://tools/lagoon/claw_check.gd", "--", "--op", "--claw-lab")
 Invoke-LagoonCheck -Name "boss_preview" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "5000", "--script", "res://tools/lagoon/boss_preview_check.gd", "--", "--op", "--boss-lab")
 Invoke-LagoonCheck -Name "boss_contact" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_contact_check.gd")
-# The scatter has no instance buffer without a renderer, so this one runs in an off-screen window.
-Invoke-LagoonCheck -Name "rock_collision" -Options @("--fixed-fps", "60", "--quit-after", "14000", "--script", "res://tools/lagoon/rock_collision_check.gd", "--", "--verify-offscreen", "--verify-540p")
+# The scatter has no instance buffer without a renderer; defaults to a small 540p window (add -Offscreen to hide).
+Invoke-LagoonCheck -Name "rock_collision" -Options @("--fixed-fps", "60", "--quit-after", "14000", "--script", "res://tools/lagoon/rock_collision_check.gd", "--", "--verify-540p")
 Invoke-LagoonCheck -Name "roast" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/roast_check.gd")
 Invoke-LagoonCheck -Name "cooking" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9000", "--script", "res://tools/lagoon/cooking_check.gd")
 Invoke-LagoonCheck -Name "hut_landing" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/hut_landing_check.gd")
 Invoke-LagoonCheck -Name "map" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/map_check.gd")
-Invoke-LagoonCheck -Name "map_window" -Options @("--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/map_check.gd", "--", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "map_window" -Options @("--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/map_check.gd", "--", "--verify-720p")
+Invoke-LagoonCheck -Name "lore" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/lore_check.gd")
 Invoke-LagoonCheck -Name "save_system" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/save_system_check.gd")
 Invoke-LagoonCheck -Name "pistol_upgrade" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/pistol_upgrade_check.gd")
 Invoke-LagoonCheck -Name "vitals" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/vitals_check.gd")
 Invoke-LagoonCheck -Name "rabbit_quest" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/rabbit_quest_check.gd")
 Invoke-LagoonCheck -Name "fauna_contact" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/fauna_contact_check.gd")
-Invoke-LagoonCheck -Name "shore" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/shore_check.gd")
-Invoke-LagoonCheck -Name "check" -Options @("--", "--self-check", "--verify-1080p")
+Invoke-LagoonCheck -Name "shore" -Options @("--fixed-fps", "60", "--quit-after", "1800", "--script", "res://tools/lagoon/shore_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "check" -Options (@("--", "--self-check") + $perfFlags)
 if ($Only.Count -gt 0 -and $script:ran -ne $Only.Count) {
     throw "Some -Only names match no check: $($script:ran) of $($Only.Count) ran."
 }

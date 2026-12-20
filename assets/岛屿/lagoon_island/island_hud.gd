@@ -91,6 +91,10 @@ func _player() -> void:
 		var op_x: float = size.x - 406. if run.duel.kind >= 0 else mid.x - 184.
 		_box(Rect2(op_x,26,368,36),Color("63380ad8"),12,GOLD)
 		_center(Vector2(op_x + 184.,44),"OP 测试模式  ·  存档已隔离  (小键盘 *)",17,GOLD,352.)
+	if not run.test and DisplayServer.get_name() != "headless" and run.page == "" and not run.bag.panel.visible and not run.map.voyage.book.visible and run.revival <= 0.0 and (Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or DisplayServer.mouse_get_mode() != DisplayServer.MOUSE_MODE_CAPTURED):
+		var cap_y: float = 70. if run.op.active else 26.
+		_box(Rect2(mid.x - 178., cap_y, 356., 38.), Color("5c2614e6"), 12, RED)
+		_center(Vector2(mid.x, cap_y + 19.), "光标未锁定 · 点击画面恢复转向", 17, PAPER, 340.)
 	if d.boat and (run.skiff.mode!=0 or run.skiff.boat.sunk or run.body.position.distance_to(run.skiff.boat.position)<9.0 or run._near(run.PIER,4.0)):
 		var hull_y := next_y
 		var boat: Canoe = run.skiff.boat
@@ -151,6 +155,11 @@ func _player() -> void:
 		if run.page=="":
 			_box(Rect2(size.x-182,size.y-95,142,51),INK,18)
 			_center(Vector2(size.x-111,size.y-70),"Y   航图" if run.controls.pad else "M   航图",20,GOLD)
+			if run.map != null and run.map.voyage != null and run.map.voyage.book != null:
+				var found_pages: int = run.map.voyage.book.owned_count()
+				if found_pages > 0:
+					_box(Rect2(size.x-372,size.y-95,178,51),INK,18,Color("b4493088"))
+					_center(Vector2(size.x-283,size.y-70),"N  航海册  %d/%d"%[found_pages,run.map.voyage.book.TOTAL_PAGES],18,PAPER,164.)
 			if run.state.level()>=1 and run.camp != null and run.camp.cooking != null:
 				var ck = run.camp.cooking
 				if ck.is_cooking():
@@ -217,6 +226,9 @@ func _fight() -> void:
 	var p := Vector2(mid.x,93)
 	_box(Rect2(p-Vector2(307,57),Vector2(614,108)),INK,20)
 	_center(p-Vector2(0,27),boss.NAMES[boss.kind],27,PAPER)
+	var role_tags := ["占章恶霸", "守关蟹", "深海加试"]
+	if boss.kind >= 0 and boss.kind < role_tags.size():
+		_say(p+Vector2(-278,-26),role_tags[boss.kind],17,GOLD)
 	if boss.kind==1:
 		_say(p+Vector2(188,-26),"引潮" if run.tides.manual else "至天明",18,LEAF)
 	else:
@@ -378,7 +390,7 @@ func _draw_map() -> void:
 		else:
 			draw_circle(bp, 8.0, INK)
 			draw_circle(bp, 5.5, Color("66e0d2"))
-	# All 10 landmarks plotted linearly from exact orthographic metadata.
+	# All authored landmarks plotted linearly from exact orthographic metadata.
 	for i in run.TRIPS.size():
 		var pin := map_world_to_screen(run.POSES[i][0])
 		var picked: bool = i == run.index
@@ -390,6 +402,22 @@ func _draw_map() -> void:
 		else:
 			draw_circle(pin, 6.2, INK)
 			draw_circle(pin, 3.8, PAPER)
+	# Discovered lore fragments drawn as faint red-ink numbered rings (never spoiled before discovery).
+	if run.lore != null:
+		var offsets := {
+			1: Vector2(-18.0, 14.0),
+			2: Vector2(14.0, 10.0),
+			3: Vector2(16.0, -10.0),
+			4: Vector2(-18.0, 16.0),
+			5: Vector2(12.0, -14.0),
+			6: Vector2(14.0, -12.0),
+		}
+		for mark: Dictionary in run.lore.discovered_chart_marks():
+			var num := int(mark.num)
+			var mp := map_world_to_screen(mark.pos) + (offsets.get(num, Vector2(12.0, -10.0)) as Vector2)
+			draw_circle(mp, 9.5, Color("f6e3b8e4"))
+			draw_arc(mp, 9.5, 0.0, TAU, 20, Color("b44930ee"), 2.0, true)
+			_center(mp, str(num), 12, Color("8c2d1f"), 18.0)
 	# Glowing player FOV fan + directional arrow driven live by camera yaw and horizontal FOV.
 	var pp := map_world_to_screen(run.body.position)
 	var fwd := player_heading_2d()
@@ -491,7 +519,7 @@ func _panel() -> void:
 	draw_arc(p+Vector2(63,56 if compact else 60),22,0,TAU,40,GOLD,2,true)
 	_gem(p+Vector2(63,56 if compact else 60),15,GOLD)
 	_say(p+Vector2(111,55 if compact else 59),run.title,28 if compact else 32)
-	_say(p+Vector2(42,99 if compact else 110),run.subtitle,18 if compact else 20,LEAF)
+	_say(p+Vector2(42,99 if compact else 110),run.subtitle,18 if compact else 20,LEAF,r.size.x-84.)
 	var x := close_area().get_center()
 	for d in [Vector2(9,9),Vector2(-9,9)]:
 		draw_line(x-d,x+d,PAPER,2,true)
@@ -509,8 +537,8 @@ func _draw() -> void:
 	mid = size*.5
 	if run.revival>0.:
 		var point := Vector2(mid.x,size.y-99)
-		_box(Rect2(point-Vector2(131,30),Vector2(262,60)),INK,22)
-		_center(point,"返回营地    %d"%ceili(run.revival),22,PAPER)
+		_box(Rect2(point-Vector2(194,30),Vector2(388,60)),INK,22)
+		_center(point,"科目一补考免费 · 回营  %d"%ceili(run.revival),20,PAPER,368.)
 		return
 	_player()
 	if run.duel.kind>=0:
@@ -551,11 +579,11 @@ func _draw() -> void:
 			var pt: Vector2 = run.cam.unproject_position(mouth)
 			if Rect2(Vector2.ZERO,size).has_point(pt):
 				var side := 1 if pt.x<mid.x else -1
-				var pos := (pt+Vector2(side*261,-95)).clamp(Vector2(244,90),size-Vector2(244,116))
-				draw_colored_polygon(PackedVector2Array([pt+Vector2(side*26,-11),pos+Vector2(-side*152,30),pos+Vector2(-side*195,5)]),PAPER)
-				_box(Rect2(pos-Vector2(224,49),Vector2(448,98)),PAPER,25)
-				_say(pos+Vector2(-196,-22),"白耳朵",17,Color("a6592c"))
-				_center(pos+Vector2(0,13),run.speech,20,INK,430)
+				var pos := (pt+Vector2(side*282,-95)).clamp(Vector2(266,90),size-Vector2(266,116))
+				draw_colored_polygon(PackedVector2Array([pt+Vector2(side*26,-11),pos+Vector2(-side*168,30),pos+Vector2(-side*214,5)]),PAPER)
+				_box(Rect2(pos-Vector2(246,53),Vector2(492,106)),PAPER,25)
+				_say(pos+Vector2(-216,-24),"兔子教练",17,Color("a6592c"))
+				_center(pos+Vector2(0,13),run.speech,18,INK,462)
 	var fish: Dictionary = run.angling.target
 	if fish and fish.hp>0 and run.page=="":
 		_box(Rect2(mid+Vector2(-102,-101),Vector2(204,54)),INK,13)

@@ -65,7 +65,7 @@ func setup(host) -> void:
 	pole.rotation.z = -.2
 	spot(pole,"pole","拾取木杆",Vector3(0,.55,0))
 	art.circle(self,Vector3(41.49,1.88,-6.12),.24,"ffca54")
-	spot(run.guide,"guide","白耳朵",Vector3.UP*.91)
+	spot(run.guide,"guide","兔子教练",Vector3.UP*.91)
 	spot(art.anchor(self,run.FIRE+Vector3.UP*.51),"cook","篝火加工",Vector3.ZERO,4.4)
 	for i in 4:
 		var p: Vector3 = run.SEATS[i]+Vector3.UP*.53
@@ -353,7 +353,7 @@ func use() -> void:
 			hold = 0.
 			roasting = held
 		elif Items.is_cooked(held) or Items.is_feast(held):
-			run.notice("这件已经熟了，左键食用或抛给白耳朵结款")
+			run.notice("这件已经熟了，左键食用或抛给兔子教练凑学费")
 		else:
 			run.notice("手持生食材（果实/生肉/虾蟹/鱼）长按 E 单烤")
 		return
@@ -368,7 +368,7 @@ func use() -> void:
 			run.data.pole = true
 			run.notice("木杆 · 已入栏")
 	elif key=="guide":
-		run.chat()
+		run.open_guide()
 	elif key in ["cook","build"] and run.data.key==run.State.Key.HELD:
 		run._upgrade()
 	elif key=="build":
@@ -394,6 +394,8 @@ func use() -> void:
 		else:
 			run.notice("需要一份生果实与一个空饵格")
 	elif key.begins_with("seat"):
+		run.angling.reset()
+		run.sidearm.set_ads(false)
 		run.rest = int(key.right(1))
 		run.body.velocity = Vector3.ZERO
 		run.cam.position = run.SEATS[run.rest]+Vector3.UP*1.26

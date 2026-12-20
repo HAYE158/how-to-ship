@@ -16,7 +16,7 @@ const HUT := Vector3(30.3,1.47,-15.5)
 const FORGE := HUT
 const PIER := Vector3(33.7,1.22,13.68)
 const SEATS := [Vector3(37,1.47,-10.6),Vector3(43.6,1.55,-11),Vector3(45,1.65,-5),Vector3(37,1.4,-3.8)]
-const TRIPS := ["篝火营地","兔子向导","木舟栈桥","山巅平台","落潮沙滩","瀑布洞口","西岸潮池","沉船海岸","小屋地基","林间树径"]
+const TRIPS := ["篝火营地","兔子教练","木舟栈桥","山巅平台","落潮沙滩","瀑布洞口","西岸潮池","沉船海岸","小屋地基","林间树径","北坡观景台"]
 const POSES := [
 	[HOME,Vector3(41.42,2.64,-6.14)],
 	[Vector3(37.75,1.67,-4.02),BUNNY+Vector3.UP*.94],
@@ -27,7 +27,8 @@ const POSES := [
 	[Vector3(-113,1.45,3.65),Vector3(-118.6,.58,.68)],
 	[Vector3(59.2,.47,59.45),Vector3(68,1.84,59.45)],
 	[Vector3(32.22,1.68,-12.48),HUT+Vector3.UP],
-	[Vector3(31.87,2.93,-28.57),Vector3(29.6,4.05,-28.7)]]
+	[Vector3(31.87,2.93,-28.57),Vector3(29.6,4.05,-28.7)],
+	[Vector3(-32.35,33.28,-43.97),Vector3(-113.,8.,-3.2)]]
 var state := State.new()
 var data := state.data
 var art := Art.new()
@@ -53,8 +54,12 @@ var bag := preload("shore_pack.gd").new()
 var angling := preload("island_angling.gd").new()
 var claw := preload("island_claw.gd").new()
 var camp := preload("island_camp.gd").new()
+var lore := preload("island_lore.gd").new()
 var speech := ""
 var speech_left := 0.
+var _opening_said := false
+var _smith_note := ""
+var _guide_note := ""
 var fauna := preload("island_fauna.gd").new()
 var tides := preload("island_tides.gd").new()
 var dash_dir := Vector3.ZERO
@@ -194,6 +199,16 @@ func setup(scene) -> void:
 	angling.setup(self)
 	add_child(camp)
 	camp.setup(self)
+	add_child(lore)
+	lore.setup(self)
+	map.voyage.book.on_unlocked = func(idx: int) -> void:
+		if idx < 2:
+			state.add_lore("voyage_%d" % idx)
+			state.commit()
+			map.voyage.book.sync_owned(state.lore)
+			if idx == 1:
+				tone(710, 0.16)
+				notice("抵达北坡观景台 · 收录《北岭望海图》（关闭后按 V 眺望）", 3.0)
 	add_child(tides)
 	tides.setup(self)
 	add_child(fauna)
@@ -307,9 +322,9 @@ func damage(amount: float, push := Vector3.ZERO) -> void:
 		die(push)
 
 
-func talk(words: String) -> void:
+func talk(words: String, secs := 4.2) -> void:
 	speech = words
-	speech_left = 4.2
+	speech_left = secs
 
 
 func record_rabbit_kill() -> void:
@@ -317,24 +332,130 @@ func record_rabbit_kill() -> void:
 	state.commit()
 
 
+func guide_status_line() -> String:
+	if not data.pole:
+		return "火边那根木杆免费借你。丢了可要扣操行分。"
+	elif data.key and not state.level():
+		return "钥匙拿稳。回火边或地基核验，宿舍马上空投。"
+	elif state.level():
+		return "船给你留着。去海口做深海加试，别把船弄沉。" if data.boat else "夜里盯紧湖面——或者买张潮汐之印把考官钓上来。"
+	elif state.crab_won:
+		return "考官认可你了，船已留好。建完宿舍就能出海。"
+	elif data.melee>=0:
+		return "山顶那只蜜獾抢了科目印章。去拿回来，补考免费。"
+	return "驾校学费自筹，烤肉抛我或直接点交付结账。"
+
+
 func chat() -> void:
 	if data.rabbits >= Camp.RABBIT_QUEST_TARGET and not data.gift:
 		data.gift = true
 		data.points += 30
 		data.earned += 30
-		talk("林间的约定完成了！  +30 点")
-	elif not data.pole:
-		talk("火堆旁插着木杆，拿上它吧。")
-	elif data.key and not state.level():
-		talk("用钥匙在火旁或地基上建造小屋吧。")
-	elif state.level():
-		talk("去海口看看吧。" if data.boat else "夜里留心湖面。小屋旁也有潮汐之印。")
-	elif state.crab_won:
-		talk("船已为你留好，建成小屋就能出海。")
-	elif data.melee>=0:
-		talk("山顶的蜜獾在守着那把钥匙。")
+		talk("行，这十只蹭考的野兔清干净了。绩效给你，+30 点。")
 	else:
-		talk("把食物抛给我吧，枕木上的装备要花点数。")
+		talk(guide_status_line())
+
+
+func open_guide() -> void:
+	chat()
+	_guide_note = speech
+	speech_left = 0.0
+	menu("guide")
+
+
+func guide_sellable_entries() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for i in life.slots.size():
+		var id: int = life.slots[i]
+		var gain: int = bag.value(id)
+		if id > 0 and gain > 0:
+			out.append({"slot": i, "id": id, "gain": gain, "label": "%s（格 %d）" % [bag.label(id), i + 1], "feast": Items.is_feast(id)})
+	if bag.overflow > 0:
+		var ogain: int = bag.value(bag.overflow)
+		if ogain > 0:
+			out.append({"slot": -1, "id": bag.overflow, "gain": ogain, "label": "%s（临时手持）" % bag.label(bag.overflow), "feast": Items.is_feast(bag.overflow)})
+	return out
+
+
+func deliver_guide_slot(slot_idx: int) -> bool:
+	var id := 0
+	if slot_idx == -1:
+		id = bag.overflow
+	elif slot_idx >= 0 and slot_idx < life.slots.size():
+		id = life.slots[slot_idx]
+	var gain: int = bag.value(id)
+	if id <= 0 or gain <= 0:
+		return false
+	var sold_name: String = bag.label(id)
+	var is_feast_item: bool = Items.is_feast(id)
+	bag.meal_needs.erase(str(slot_idx))
+	if slot_idx == -1:
+		bag.overflow = 0
+		if life.selected < 0:
+			life.equip(-1)
+	else:
+		life.slots[slot_idx] = 0
+		if life.selected == slot_idx:
+			life.equip(-1)
+	data.points += gain
+	data.earned += gain
+	var msg := ""
+	if is_feast_item and camp != null and camp.cooking != null:
+		msg = camp.cooking.next_guide_feast_quote()
+	else:
+		msg = "收到了「%s」，+%d 点。" % [sold_name, gain]
+	_guide_note = msg
+	speech = msg
+	speech_left = 0.0
+	bag.settled.emit(id, gain)
+	bag.sync(true)
+	tone(912, 0.34)
+	notice("交付 %s · +%d 点" % [sold_name, gain], 2.2)
+	if page == "guide_deliver":
+		menu("guide_deliver", clampi(index, 0, maxi(0, guide_sellable_entries().size())))
+	return true
+
+
+func deliver_guide_all() -> int:
+	var entries := guide_sellable_entries()
+	if entries.is_empty():
+		return 0
+	var total_gain := 0
+	var any_feast := false
+	var sold_events: Array[Array] = []
+	for e: Dictionary in entries:
+		var s: int = int(e.slot)
+		var id: int = int(e.id)
+		var gain: int = int(e.gain)
+		bag.meal_needs.erase(str(s))
+		if s == -1:
+			bag.overflow = 0
+		else:
+			life.slots[s] = 0
+			if life.selected == s:
+				life.equip(-1)
+		total_gain += gain
+		if bool(e.feast):
+			any_feast = true
+		sold_events.append([id, gain])
+	data.points += total_gain
+	data.earned += total_gain
+	var msg := ""
+	if any_feast and camp != null and camp.cooking != null:
+		msg = camp.cooking.next_guide_feast_quote()
+	else:
+		msg = "一次结清 %d 件，共 +%d 点。" % [sold_events.size(), total_gain]
+	_guide_note = msg
+	speech = msg
+	speech_left = 0.0
+	for pair: Array in sold_events:
+		bag.settled.emit(int(pair[0]), int(pair[1]))
+	bag.sync(true)
+	tone(912, 0.34)
+	notice("交付全部 %d 件 · +%d 点" % [sold_events.size(), total_gain], 2.4)
+	if page == "guide_deliver":
+		menu("guide_deliver", 0)
+	return total_gain
 
 
 func floor_at(pos: Vector3) -> float:
@@ -416,33 +537,33 @@ func _route() -> void:
 	for id in life.slots:
 		sale += bag.value(id)
 	if data.pass:
-		_goal("离岛许可已签发",FIRE)
+		_goal("科目一已结业 · 暂未签发船长证",FIRE)
 	elif not data.pole:
 		_goal("拾取火旁的木杆",camp.pole.position)
 	elif (not bag.carries(Items.Id.ROD) or (data.melee>=0 and not bag.carries(Camp.SHOP_CATALOG[data.melee].item_id))
 			or (data.sidearm and not bag.carries(Items.Id.PISTOL))):
 		_goal("营地  ·  K 找回随身装备",FIRE)
 	elif data.key==State.Key.GROUND:
-		_goal("拾取山巅的营地钥匙",key_model.position)
+		_goal("拾取山巅的科目印章",key_model.position)
 	elif data.key==State.Key.HELD:
-		_goal("回到篝火  ·  建造小屋",FIRE)
+		_goal("回到篝火  ·  核验空投宿舍",FIRE)
 	elif state.level() and not data.sidearm:
 		_goal("领取屋内的赠礼",HUT)
 	elif state.level() and not data.boat:
 		if tides.stage==tides.Stage.ROAM:
-			_goal("钳将军正在巡岸",tides.crab.position)
+			_goal("钳将军巡岸 · 水上守关蟹",tides.crab.position)
 		elif tides.stage in [tides.Stage.WARNING,tides.Stage.SURGE]:
-			_goal("湖面泛起怪浪",tides.start)
+			_goal("湖面怪浪 · 守关蟹正在逼近",tides.start)
 		else:
 			_goal("夜访湖岸  ·  或用潮汐之印",HUT)
 	elif data.points<need and sale>0:
-		_goal("投递给白耳朵  ·  还差 %d 点"%(need-data.points),BUNNY)
+		_goal("抛给兔子教练凑学费  ·  还差 %d 点"%(need-data.points),BUNNY)
 	elif data.points<need:
 		_goal("浅滩钓蟹虾  ·  还差 %d 点"%(need-data.points),PIER)
 	elif data.melee<0:
 		_goal("枕木旁  ·  选取装备",SEATS[0])
 	elif not state.level():
-		_goal("山巅平台  ·  挑战蜜獾",Duel.MOUNTAIN)
+		_goal("山巅平台 · 夺回科目印章（蜜獾）",Duel.MOUNTAIN)
 	elif not data.rod:
 		_goal("小屋外  ·  正式鱼竿",HUT)
 	elif data.boat and skiff.boat.sunk:
@@ -452,7 +573,7 @@ func _route() -> void:
 	elif not _deep():
 		_goal("穿过海峡  ·  驶向深水",Vector3(17,0,57))
 	else:
-		_goal("深海停舟  ·  抛竿引鲨",Vector3.ZERO)
+		_goal("深海停舟 · 抛竿引出实操加试",Vector3.ZERO)
 
 
 func _goal(label: String, dest: Vector3) -> void:
@@ -478,10 +599,12 @@ func menu(which: String, row := 0) -> void:
 			subtitle = "离开营地后锁定配置。失物可从这里找回。"
 			choices = [["加速跑   ·   Shift","已装备   /   无冷却" if state.sprint_enabled else "已卸下","sprint"],
 				["快速冲刺   ·   Ctrl","已装备   /   1.48 秒" if data.dash else "已卸下","dash"],
-				["找回随身装备","优先找回鱼竿","recall"]]
+				["找回随身装备","优先找回鱼竿","recall"],
+				["问兔子教练","「我算鲁滨逊还是星期五？」","ask_friday"]]
 		"smith":
 			title = "熊铁匠  /  潮痕"
-			subtitle = "破裂钳  ·  R 激活潮印，4 秒内首次命中强化，冷却 8 秒。"
+			var default_smith := "真有学员嫌打完没证？外海可不像考场，拿着防身。" if state.lore.has("canopy_letter") else "哪家驾校要发破甲钳？别问，先拿去防海盗。"
+			subtitle = _smith_note if _smith_note != "" else default_smith
 			choices = [["破裂钳","已启用" if data.charm else "启用","charm"],["基础配置","已启用" if not data.charm else "启用","plain"],["远海收藏","未解锁","info"],["陈列柜","暂无可售新品","info"]]
 		"map":
 			title = "椰影湾  /  航图"
@@ -490,8 +613,8 @@ func menu(which: String, row := 0) -> void:
 			for i in TRIPS.size():
 				choices.append([TRIPS[i],"%d 米"%roundi(body.position.distance_to(POSES[i][0])),i])
 		"end":
-			title = "椰影湾  /  离岛许可"
-			subtitle = "山巅蜜獾、钳将军与夺命三头鲨均已击败"
+			title = "椰影湾  /  科目一结业"
+			subtitle = "暂未签发船长证。熊铁匠：『外海的科目二可不算海盗了。』"
 			choices = [["本次航程","%02d 分 %02d 秒"%[int(total/60.),int(total)%60],"info"],
 				["入篓渔获","%d 份"%data.caught,"info"],["累计收入","%d 点"%data.earned,"info"],
 				["倒地回营","%d 次"%data.deaths,"info"],["返回椰影湾","自由探索","home"],["结束航程","保存离开","quit"]]
@@ -558,6 +681,22 @@ func menu(which: String, row := 0) -> void:
 				["洞窟蟹钳 · E1", "洞湖钓取与试挥", "op_claw"],
 				["返回 OP", "其他测试起点", "op_main"],
 			]
+		"op_grp_camp":
+			title = "OP  /  营地与养成"
+			subtitle = "篝火单烤 / 枕木休息 / 小屋空投 / 烤架双单 / 剧情碎片"
+			choices = op.camp_choices()
+		"op_grp_water":
+			title = "OP  /  钓鱼与水域"
+			subtitle = "栈桥岸钓与木舟 / 洞湖蟹钳 / 船上环视 / 落水自救"
+			choices = op.water_choices()
+		"op_grp_boss":
+			title = "OP  /  实战 Boss"
+			subtitle = "真实扣血与掉落（存档已隔离）· 需演练请去「双 Boss 演出」"
+			choices = op.boss_choices()
+		"op_grp_tools":
+			title = "OP  /  状态与船只工具"
+			subtitle = "实时调节不切起点  ·  Esc 返回 OP 主菜单"
+			choices = op.tools_choices()
 		"op_badger", "op_general":
 			title = "08   /   " + ("山巅蜜獾" if which=="op_badger" else "钳将军")
 			subtitle = "J 重播   L 循环   [ ] 切招   Tab 视角   Esc 选招"
@@ -566,6 +705,37 @@ func menu(which: String, row := 0) -> void:
 			title = "OP 测试模式  /  进度隔离"
 			subtitle = "仅内存生效，不写入主线存档  ·  小键盘 * 开合"
 			choices = op.menu_choices()
+		"guide":
+			title = "兔子教练  /  驾校接待处"
+			var sellables := guide_sellable_entries()
+			var total_gain := 0
+			for e: Dictionary in sellables:
+				total_gain += int(e.gain)
+			var quest_tag := "已领 +30 点" if data.gift else ("可领 +30 点" if data.rabbits >= Camp.RABBIT_QUEST_TARGET else "%d / %d" % [data.rabbits, Camp.RABBIT_QUEST_TARGET])
+			subtitle = _guide_note if _guide_note != "" else guide_status_line()
+			choices = [
+				["当前阶段指引", "考场下一步", "guide_hint"],
+				["隐藏委托 · 野兔清理", quest_tag, "guide_quest"],
+				["闲聊 · 鲁滨逊？", "关于科目一", "guide_friday"],
+				["驾校规矩与收购", "钓鱼 / 烤肉 / 订单", "guide_rules"],
+				["交付物品", ("可售 %d 件 · +%d 点" % [sellables.size(), total_gain]) if not sellables.is_empty() else "暂无可售物", "guide_deliver"],
+				["离开", "Esc / 右键", "resume"],
+			]
+		"guide_deliver":
+			title = "兔子教练  /  物品交付"
+			var deliver_list := guide_sellable_entries()
+			var sum_gain := 0
+			choices = []
+			for e: Dictionary in deliver_list:
+				sum_gain += int(e.gain)
+				var price_txt := ("+%d 点 · 原价" if bool(e.feast) else "+%d 点") % int(e.gain)
+				choices.append([str(e.label), price_txt, "guide_sell_%d" % int(e.slot)])
+			if deliver_list.is_empty():
+				choices.append(["背包里暂无可交付物品", "去钓鱼 / 采果 / 烤制", "info"])
+			elif deliver_list.size() >= 2:
+				choices.append(["一键交付全部可售物", "%d 件 · 共 +%d 点" % [deliver_list.size(), sum_gain], "guide_sell_all"])
+			choices.append(["返回聊天", "Esc / 右键", "guide"])
+			subtitle = _guide_note if _guide_note != "" else "点选食材、渔获或大餐结账（工具武器不在此列表）"
 		"grill":
 			title = "一级烤架  /  外卖订单"
 			subtitle = camp.cooking.menu_subtitle()
@@ -689,6 +859,9 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 		_clear_transient_runtime()
 	repair_wait = REPAIR_DELAY
 	repairing = false
+	_opening_said = false
+	_smith_note = ""
+	_guide_note = ""
 	water.reset()
 	total = data.seconds
 	map.trails.time = state.world_time
@@ -701,6 +874,7 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 	token.visible = data.receipt
 	if not is_boot:
 		bag.reload_from_state(false)
+	lore.sync_from_state()
 	life.health = state.player_health
 	life.hunger = state.player_hunger
 	life.restart_regen()
@@ -847,7 +1021,51 @@ func choose() -> void:
 		save_slot_focus = int(id.right(1))
 		menu("slot_detail")
 		return
+	if id is String and id.begins_with("guide_sell_"):
+		var suffix: String = id.trim_prefix("guide_sell_")
+		if suffix == "all":
+			deliver_guide_all()
+		else:
+			deliver_guide_slot(int(suffix))
+		return
 	match id:
+		"guide_hint":
+			var line := guide_status_line()
+			_guide_note = line
+			speech = line
+			menu("guide", index)
+			return
+		"guide_quest":
+			if data.rabbits >= Camp.RABBIT_QUEST_TARGET and not data.gift:
+				chat()
+				_guide_note = speech
+				speech_left = 0.0
+				state.commit()
+			elif data.gift:
+				_guide_note = "那十只野兔的绩效已经发你了，别来蹭第二遍。"
+				speech = _guide_note
+			else:
+				_guide_note = "山野里还有 %d 只野兔挡考道，清完来找我领绩效。" % maxi(0, Camp.RABBIT_QUEST_TARGET - data.rabbits)
+				speech = _guide_note
+			menu("guide", index)
+			return
+		"guide_friday":
+			_guide_note = "……少看闲书。螃蟹跑了，不想变成怪物就赶紧练船。"
+			speech = _guide_note
+			menu("guide", index)
+			return
+		"guide_rules":
+			_guide_note = "篝火长按单烤；烤架双单交夹单绳 1.5 倍，交付按原价。"
+			speech = _guide_note
+			menu("guide", index)
+			return
+		"guide_deliver":
+			_guide_note = ""
+			menu("guide_deliver")
+			return
+		"guide":
+			menu("guide", 4)
+			return
 		"resume": _close()
 		"save_now":
 			if save_now():
@@ -890,9 +1108,14 @@ func choose() -> void:
 		"recall":
 			_close()
 			bag.recall()
+		"ask_friday":
+			_close()
+			talk("……少看闲书。螃蟹跑了，不想变成怪物就赶紧练船。", 5.0)
+			return
 		"charm","plain":
 			data.charm = id=="charm"
 			tide_charge = 0.
+			_smith_note = "破甲钳装上了。R 激活潮印，4 秒内首击强化，冷却 8 秒。" if data.charm else "省力气也行，外面那东西皮越来越厚。"
 			menu("smith",index)
 		"home": travel(0)
 		"info": return
@@ -989,7 +1212,7 @@ func _context() -> String:
 	if skiff.mode==2:
 		return "停舟 · Q 上岸" if skiff.is_moored_at_pier() else "停舟"
 	if rest>=0:
-		return "起身"
+		return "起身（E / 移动）"
 	if angling.phase==angling.Phase.BITE:
 		return "收竿"
 	if angling.phase!=angling.Phase.IDLE:
@@ -1018,9 +1241,12 @@ func _interact() -> bool:
 		rest = -1
 		return true
 	if focus.winner:
+		var kind: String = str(focus.winner.get("kind", ""))
 		var handled: bool = focus.use()
 		if handled:
 			return true
+		if kind == "chest":
+			return map.voyage.try_open_chest()
 	if angling.selected and angling.selected.hp>0:
 		angling.pickup()
 		return true
@@ -1042,7 +1268,9 @@ func _interact() -> bool:
 			notice("已爬回木舟甲板", 1.2)
 		return true
 	if (_near(PIER,2.24) or skiff.is_near_boat_hull(body.position)) and not data.boat:
-		notice("击败钳将军并建屋后可登舟（测试可按小键盘 * 选起点 1）", 2.8)
+		notice("击败钳将军并建屋后可登舟（测试可按小键盘 * 选「栈桥试船钓鱼」）", 2.8)
+		return true
+	if skiff.mode == 0 and map.voyage.try_open_chest():
 		return true
 	return true
 
@@ -1114,6 +1342,13 @@ func _strike_contact(id: int, ranged: bool, close: bool, meta := {}) -> Vector3:
 
 func _shoot_environment(eye: Vector3, dir: Vector3, reach: float, meta: Dictionary, allow_props: bool) -> Vector3:
 	if allow_props:
+		# 0. Shootable hanging lore envelope (canopy_letter) -> knock down to pick up!
+		if lore != null:
+			var lore_hit := lore.try_shoot(eye, dir, reach)
+			if lore_hit.is_finite():
+				meta["impact_kind"] = "foliage"
+				meta["end_pos"] = lore_hit
+				return lore_hit
 		# 1. Shootable fruits on trees / palms / shrubs -> knock them down as physical pickups!
 		var best_dist := INF
 		var hit_site = null
@@ -1226,7 +1461,7 @@ func action(event: InputEvent) -> bool:
 				travel(0)
 			elif not op_key and page in ["op_badger","op_general"]:
 				menu("op_studio",int(page=="op_general"))
-			elif not op_key and page=="op_studio":
+			elif not op_key and page in ["op_studio", "op_grp_camp", "op_grp_water", "op_grp_boss", "op_grp_tools"]:
 				menu("op")
 			elif not op_key and k != KEY_M and page == "slot_confirm":
 				menu("slot_detail")
@@ -1234,6 +1469,8 @@ func action(event: InputEvent) -> bool:
 				menu("saves", save_slot_focus - 1)
 			elif not op_key and k != KEY_M and page == "saves":
 				menu("pause", 2)
+			elif not op_key and k != KEY_M and page == "guide_deliver":
+				menu("guide", 4)
 			else:
 				_close()
 		elif k in [KEY_UP,KEY_W,KEY_DOWN,KEY_S]:
@@ -1282,8 +1519,13 @@ func action(event: InputEvent) -> bool:
 		else:
 			menu("pause")
 		return true
+	var mouse_captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and DisplayServer.mouse_get_mode() == DisplayServer.MOUSE_MODE_CAPTURED
+	if not test and not mouse_captured and event is InputEventMouseButton and event.pressed:
+		DisplayServer.mouse_set_mode(DisplayServer.MOUSE_MODE_CAPTURED)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return true
 	if event is InputEventMouseMotion:
-		if map.voyage.focus<0 and (test or skiff.mode!=0 or duel.kind>=0 or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED):
+		if map.voyage.focus<0 and (test or skiff.mode!=0 or duel.kind>=0 or mouse_captured):
 			controls.turn(event.relative*(.00235 if skiff.mode!=0 or duel.kind>=0 else .0025))
 		return true
 	if k==KEY_B and skiff.mode!=2:
@@ -1415,7 +1657,7 @@ func action(event: InputEvent) -> bool:
 			bag.previous_slot = life.selected
 		return _interact()
 	if rest>=0:
-		if k in [KEY_W,KEY_S,KEY_SPACE]:
+		if k in [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE]:
 			rest = -1
 		return true
 	if k==KEY_Z and data.board and (ride or (body.position.y<.52 and floor_at(body.position)<.32)):
@@ -1618,7 +1860,8 @@ func _drop(dt: float) -> void:
 		bag.sync()
 		_wildlife()
 		island_event.emit(&"camp",{"level":1})
-		notice("一级营地 · 小屋已开放",3.)
+		notice("科目一换宿完成 · 不退押金，旧篝火不算公物",3.2)
+		talk("过科换宿，不退押金。旧篝火不算公物。", 4.5)
 	if cut>=7.:
 		if rotor_sound:
 			rotor_sound.queue_free()
@@ -1744,7 +1987,8 @@ func _physics_process(dt: float) -> void:
 			ragdoll = null
 			life.health = 100.
 			travel(0)
-			notice("已回营  ·  装备与资格保留")
+			notice("科目一补考免费 · 已回营，装备与资格保留")
+			talk("科目一补考免费。下次别脸接，垫子挺贵的。", 4.5)
 	elif duel.kind>=0:
 		duel.tick(dt)
 	elif rest>=0:
@@ -1765,6 +2009,9 @@ func _physics_process(dt: float) -> void:
 	if duel.kind==2 and skiff.boat.sunk and map.water_zones.depth_at(body.position)!=WaterZone.Depth.DEEP:
 		_finish()
 		notice("已游离深海 · 回栈桥重召木舟后再战", 2.6)
+	if not _opening_said and not data.pole and data.points == 0 and data.earned == 0 and duel.kind < 0 and page == "" and revival <= 0.0 and _near(BUNNY, 5.0) and not cam.is_position_behind(guide.global_position):
+		_opening_said = true
+		talk("科目一考场到了。经费零元，拿火边木杆先混口饭吃。", 4.6)
 	if speech_left>0.:
 		speech_left = maxf(0.,speech_left-dt) if _near(BUNNY,5.) else 0.
 	cooldown_hint = maxf(0.,cooldown_hint-dt)
@@ -1773,6 +2020,7 @@ func _physics_process(dt: float) -> void:
 		sidearm.update(dt)
 	angling.update(dt)
 	claw.tick(dt)
+	lore.tick(dt)
 	camp.scan(dt)
 	focus.scan()
 	if data.receipt:

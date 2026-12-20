@@ -131,6 +131,11 @@ func scan() -> void:
 		var trip = run.map.voyage
 		if not trip.book.owned[0]:
 			offer(trip.chest,trip.chest.position,2.51,.82,"chest",null,"打开宝箱")
+		if run.lore != null:
+			for l_entry: Dictionary in run.lore.prop_entries():
+				if not bool(l_entry.available):
+					continue
+				offer(l_entry.node, run.lore.entry_point(l_entry), float(l_entry.reach), 0.62, "lore", l_entry, run.lore.prompt_for(l_entry))
 		if not run.skiff.boat.sunk and run.skiff.is_near_boat_hull(run.body.position):
 			if not run.data.boat:
 				offer(run.skiff.boat,run.skiff.boat.position,6.2,3.2,"boat",null,"未解锁木舟")
@@ -179,6 +184,9 @@ func use() -> bool:
 		"fruit":
 			if obj.available and obj.fruits.has(choice.node):
 				run.life.collect(obj,choice.node)
+		"lore":
+			if run.lore != null:
+				run.lore.collect(str(obj.id))
 		"chest","boat":
 			return false
 	return true

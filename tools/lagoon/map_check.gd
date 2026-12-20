@@ -93,7 +93,7 @@ func _run() -> void:
 		if uv.x < 0.04 or uv.x > 0.96 or uv.y < 0.04 or uv.y > 0.96:
 			all_inside = false
 			print("OUTSIDE LANDMARK ", game.TRIPS[i], " uv=", uv)
-	_require(all_inside, "all 10 landmarks project cleanly inside chart bounds")
+	_require(all_inside, "all %d landmarks project cleanly inside chart bounds" % game.TRIPS.size())
 
 	# Round-trip UV <-> world XZ conversion check.
 	var sample_pos: Vector3 = game.POSES[3][0]
@@ -105,7 +105,7 @@ func _run() -> void:
 	game.cam.look_at(game.body.position + Vector3(0.0, 0.0, -20.0))
 	await _frames(4)
 	await _key(KEY_M)
-	_require(game.page == "map" and game.choices.size() == game.TRIPS.size(), "M opens map with 10 landmarks")
+	_require(game.page == "map" and game.choices.size() == game.TRIPS.size(), "M opens map with %d landmarks" % game.TRIPS.size())
 	var mr: Rect2 = game.hud.map_rect()
 	_require(mr.size.x >= 300.0 and is_equal_approx(mr.size.x, mr.size.y), "chart viewport is a visible square")
 	_require(game.hud.get_viewport_rect().encloses(game.hud.panel_rect()), "map panel fits within viewport")

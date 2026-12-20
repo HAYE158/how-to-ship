@@ -372,9 +372,9 @@ func _build_camp_stations(space: PhysicsDirectSpaceState3D, camp: Node3D, layout
 	shop.look_at(Vector3(cpos.x, shop_pos.y, cpos.z), Vector3.UP)
 	targets[&"camp_shop"] = shop
 
-	# 5. 兔子向导 NPC (rabbit_guide) —— 绝对免伤、无 hurtbox、不进入 wildlife 狩猎/掉落池
+	# 5. 兔子教练 NPC (rabbit_guide) —— 绝对免伤、无 hurtbox、不进入 wildlife 狩猎/掉落池
 	var guide_pos := ground_point(space, cpos + Vector3(3.2, 0, -0.55), cpos.y)
-	var guide := _make_station("RabbitGuideNPC", guide_pos, "兔子向导 · 安全", Color("#9ce8d3"), 1.38, 0.52)
+	var guide := _make_station("RabbitGuideNPC", guide_pos, "兔子教练 · 安全", Color("#9ce8d3"), 1.38, 0.52)
 	guide.set_meta(&"invulnerable_npc", true)
 	var rug := CylinderMesh.new()
 	rug.top_radius = 0.52

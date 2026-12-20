@@ -136,7 +136,7 @@ func _run() -> void:
 		"shallow": shallow_flags,
 		"landmarks": [
 			{"name": "篝火营地", "x": 41.6, "z": -3.5},
-			{"name": "兔子向导", "x": 37.75, "z": -6.28},
+			{"name": "兔子教练", "x": 37.75, "z": -6.28},
 			{"name": "木舟栈桥", "x": 33.7, "z": 13.68},
 			{"name": "山巅平台", "x": -30.4, "z": -30.4},
 			{"name": "落潮沙滩", "x": 38.6, "z": -1.32},
@@ -145,6 +145,7 @@ func _run() -> void:
 			{"name": "沉船海岸", "x": 59.2, "z": 59.45},
 			{"name": "小屋地基", "x": 30.3, "z": -15.5},
 			{"name": "林间树径", "x": 31.87, "z": -28.57},
+			{"name": "北坡观景台", "x": -32.35, "z": -43.97},
 		],
 	}
 	var f := FileAccess.open(OUT_DIR + "chart_data.json", FileAccess.WRITE)
