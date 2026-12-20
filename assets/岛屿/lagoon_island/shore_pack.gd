@@ -25,6 +25,13 @@ var throwing := -1.
 var saved_id := -1
 var selected_id := -1
 var overflow := 0
+# Slots 0..3 plus the extra hand at -1. String keys round-trip through JSON.
+var meal_needs := {}
+# Serial 0 means no weapon. Ground drops and the grill own their serials exclusively.
+var claw_serial := 0
+var saved_claw_slot := -1
+var claws := {}
+var claw_rack: Array[int] = []
 var avatar: Player
 var baked := {}
 var recent := ""
@@ -63,6 +70,11 @@ func reload_from_state(should_commit := false) -> void:
 	overflow = 0
 	previous_slot = -1
 	selected_id = -1
+	meal_needs.clear()
+	claw_serial = 0
+	saved_claw_slot = -1
+	claws.clear()
+	claw_rack.clear()
 	slots.fill(0)
 	bait.items.fill(0)
 	bait.counts.fill(0)
@@ -74,8 +86,23 @@ func reload_from_state(should_commit := false) -> void:
 		bait.counts = PackedInt32Array(inv.counts)
 		bait.active = int(inv.active)
 		overflow = int(inv.get("overflow", 0))
+		claw_serial = int(inv.get("claw_serial",0))
+		for key in inv.get("claws",{}):
+			claws[key] = int(inv.claws[key])
+		var equipped := int(inv.get("held_claw",0))
+		if equipped>0 and claws.values().has(equipped):
+			saved_claw_slot = int(claws.find_key(equipped))
+		for uid in inv.get("claw_rack",[]):
+			claw_rack.append(int(uid))
+		var saved_needs = inv.get("meal_needs", {})
+		if saved_needs is Dictionary:
+			for i in range(-1, slots.size()):
+				var need = saved_needs.get(str(i))
+				if need is Dictionary and Items.is_feast(overflow if i < 0 else slots[i]):
+					_set_need(i, need)
 		for raw: Array in inv.get("dropped", []):
-			spawn(int(raw[0]), Vector3(raw[1], raw[2], raw[3]))
+			var need: Dictionary = raw[4] if raw.size() > 4 and raw[4] is Dictionary else {}
+			spawn(int(raw[0]), Vector3(raw[1], raw[2], raw[3]), Vector3.ZERO, need, int(raw[5]) if raw.size()>5 else 0)
 	else:
 		var d: Dictionary = run.data
 		if d.pole:
@@ -97,13 +124,28 @@ func sync(commit := true) -> void:
 	if overflow and slots.has(0):
 		var free := slots.find(0)
 		slots[free] = overflow
+		if overflow==I.TIDE_CLAW:
+			claws[str(free)] = claws["-1"]
+			claws.erase("-1")
+		_set_need(free, meal_needs.get("-1", {}))
+		meal_needs.erase("-1")
 		overflow = 0
 		life.equip(free if life.selected<0 else life.selected)
 	var world := []
 	for drop in drops:
 		var p: Vector3 = drop.node.position
-		world.append([drop.item,p.x,p.y,p.z])
-	run.state.inventory = {"slots":slots,"bait":Array(bait.items),"counts":Array(bait.counts),"active":bait.active,"dropped":world,"overflow":overflow}
+		var row := [drop.item,p.x,p.y,p.z]
+		if drop.item==I.TIDE_CLAW:
+			row.append({})
+			row.append(drop.uid)
+		elif not drop.need.is_empty():
+			row.append(drop.need)
+		world.append(row)
+	run.state.inventory = {"slots":slots,"bait":Array(bait.items),"counts":Array(bait.counts),"active":bait.active,"dropped":world,"overflow":overflow,"meal_needs":meal_needs.duplicate(true)}
+	run.state.inventory.claws = claws.duplicate()
+	run.state.inventory.held_claw = held_claw()
+	run.state.inventory.claw_serial = claw_serial
+	run.state.inventory.claw_rack = claw_rack.duplicate()
 	_sync_slot_snapshot()
 	recent = str(slots)
 	if panel.visible:
@@ -114,6 +156,8 @@ func sync(commit := true) -> void:
 
 
 func toggle() -> void:
+	run.claw.cancel()
+	run.angling.reset()
 	panel.set_open(not panel.visible,avatar.avatar,"椰影湾")
 	if not run.test:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if panel.visible else Input.MOUSE_MODE_CAPTURED
@@ -129,31 +173,131 @@ func can_receive(id: int) -> bool:
 	return slots.has(0) or Items.can_hold_extra(id,overflow)
 
 
-func held() -> int:
+func _held_slot() -> int:
 	# A forced encounter may temporarily select equipment without discarding cargo.
-	if overflow and not (run.duel.kind>=0 and life.selected>=0):
-		return overflow
-	return slots[life.selected] if life.selected>=0 else 0
+	return -1 if overflow and run.duel.kind < 0 else life.selected
+
+
+func held() -> int:
+	var index := _held_slot()
+	return slots[index] if index >= 0 else overflow
+
+
+func held_claw() -> int:
+	return int(claws.get(str(_held_slot()),0)) if held()==I.TIDE_CLAW else 0
+
+
+func catch_claw(slot: int) -> bool:
+	# Validate the destination before spending the reserved bait. No intermediate save.
+	if run.state.write_locked or slot!=bait.active or current_bait()!=I.TIDE_SEAL or bait.counts[slot]<=0:
+		return false
+	var index := slots.find(0)
+	var ground := index<0
+	var landing := Vector3.INF
+	if ground:
+		landing = run.safe_ground(1.22,true)
+		if not landing.is_finite():
+			return false
+	var old_count := bait.counts[slot]
+	var old_index: int = life.selected
+	var uid := claw_serial+1
+	var dropped := {}
+	if ground:
+		dropped = spawn(I.TIDE_CLAW,landing,Vector3.ZERO,{},uid)
+	else:
+		slots[index] = I.TIDE_CLAW
+		claws[str(index)] = uid
+		life.equip(index)
+	claw_serial = uid
+	bait.consume(slot)
+	sync(false)
+	if not run.state.commit():
+		bait.put(slot,I.TIDE_SEAL,old_count)
+		bait.active = slot
+		claw_serial -= 1
+		if ground:
+			drops.erase(dropped)
+			dropped.node.queue_free()
+		else:
+			slots[index] = 0
+			claws.erase(str(index))
+			life.equip(old_index)
+		sync(false)
+		return false
+	run.notice("洞窟蟹钳 #%d · "%uid+("已放在脚边" if ground else "已钓获，消耗一枚潮汐之印"),2.)
+	run.island_event.emit(&"claw_landed",{"uid":uid,"slot":slot,"ground":ground})
+	return true
+
+
+func store_claw() -> void:
+	var uid := held_claw()
+	if uid<=0 or claw_rack.size()>=3:
+		run.notice("烤架边已满，先取回一把蟹钳")
+		return
+	take()
+	claw_rack.append(uid)
+	sync()
+	run.camp.refresh_cooking_visuals()
+	run.notice("蟹钳 #%d 暂挂架边 · 空手打开烤架取回"%uid)
+
+
+func return_claw(uid: int, commit := true) -> bool:
+	if not claw_rack.has(uid) or not can_receive(I.TIDE_CLAW):
+		return false
+	if not insert_item(I.TIDE_CLAW,{},uid):
+		return false
+	claw_rack.erase(uid)
+	sync(commit)
+	if commit:
+		run.camp.refresh_cooking_visuals()
+	return true
+
+
+func held_need() -> Dictionary:
+	return meal_needs.get(str(_held_slot()), {})
+
+
+func _set_need(index: int, need: Dictionary) -> void:
+	if need.is_empty():
+		meal_needs.erase(str(index))
+	else:
+		meal_needs[str(index)] = need.duplicate()
 
 
 func select_slot(index: int) -> void:
+	run.claw.cancel()
 	if overflow:
-		var p: Vector3 = run.safe_ground()
+		var p: Vector3 = run.safe_ground(1.22,overflow==I.TIDE_CLAW)
 		if not p.is_finite():
 			run.notice("附近无空地")
 			return
-		spawn(overflow,p)
+		spawn(overflow, p, Vector3.ZERO, meal_needs.get("-1", {}), claws.get("-1",0))
+		claws.erase("-1")
+		meal_needs.erase("-1")
 		overflow = 0
 	throwing = -1.
 	life.equip(-1 if index==life.selected else index)
 	sync()
 
 
-func receive(id: int) -> bool:
+func receive(id: int, need := {}, uid := 0) -> bool:
+	if not insert_item(id, need, uid):
+		return false
+	sync()
+	return true
+
+
+## For transfers that must commit the source and bag together. Caller finishes with sync().
+func insert_item(id: int, need := {}, uid := 0) -> bool:
 	var index := slots.find(0)
+	if id==I.TIDE_CLAW:
+		if uid<=0 or not can_receive(id) or claws.values().has(uid):
+			return false
+		claws[str(index)] = uid
 	if index<0:
 		if Items.can_hold_extra(id,overflow):
 			overflow = id
+			_set_need(-1, need)
 			life.equip(-1)
 		else:
 			run.notice("物品栏和双手已满，按 Q 放下手中物品")
@@ -162,25 +306,28 @@ func receive(id: int) -> bool:
 	else:
 		var was_empty := held()==0
 		slots[index] = id
+		_set_need(index, need)
 		if was_empty:
 			life.equip(index)
-	sync()
 	return true
 
 
 func take() -> int:
 	var id := held()
-	if overflow and life.selected<0:
+	var index := _held_slot()
+	claws.erase(str(index))
+	meal_needs.erase(str(index))
+	if index < 0:
 		overflow = 0
-		life.equip(-1)
-	elif life.selected>=0:
-		slots[life.selected] = 0
-		life.equip(-1)
+	else:
+		slots[index] = 0
+	life.equip(-1)
 	return id
 
 
 ## Replace the held item in place (campfire roast); the hand model follows.
 func swap_held(id: int) -> void:
+	meal_needs.erase(str(_held_slot()))
 	# Same rule as held(): the hand extra wins unless a forced encounter selected a slot.
 	if overflow and not (run.duel.kind>=0 and life.selected>=0):
 		overflow = id
@@ -224,6 +371,16 @@ func _swap(a: Vector2i,b: Vector2i,expected: Vector2i) -> void:
 	if a.x==b.x and a.x:
 		bait.swap(a.y,b.y)
 	else:
+		if a.x == 0 and b.x == 0:
+			var uid_a: int = claws.get(str(a.y),0)
+			var uid_b: int = claws.get(str(b.y),0)
+			claws.erase(str(a.y))
+			claws.erase(str(b.y))
+			if uid_a: claws[str(b.y)] = uid_a
+			if uid_b: claws[str(a.y)] = uid_b
+			var first_need: Dictionary = meal_needs.get(str(a.y), {})
+			_set_need(a.y, meal_needs.get(str(b.y), {}))
+			_set_need(b.y, first_need)
 		for p in [a,b]:
 			var id := second if p==a else first
 			if p.x:
@@ -290,10 +447,12 @@ func label(id: int) -> String:
 	return {I.SEA_BOX:"潮汐便当",I.LAND_BOX:"山林便当",I.MIX_BOX:"海陆拼盒"}.get(id,Items.LABELS[id])
 
 
-func spaced(at: Vector3, ignore: Node3D = null) -> Vector3:
+func spaced(at: Vector3, ignore: Node3D = null, dry := false) -> Vector3:
 	for i in 17:
 		var offset := Vector2.from_angle(i*2.4)*(.56+.052*i)
 		var candidate: Vector3 = at if i==0 else run.effects.landing(at,Vector3(offset.x,0,offset.y))
+		if dry and i>0 and candidate.y<run.angling.water_level(candidate):
+			continue
 		var free := true
 		for other in drops:
 			if other.node!=ignore and not other.air and other.node.position.distance_to(candidate)<.52:
@@ -304,7 +463,9 @@ func spaced(at: Vector3, ignore: Node3D = null) -> Vector3:
 	return at
 
 
-func spawn(id: int, pos: Vector3, v := Vector3.ZERO) -> Dictionary:
+func spawn(id: int, pos: Vector3, v := Vector3.ZERO, need := {}, uid := 0) -> Dictionary:
+	if id==I.TIDE_CLAW and uid<=0:
+		return {}
 	var model: Node3D = run.art.item(self,id,.44)
 	var child_root := model.get_child(0) as Node3D
 	Items.tint_fish(child_root,id)
@@ -318,8 +479,8 @@ func spawn(id: int, pos: Vector3, v := Vector3.ZERO) -> Dictionary:
 		child.rotate_z(1.32)
 		var lying := Items.model_bounds(model,model)
 		child.position -= Vector3(lying.get_center().x,lying.position.y,lying.get_center().z)
-	model.position = pos if v.length_squared()>0. else spaced(pos)
-	var drop := {"node":model,"item":id,"v":v,"air":v.length_squared()>0.,"time":0.}
+	model.position = pos if v.length_squared()>0. else spaced(pos,null,id==I.TIDE_CLAW)
+	var drop := {"node":model,"uid":uid,"item":id,"need":need.duplicate(),"v":v,"air":v.length_squared()>0.,"time":0.}
 	drops.append(drop)
 	return drop
 
@@ -346,6 +507,10 @@ func recall() -> void:
 		receive(id)
 		run.notice("已找回  ·  "+label(id))
 		return
+	for drop in drops:
+		if drop.item==I.TIDE_CLAW:
+			pick(drop)
+			return
 	run.notice("随身装备已齐全")
 
 
@@ -358,7 +523,7 @@ func pick(drop: Dictionary) -> void:
 		return
 	drops.erase(drop)
 	drop.node.queue_free()
-	receive(id)
+	receive(id, drop.need, drop.uid)
 	run.tone(826)
 	run.notice(label(id)+"  ·  已拾取",.85)
 
@@ -384,13 +549,15 @@ func release() -> void:
 		return
 	var quick := throwing<.18
 	var velocity := Vector3.ZERO if quick else _velocity()
-	var p: Vector3 = run.safe_ground() if quick else _origin()
+	var p: Vector3 = run.safe_ground(1.22,held()==I.TIDE_CLAW) if quick else _origin()
 	throwing = -1.
 	if not p.is_finite() or not Items.can_drop(held()):
 		run.notice("无法在这里放下")
 		return
+	var need := held_need()
+	var uid := held_claw()
 	var id := take()
-	spawn(id,p,velocity)
+	spawn(id, p, velocity, need, uid)
 	sync()
 
 
@@ -458,7 +625,7 @@ func tick(dt: float) -> void:
 			life.equip(previous_slot)
 		last_mode = run.skiff.mode
 	var id := held()
-	if run.skiff.mode==2 or life.hand:
+	if run.skiff.mode==2 or (life.hand and avatar.first_person):
 		id = 0
 	if id!=selected_id:
 		selected_id = id

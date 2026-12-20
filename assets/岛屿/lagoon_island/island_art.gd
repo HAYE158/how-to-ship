@@ -77,7 +77,7 @@ func circle(parent: Node3D, pos: Vector3, radius: float, tint: String) -> MeshIn
 	return ring
 
 
-func splash(parent: Node3D, pos: Vector3, tint := "acecea", force := 4.) -> void:
+func splash(parent: Node3D, pos: Vector3, tint := "acecea", force := 4., drop_scale := 1.) -> void:
 	if _splash_curve == null:
 		_splash_curve = Curve.new()
 		_splash_curve.add_point(Vector2(0,1))
@@ -100,8 +100,8 @@ func splash(parent: Node3D, pos: Vector3, tint := "acecea", force := 4.) -> void
 	puff.gravity = Vector3.DOWN*10.
 	puff.initial_velocity_min = force*.54
 	puff.initial_velocity_max = force*1.25
-	puff.scale_amount_min = .055
-	puff.scale_amount_max = .24
+	puff.scale_amount_min = .055*drop_scale
+	puff.scale_amount_max = .24*drop_scale
 	puff.scale_amount_curve = _splash_curve
 	puff.mesh = _splash_meshes[tint]
 	puff.position = pos
@@ -141,7 +141,7 @@ func smith(parent: Node3D, pos: Vector3) -> Node3D:
 	return bear
 
 
-func crab(parent: Node3D) -> Node3D:
+func crab(parent: Node3D, articulated := false) -> Node3D:
 	var shell := anchor(parent)
 	shape(shell,Vector3(0,1.1,0),Vector3(3.25,1.55,2.31),"ca3725")
 	shape(shell,Vector3(0,.93,-.16),Vector3(3.07,1.22,2.33),"ed7229")
@@ -151,12 +151,20 @@ func crab(parent: Node3D) -> Node3D:
 	for i in [-1.,1.]:
 		for j in 3:
 			var joint := Vector3(i*(1.76+.14*j),.79,.63-j*.52)
-			shape(shell,joint,Vector3(1.68,.36,.43),"c23527",0,i*.21)
-			shape(shell,joint+Vector3(.68*i,-.51,0),Vector3(.42,1.58,.43),"e85a22",2,.34*i).rotation.x = PI
-		shape(shell,Vector3(i*.51,1.56,-.76),Vector3(.29,.92,.27),"f59133",0,-i*.28)
-		shape(shell,Vector3(i*.64,1.98,-.83),Vector3(.47,.53,.46),"412434")
-		shape(shell,Vector3(i*.62,2.04,-1.02),Vector3(.19,.18,.11),"fff7c1")
-		shape(shell,Vector3(i*.61,2.21,-.87),Vector3(.72,.2,.46),"a62919",0,.38*i)
+			var knee := anchor(shell,joint) if articulated else shell
+			if articulated:
+				knee.name = "Leg%d_%d" % [int(i),j]
+				joint = Vector3.ZERO
+			shape(knee,joint,Vector3(1.68,.36,.43),"c23527",0,i*.21)
+			shape(knee,joint+Vector3(.68*i,-.51,0),Vector3(.42,1.58,.43),"e85a22",2,.34*i).rotation.x = PI
+		var base := Vector3(i*.51,1.42,-.76) if articulated else Vector3.ZERO
+		var eye := anchor(shell,base) if articulated else shell
+		if articulated:
+			eye.name = "Eye%d" % int(i)
+		shape(eye,Vector3(i*.51,1.56,-.76)-base,Vector3(.29,.92,.27),"f59133",0,-i*.28)
+		shape(eye,Vector3(i*.64,1.98,-.83)-base,Vector3(.47,.53,.46),"412434")
+		shape(eye,Vector3(i*.62,2.04,-1.02)-base,Vector3(.19,.18,.11),"fff7c1")
+		shape(eye,Vector3(i*.61,2.21,-.87)-base,Vector3(.72,.2,.46),"a62919",0,.38*i)
 		var arm := anchor(shell,Vector3(i*1.1,1.14,-.62))
 		arm.name = "Port" if i<0 else "Starboard"
 		shape(arm,Vector3(i*.45,-.11,-.29),Vector3(1.37,.45,.44),"a32f1d",0,-i*.3)

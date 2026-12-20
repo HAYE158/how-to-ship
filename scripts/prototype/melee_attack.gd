@@ -45,6 +45,12 @@ static func aim_at(feet: Vector3, point: Vector3) -> Vector3:
 static func world_pose(item: StringName, feet: Vector3, aim: Vector3, progress: float) -> Transform3D:
 	var up := Vector3.UP if absf(aim.y) < 0.98 else Vector3.BACK
 	var frame := Transform3D(Basis.looking_at(aim, up), origin(feet, aim))
+	if item == &"tide_claw":
+		var arc := smoothstep(.23,.68,progress)
+		var angle := lerpf(-1.14,1.18,arc)
+		var axis := Vector3.FORWARD.rotated(Vector3.UP,angle)
+		var grip := Vector3(.12,-.18,0.)+axis*.64
+		return frame*Transform3D(weapon_basis(axis+Vector3.UP*.11,1.33),grip)
 	return frame * _swing(progress) if Items.is_long_weapon(item) else frame * _stab(progress)
 
 
@@ -79,6 +85,7 @@ static func ready_basis(long_weapon: bool) -> Basis:
 static func damage_span(item: StringName) -> Vector3:
 	# 沿模型 +Y 的起点、终点，以及判定半径，单位为米。
 	match item:
+		&"tide_claw": return Vector3(.12,.63,.17)
 		&"wooden_stick": return Vector3(0.23, 0.57, 0.11)
 		&"baseball_bat": return Vector3(0.25, 0.65, 0.13)
 		&"field_knife": return Vector3(0.08, 0.23, 0.09)

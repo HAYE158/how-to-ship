@@ -35,6 +35,15 @@ func _key(code: Key) -> void:
 		await _frames(2)
 
 
+func _pad(button: JoyButton) -> void:
+	for down in [true, false]:
+		var ev := InputEventJoypadButton.new()
+		ev.button_index = button
+		ev.pressed = down
+		root.push_input(ev, true)
+		await _frames(2)
+
+
 func _click(pos: Vector2) -> void:
 	for down in [true, false]:
 		var ev := InputEventMouseButton.new()
@@ -68,7 +77,12 @@ func _run() -> void:
 	game.test = true
 	await _frames(8)
 
-	_require(Features.MAP_TELEPORT, "MAP_TELEPORT test default enabled")
+	if OS.get_cmdline_user_args().has("--verify-720p"):
+		_require(root.size == Vector2i(1280, 720) and DisplayServer.get_name() != "headless", "real 1280x720 chart window")
+	_require(not Features.map_teleport_allowed(false), "release build denies player teleport")
+	_require(Features.map_teleport_allowed(true) == Features.MAP_TELEPORT, "debug build honors the master switch")
+	_require(game.teleport_enabled() == Features.map_teleport_allowed(OS.is_debug_build()), "normal gameplay follows the build policy")
+	game.map_teleport_override = 1
 	var tex: Texture2D = load(ChartMeta.TEXTURE_PATH)
 	_require(tex != null and tex.get_width() == 1024 and tex.get_height() == 1024, "hand-drawn chart texture loads at 1024x1024")
 
@@ -165,11 +179,23 @@ func _run() -> void:
 	_require(game.body.position.distance_to(anchor) < 0.05, "map pin click does not teleport when locked")
 	await _key(KEY_M)
 
+	# Use the actual controller adapter through the pause menu and confirm a different destination.
+	await _pad(JOY_BUTTON_START)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)
+	_require(game.page == "map", "controller opens chart from pause menu")
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	await _pad(JOY_BUTTON_A)
+	_require(game.page == "map" and game.index != 2 and game.body.position.distance_to(anchor) < 0.05, "controller confirm respects view-only chart")
+	await _pad(JOY_BUTTON_B)
+
 	# Active shortcuts H / X / F3 and lagoon landmark keys must all be blocked when locked.
 	for code in [KEY_H, KEY_X, KEY_F3, KEY_U, KEY_Y, KEY_C, KEY_G, KEY_O, KEY_P, KEY_I, KEY_F1, KEY_F2, KEY_F4]:
 		await _key(code)
 		await _frames(1)
-	_require(game.body.position.distance_to(anchor) < 0.05, "all H/X/F3 and lagoon landmark shortcuts blocked when locked")
+		_require(game.body.position.distance_to(anchor) < 0.05, "locked landmark shortcut %s" % OS.get_keycode_string(code))
 
 	# System travel() still works for respawn/load/safety even when player teleport is locked.
 	game.travel(0)

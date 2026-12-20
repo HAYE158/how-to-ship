@@ -53,7 +53,7 @@ func _prune_cache() -> void:
 func offer(node: Node3D, at: Vector3, reach: float, radius: float, kind: String, data, label: String) -> void:
 	if not node.is_visible_in_tree() or node.is_queued_for_deletion():
 		return
-	if run.body.position.distance_squared_to(at) > reach * reach:
+	if not run.controls.reachable(at,reach):
 		return
 	var eye: Vector3 = run.cam.position
 	var dir: Vector3 = -run.cam.basis.z

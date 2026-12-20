@@ -7,6 +7,7 @@ const FISH_ICON := preload("res://assets/UI/item_icons/flying_fish.png")
 const BAIT_ICON := preload("res://assets/UI/item_icons/bait_packet.png")
 ## 用现有物品模型和烤制材质，通过正交摄像机渲染的透明投影。
 const ICONS := {
+	Items.Id.TIDE_CLAW: preload("res://assets/UI/item_icons/tide_claw.res"),
 	Items.Id.SEA_BOX: preload("res://assets/UI/item_icons/bento_0.png"),
 	Items.Id.LAND_BOX: preload("res://assets/UI/item_icons/bento_1.png"),
 	Items.Id.MIX_BOX: preload("res://assets/UI/item_icons/bento_2.png"),

@@ -434,6 +434,8 @@ func _feed(delta: float) -> void:
 			return
 		eating += delta
 		var ratio := clampf(eating / MOUTH, 0.0, 1.0)
+		if journey and not player.first_person:
+			player.set_eat_progress(ratio)
 		var f := smoothstep(0., 0.55, ratio)
 		var chew := smoothstep(0.32, 0.45, ratio) * (1.0 - smoothstep(0.92, 1.0, ratio))
 		var bob := sin((ratio - 0.32) * TAU * 2.6) * 0.022 * chew
@@ -472,7 +474,9 @@ func _feed(delta: float) -> void:
 		health = minf(100.,health+float(stats.health))
 		if journey:
 			journey.bag.take()
-			journey.bag.sync()
+			# The food and its immediate effects belong to the same snapshot.
+			journey.capture_live_state()
+			journey.state.commit()
 			journey.tone(540, .14)
 		else:
 			slots[selected] = 0

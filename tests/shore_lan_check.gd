@@ -450,6 +450,8 @@ func _check_fox() -> void:
 		return fox.carried_item == Item.RABBIT and rabbit.token == 0)
 	if _host:
 		_coast._wildlife.fox_digest_seconds = 15.0
+	await _until("T-32 both peers retain one kill after the fox takes the corpse", func():
+		return int(_coast.get_rabbit_guide_quest_progress().count) == 1)
 	await _meet(&"fox_snatch_done")
 
 

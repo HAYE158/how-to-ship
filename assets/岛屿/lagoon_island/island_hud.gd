@@ -74,14 +74,25 @@ func _player() -> void:
 	if run.fauna.poison>0.:
 		_box(Rect2(40,125,122,40),Color("103437ea"))
 		_say(Vector2(57,152),"眩晕" if run.fauna.stun>0. else "中毒  %d 秒"%ceili(run.fauna.poison),18,Color("c3ff9e"))
-	if run.breath<10.:
-		_bar(Vector2(55,140),290,run.breath*.1,LEAF)
+	var show_water: bool = run.water.stamina<run.water.FULL or run.body.swimming
+	var next_y := 174. if run.fauna.poison>0. else 132.
+	if show_water:
+		var danger: bool = run.water.submerged
+		_box(Rect2(38,next_y,325,58),INK,16,RED if danger else LEAF)
+		var tag := "没顶 · 正在失血" if danger else "蹬水体力"
+		if not danger and run.water.stamina<1.:
+			tag = "体力耗尽 · 慢游"
+			if run.data.boat and run.skiff.is_water_climb(run.body.position):
+				tag = "贴船借力 · A 爬船" if run.controls.pad else "贴船借力 · E 爬船"
+		_say(Vector2(56,next_y+21),tag+"   %d / 10"%int(run.water.stamina),17,RED if danger else PAPER)
+		_bar(Vector2(56,next_y+43),284,run.water.stamina/run.water.FULL,LEAF,7.)
+		next_y += 66.
 	if run.op.active:
 		var op_x: float = size.x - 406. if run.duel.kind >= 0 else mid.x - 184.
 		_box(Rect2(op_x,26,368,36),Color("63380ad8"),12,GOLD)
 		_center(Vector2(op_x + 184.,44),"OP 测试模式  ·  存档已隔离  (小键盘 *)",17,GOLD,352.)
 	if d.boat and (run.skiff.mode!=0 or run.skiff.boat.sunk or run.body.position.distance_to(run.skiff.boat.position)<9.0 or run._near(run.PIER,4.0)):
-		var hull_y := 156. if run.breath<10. else 132.
+		var hull_y := next_y
 		var boat: Canoe = run.skiff.boat
 		_box(Rect2(38,hull_y,325,58),INK,16,RED if boat.sunk or boat.is_critical_hull() else Color("75ab9566"))
 		if boat.sunk:
@@ -90,6 +101,8 @@ func _player() -> void:
 			var ratio: float = boat.hull_ratio()
 			var tint: Color = RED if boat.is_critical_hull() else (GOLD if ratio<=0.5 else LEAF)
 			var tag: String = "木舟濒沉  %d / %d" if boat.is_critical_hull() else "木舟耐久  %d / %d"
+			if run.repairing:
+				tag = "木舟修复中  %d / %d"
 			_say(Vector2(58,hull_y+21),tag%[ceili(boat.hull),roundi(boat.max_hull)],17,tint)
 			_bar(Vector2(58,hull_y+43),285,ratio,tint,7.)
 	var pack = run.bag
@@ -154,7 +167,7 @@ func _player() -> void:
 func _marker() -> void:
 	var at_world: Vector3 = run.destination+Vector3.UP*1.9
 	var cam: Camera3D = run.cam
-	var dist := cam.position.distance_to(at_world)
+	var dist: float = run.body.position.distance_to(run.destination)
 	if dist<3. or cam.is_position_behind(at_world):
 		return
 	var p := cam.unproject_position(at_world)
@@ -168,8 +181,33 @@ func _marker() -> void:
 	_gem(p,5,INK)
 
 
+func _rehearsal(boss) -> void:
+	var lab = boss.preview
+	var p := Vector2(mid.x,76)
+	if lab.wide:
+		p = Vector2(302,194 if run.skiff.mode==0 else 267)
+	var accent := LEAF if boss.phase==boss.Phase.OPEN else GOLD
+	var caption: String = lab.MOVES[lab.move_id][0] + "   /   " + boss.text
+	_box(Rect2(p-Vector2(264,46),Vector2(528,96)),INK,19,accent)
+	_center(p-Vector2(0,18),caption,22,accent,502.)
+	_center(p+Vector2(0,16),"第 %d 轮   ·   %s   /   %s" % [lab.take,"循环" if lab.looping else "单次",lab.status],17,PAPER,502.)
+	_bar(p+Vector2(-233,36),466,clampf(boss.clock/boss.span,0.,1.),accent,4)
+	var x := size.x-389.
+	_box(Rect2(x,72,351,107),INK,15)
+	_say(Vector2(x+17,96),"J 重播    L 循环    [ ] 切招    Esc 选招",16,PAPER)
+	_say(Vector2(x+17,124),"; 跨半血    \\ "+("天亮" if boss.kind else "清刺")+"    退格 模拟击败",16,LEAF)
+	_say(Vector2(x+17,152),"Ctrl 闪避    - 灰屏反胃    "+("甲板" if run.skiff.mode else "Tab 视角"),16,LEAF)
+	if boss.phase==boss.Phase.OPEN:
+		draw_arc(mid,19,0,TAU,36,LEAF,2.,true)
+	if run.bag.held()!=Items.Id.PISTOL:
+		draw_circle(mid,3.,accent)
+
+
 func _fight() -> void:
 	var boss = run.duel
+	if boss.preview:
+		_rehearsal(boss)
+		return
 	if boss.phase==boss.Phase.DEFEATED:
 		if boss.clock<.32:
 			_box(Rect2(Vector2(mid.x-307,36),Vector2(614,96)),INK,20)
@@ -207,13 +245,13 @@ func _fight() -> void:
 func _row_step() -> float:
 	if run.page == "map":
 		return (map_list_rect().size.y) / maxf(1.0, float(run.choices.size()))
-	return 52. if run.choices.size()>7 else 68.
+	return 48. if run.choices.size()>10 else (52. if run.choices.size()>7 else 68.)
 
 
 func _row_height() -> float:
 	if run.page == "map":
 		return clampf(_row_step() - 6.0, 20.0, 50.0)
-	return 44. if run.choices.size()>7 else 58.
+	return 41. if run.choices.size()>10 else (44. if run.choices.size()>7 else 58.)
 
 
 func _header_pad() -> float:
@@ -477,6 +515,12 @@ func _draw() -> void:
 	_player()
 	if run.duel.kind>=0:
 		_fight()
+	if run.page=="" and run.bag.held_claw() and not run.bag.panel.visible:
+		var action := "X / RB" if run.controls.pad else "左键"
+		var msg := "蟹钳 #%d   ·   %s  点按横扫 / 长按喷泡"%[run.bag.held_claw(),action]
+		var anchor := Vector2(mid.x,size.y-154.)
+		_box(Rect2(anchor-Vector2(199,19),Vector2(398,38)),INK,14)
+		_center(anchor,msg,17,GOLD)
 	var boat_prompt: bool = run.prompt in ["爬回木舟","登上木舟","掌舵","掌舵 · Q 上岸","停舟","停舟 · Q 上岸","重新召出木舟"]
 	if (run.duel.kind<0 or (run.data.boat and boat_prompt)) and run.prompt!="" and run.page=="" and run.speech_left<=0.:
 		var tag := "A" if run.controls.pad else "E"
@@ -485,6 +529,8 @@ func _draw() -> void:
 		if run.prompt=="等待浮标":
 			tag = "···"
 		var point := mid+Vector2(0,223)
+		if boat_prompt and run.controls.pull>.2 and run.duel.kind<0:
+			point = Vector2(202.,356.)
 		var w := clampf(run.prompt.length()*21.+106., 242., 520.)
 		_box(Rect2(point-Vector2(w*.5,27),Vector2(w,54)),INK,18)
 		_center(point+Vector2(-w*.5+46.,0),tag,19,GOLD,76.)
@@ -494,7 +540,7 @@ func _draw() -> void:
 		elif run.camp.focus.get("key","")=="mixed" and run.camp.cooking.is_cooking():
 			_bar(point+Vector2(-w*.5+18,34),w-36,run.camp.cooking.cook_ratio(),GOLD,5.)
 	elif run.skiff.mode==1 and run.duel.kind<0 and run.page=="" and run.speech_left<=0.:
-		var hint_p := mid+Vector2(0,223)
+		var hint_p := Vector2(248.,356.) if run.controls.pull>.2 else mid+Vector2(0,223)
 		_box(Rect2(hint_p-Vector2(210,22),Vector2(420,44)),INK,16)
 		_center(hint_p,"WASD 甲板走动  ·  空格跳水  ·  船尾按 E 掌舵",17,LEAF,400.)
 	if run.cooldown_hint>0.:

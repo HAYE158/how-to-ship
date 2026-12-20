@@ -1,5 +1,6 @@
 extends Node3D
 ## Local exploration camera and input adapter. Fishing and encounters own their cameras.
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const BUTTONS := {
 	JOY_BUTTON_A:KEY_E, JOY_BUTTON_B:KEY_Q, JOY_BUTTON_Y:KEY_M,
 	JOY_BUTTON_LEFT_SHOULDER:KEY_CTRL,
@@ -11,6 +12,15 @@ const AXES := ["move_left","move_right","move_forward","move_back"]
 var run
 var avatar: DockhandAvatar
 var third := false
+var vehicle_third := true
+var look := Vector2.ZERO
+var pull := 0.
+var seated := 0.
+var aboard := 0.
+var arm_length := 0.
+var last_mode := -1
+var transition := Vector3.ZERO
+var arm_query := PhysicsShapeQueryParameters3D.new()
 var pose := &""
 var pad := false
 var axis_bindings := {}
@@ -22,6 +32,11 @@ var occluders: Array[Node] = []
 func setup(controller) -> void:
 	run = controller
 	avatar = run.body.avatar
+	var shape := SphereShape3D.new()
+	shape.radius = .17
+	arm_query.shape = shape
+	arm_query.collision_mask = 1 | Canoe.HULL_LAYER
+	arm_query.exclude = [run.body.get_rid()]
 	for i in 4:
 		var ev := InputEventJoypadMotion.new()
 		ev.device = -1
@@ -50,6 +65,10 @@ func adapt_event(event: InputEvent) -> InputEvent:
 	if event is InputEventKey or (event is InputEventMouseButton and event.pressed):
 		pad = false
 	if event is InputEventJoypadMotion:
+		if event.axis==JOY_AXIS_RIGHT_X:
+			look.x = event.axis_value
+		elif event.axis==JOY_AXIS_RIGHT_Y:
+			look.y = event.axis_value
 		if absf(event.axis_value)>.22:
 			pad_id = event.device
 			pad = true
@@ -80,44 +99,131 @@ func adapt_event(event: InputEvent) -> InputEvent:
 	return event
 
 
+func _vehicle() -> bool:
+	return run.skiff.mode!=0 or run.ride
+
+
+func toggle() -> void:
+	if _vehicle():
+		vehicle_third = not vehicle_third
+	else:
+		third = not third
+	run.angling.line._reset_line = true
+
+
+func turn(motion: Vector2) -> void:
+	var camera: Camera3D = run.cam
+	camera.rotation.y -= motion.x
+	camera.rotation.x = clampf(camera.rotation.x-motion.y,-1.5,1.5)
+
+
+func eye() -> Vector3:
+	return run.body.position+Vector3.UP*(1.62-.265*seated)
+
+
+# The crosshair picks a point in the rendered view. Check that the actual
+# player can reach it as well, including while the spring arm is moving.
+func reachable(at: Vector3, reach: float, tolerance := .12) -> bool:
+	if run.body.position.distance_squared_to(at)>reach*reach:
+		return false
+	if pull<.001:
+		return true
+	var hit: Dictionary = run.ray(eye(),at,1 | Canoe.HULL_LAYER)
+	return not hit or hit.position.distance_squared_to(at)<=tolerance*tolerance
+
+
+func shoulder_offset(right: Vector3) -> Vector3:
+	return right*.45 + Vector3.UP*lerpf(.38,.42,aboard)
+
+
+func _follow(dt: float, external: bool, rowing: bool, speed: float) -> void:
+	var camera: Camera3D = run.cam
+	var body: Player = run.body
+	seated = move_toward(seated,1. if rowing else 0.,dt*5.)
+	pull = move_toward(pull,1. if external else 0.,dt*3.6)
+	aboard = move_toward(aboard,1. if _vehicle() else 0.,dt*3.6)
+	var pivot := eye()
+	var mix_view := smoothstep(0.,1.,pull)
+	var stride := minf(speed/3.85,1.) if not rowing and body.is_on_floor() else 0.
+	pivot.y += .026*stride*sin(run.map.elapsed*11.)*(1.-mix_view)
+	if run.skiff.mode==1 and run.duel.kind>=0:
+		pivot += camera.basis.x*run.duel.turn*sin(run.duel.lurch*PI/.48)*1.05
+	var distance := lerpf(3.46,5.4,aboard)
+	var arm := (camera.basis.z*distance + shoulder_offset(camera.basis.x))*mix_view
+	# Boarding and taking a seat move the character instantly. Start the new
+	# arm at the actual previous view, then follow the moving deck without lag.
+	var mode: int = 3 if run.ride else run.skiff.mode
+	if last_mode!=mode:
+		transition = Vector3.ZERO
+		if last_mode>=0 and camera.position.distance_to(pivot+arm)<9.:
+			transition = camera.position-pivot-arm
+			arm_length = camera.position.distance_to(pivot)
+		last_mode = mode
+	transition *= exp(-dt*13.)
+	if transition.length_squared()<.000001:
+		transition = Vector3.ZERO
+	arm += transition
+	var allowed := arm.length()
+	if allowed>.01:
+		arm_query.transform = Transform3D(Basis.IDENTITY,pivot)
+		arm_query.motion = arm
+		var fractions := get_world_3d().direct_space_state.cast_motion(arm_query)
+		if not fractions.is_empty():
+			allowed *= fractions[0]
+	# Obstructions shorten immediately, but clearing a rock never snaps outward.
+	arm_length = minf(allowed,arm_length+dt*18.)
+	camera.position = pivot+arm.normalized()*arm_length
+	if (external or not body.first_person) and (camera.position-pivot).dot(camera.basis.z)<.86:
+		avatar.hide()
+
+
 func _physics_process(dt: float) -> void:
 	if run.revival>0.:
 		return
 	var body: Player = run.body
-	if run.skiff.mode==2:
-		var boat = run.skiff.boat
-		body.first_person = false
+	var camera: Camera3D = run.cam
+	var rowing: bool = run.skiff.mode==2
+	var external := vehicle_third if _vehicle() else third
+	var focus: bool = run.map.voyage.focus>=0
+	if focus or run.rest>=0:
+		external = false
+	var show_body := external or (not focus and arm_length>.92 and not body.first_person)
+	if show_body==body.first_person:
+		body.first_person = not show_body
+		body.apply_view_mode()
+	avatar.show()
+	if run.life.hand:
+		run.life.hand.visible = body.first_person and not rowing
+	if rowing:
+		var boat: Canoe = run.skiff.boat
 		body.set_rowing(boat.seat,boat.right_grip,boat.left_grip)
 		body.global_position = boat.seat.global_position
 		body.velocity = Vector3.ZERO
-		var forward: Vector3 = -boat.seat.global_basis.z
+		var forward := -boat.global_basis.z
 		avatar.rotation.y = atan2(-forward.x,-forward.z)
 		body._rowing_pose.set_stroke(boat.rowing_motion())
-		avatar.show()
+	else:
+		body.set_rowing(null)
+	if run.busy() or run.map.voyage.book.visible:
 		return
-	body.set_rowing(null)
-	var external: bool = third and run.duel.kind<0 and not run.skiff.mode and not run.life.hand and run.rest<0
-	if external==body.first_person:
-		body.first_person = not external
-		body.apply_view_mode()
-	avatar.show()
-	if run.busy() or run.map.voyage.book.visible or run.map.voyage.focus>=0 or run.skiff.mode==2:
+	if focus:
+		camera.position = eye()
+		transition = Vector3.ZERO
+		pull = 0.
+		arm_length = 0.
 		return
-	var camera: Camera3D = run.cam
-	if pad:
-		var vec := Vector2(Input.get_joy_axis(pad_id,JOY_AXIS_RIGHT_X),Input.get_joy_axis(pad_id,JOY_AXIS_RIGHT_Y))
-		if vec.length()>.18:
-			camera.rotation.y -= vec.x*dt*2.55
-			camera.rotation.x = clampf(camera.rotation.x-vec.y*dt*1.84,-1.45,1.45)
+	if pad and look.length()>.18:
+		turn(look.limit_length()*Vector2(2.55,1.84)*dt)
 	var speed := Vector2(body.velocity.x,body.velocity.z).length()
-	var facing := camera.rotation.y
-	if speed>.25 and external:
-		facing = atan2(-body.velocity.x,-body.velocity.z)
-	body.camera_rig.rotation.y = camera.rotation.y
-	body.pitch_pivot.rotation.x = camera.rotation.x
-	body.swimming = body.position.y<-.48 and run.skiff.mode==0 and body.velocity.y<=.8
-	body._update_locomotion_animation(speed,body.velocity.y,body.is_on_floor() or run.camp.on_crown or (run.skiff.mode==1 and run.skiff.boat.is_over_deck(body.position)))
-	avatar.rotation.y = lerp_angle(avatar.rotation.y,facing,1.-exp(-dt*14.))
+	if not rowing:
+		var facing := camera.rotation.y
+		if speed>.25 and external and not run.bag.held() and not run.ride:
+			facing = atan2(-body.velocity.x,-body.velocity.z)
+		body.camera_rig.rotation.y = camera.rotation.y
+		body.pitch_pivot.rotation.x = camera.rotation.x
+		body._update_locomotion_animation(speed,body.velocity.y,body.is_on_floor() or run.camp.on_crown or (run.skiff.mode==1 and run.skiff.boat.is_over_deck(body.position)))
+		avatar.rotation.y = lerp_angle(avatar.rotation.y,facing,1.-exp(-dt*14.))
+	_follow(dt,external,rowing,speed)
 	var fade := 0.
 	if external and camera.rotation.x<-.41:
 		for den in run.life.dens:
@@ -133,16 +239,3 @@ func _physics_process(dt: float) -> void:
 		for mesh in occluders:
 			if is_instance_valid(mesh):
 				mesh.transparency = veil
-	if not external:
-		return
-	var eye := body.position+Vector3.UP*1.55
-	var desired := eye+camera.basis.z*3.46+camera.basis.x*.45+Vector3.UP*.46
-	var query := PhysicsRayQueryParameters3D.create(eye,desired)
-	query.exclude = [body.get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit.is_empty():
-		desired = hit.position+hit.normal*.21
-	if desired.distance_to(eye)<1.08:
-		avatar.hide()
-	else:
-		camera.position = desired

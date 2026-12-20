@@ -401,7 +401,7 @@ func _fox_predation_and_templates() -> void:
 			_angler.items[slot_i] = Item.EMPTY
 	_angler.active = -1
 
-	# T-32 (3): Player in alert radius triggers STALK; player kills rabbit -> fox snatches; player race wins -> quest +1
+	# T-32 (3): Player in alert radius triggers STALK; a killing blow counts even if the fox takes the corpse
 	_wildlife._spawn_site(fox, Time.get_ticks_msec())
 	_wildlife._spawn_site(rabbit, Time.get_ticks_msec())
 	fox.root.global_position = Vector3(10.4, 2.9, 1.8)
@@ -414,12 +414,12 @@ func _fox_predation_and_templates() -> void:
 			"T-32 nearby player puts fox into STALK instead of pouncing live rabbit")
 	_wildlife.damage(rab_idx, 10, 1)
 	_coast._publish()
-	_check(rabbit.health == 0 and rabbit.token > 0 and rabbit.player_killed,
-			"player killing rabbit leaves ground rabbit corpse")
+	_check(rabbit.health == 0 and rabbit.token > 0 and rabbit.player_killed and _coast._rabbit_quest_count == 1,
+			"direct kill counts before pickup even when the fox snatches the rabbit")
 	await _until("T-32 stalking fox rushes out and snatches player-killed rabbit corpse",
 			func(): return fox.carried_item == Item.RABBIT and rabbit.token == 0)
 
-	# Competing player E pickup beats fox -> no duplicate + increments player rabbit quest count once
+	# A second direct kill counts once. Winning the pickup race adds nothing.
 	_wildlife._spawn_site(fox, Time.get_ticks_msec())
 	_wildlife._spawn_site(rabbit, Time.get_ticks_msec())
 	fox.root.global_position = Vector3(8.5, 2.9, 1.8)
@@ -433,8 +433,8 @@ func _fox_predation_and_templates() -> void:
 	_coast._send_action(&"loot", player_rab_token)
 	await _pause(0.55)
 	_check(_angler.items.count(Item.RABBIT) == 1 and fox.carried_item == Item.EMPTY
-			and _coast._rabbit_quest_count == 1,
-			"T-32 player beating fox to rabbit corpse prevents duplication and counts 1 direct rabbit kill")
+			and _coast._rabbit_quest_count == 2,
+			"T-32 two direct kills yield exactly two credits regardless of pickup")
 	var slot_rab: int = _angler.items.find(Item.RABBIT)
 	if slot_rab >= 0:
 		_angler.items[slot_rab] = Item.EMPTY

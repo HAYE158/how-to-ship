@@ -61,7 +61,15 @@ func _pad(button: JoyButton) -> void:
 
 
 func _aim(p: Vector3) -> void:
-	game.cam.look_at(p)
+	# A shoulder camera rotates around the player. Aim the ray from the new
+	# shoulder, not from where the camera was before the turn.
+	if game.controls.pull>.99:
+		var pivot: Vector3 = game.controls.eye()
+		for i in 3:
+			game.cam.basis = Basis.looking_at(p-pivot-game.controls.shoulder_offset(game.cam.basis.x))
+		game.cam.rotation.x = clampf(game.cam.rotation.x,-1.5,1.5)
+	else:
+		game.cam.look_at(p)
 	await _frames(3)
 
 

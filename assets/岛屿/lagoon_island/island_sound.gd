@@ -132,11 +132,13 @@ func _sample(key, version: int) -> AudioStreamWAV:
 	cache[tag] = snd
 	return snd
 
-func play_at(key, at: Vector3, db := -4., reach := 5.) -> AudioStreamPlayer3D:
+func play_at(key, at: Vector3, db := -4., reach := 5., repeatable := false) -> AudioStreamPlayer3D:
 	if DisplayServer.get_name()=="headless":
 		return null
-	var index := int(counter.get(key,0))
-	counter[key] = index+1
+	var index := 0
+	if not repeatable:
+		index = int(counter.get(key,0))
+		counter[key] = index+1
 	var speaker := AudioStreamPlayer3D.new()
 	var variants := 4 if (key is String and key in ["pop", "pop_tide"]) else 2
 	speaker.stream = _sample(key,index%variants)

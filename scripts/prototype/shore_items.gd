@@ -12,6 +12,7 @@ enum Id {
 	ROAST_BERRY, ROAST_COCONUT, ROAST_TREE_FRUIT, ROAST_RABBIT, ROAST_SQUIRREL,
 	ROAST_FOX_MEAT, ROAST_BADGER_MEAT, ROAST_LOBSTER, ROAST_FISH,
 	MEAL_FRUIT_BBQ, MEAL_FRUIT_SEAFOOD, MEAL_FRUIT_FEAST, MEAL_MEAT_BBQ,
+	TIDE_CLAW,
 }
 
 const SLOT_COUNT := 8
@@ -35,6 +36,7 @@ const KEYS: Array[StringName] = [
 	&"roast_berry", &"roast_coconut", &"roast_tree_fruit", &"roast_rabbit", &"roast_squirrel",
 	&"roast_fox_meat", &"roast_badger_meat", &"roast_lobster", &"roast_fish",
 	&"meal_fruit_bbq", &"meal_fruit_seafood", &"meal_fruit_feast", &"meal_meat_bbq",
+	&"tide_claw",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
@@ -46,6 +48,7 @@ const LABELS := [
 	"红串浆果", "椰子", "蜜金果", "潮纹珠贝", "月鳍鱼", "潮汐便当", "山林便当", "海陆拼盒", "潮汐之印",
 	"烤浆果", "烤椰子", "烤蜜金果", "烤野兔", "烤松鼠", "烤狐肉", "烤蜜獾肉", "烤龙虾", "烤鱼",
 	"水果烧烤大餐", "水果海鲜大餐", "水果大餐", "肉类烧烤",
+	"洞窟蟹钳",
 ]
 const FOOD := {
 	# 生肉与生虾蟹（工单 07 §07：仅直接恢复饱食度，不直接加血）
@@ -106,6 +109,7 @@ const ROAST := {
 }
 const ROAST_TINT := Color(0.86, 0.56, 0.34, 1.0)
 const MELEE_SCENES: Dictionary[StringName, PackedScene] = {
+	&"tide_claw": preload("res://assets/道具/tide_claw.tscn"),
 	&"butterfly_knife": preload("res://assets/道具/butterfly_knife.tscn"),
 	&"field_knife": preload("res://assets/道具/field_knife.tscn"),
 	&"folding_knife": preload("res://assets/道具/folding_knife.tscn"),
@@ -216,7 +220,7 @@ static func tint_cooked(model: Node3D, item: int) -> void:
 
 
 static func is_long_weapon(key: StringName) -> bool:
-	return key == &"wooden_stick" or key == &"baseball_bat"
+	return key in [&"wooden_stick",&"baseball_bat",&"tide_claw"]
 
 
 static func is_firearm(item: int) -> bool:

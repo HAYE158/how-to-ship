@@ -216,6 +216,7 @@ func _ready() -> void:
 			PackedVector3Array([layout.get_node("Camp").global_position, _cabin_spawn.global_position]),
 			get_node_or_null("../IslandAndSeabed/PalmGrove"))
 	_wildlife.creature_attack.connect(_on_creature_attack)
+	_wildlife.player_killed_rabbit.connect(record_rabbit_guide_kill)
 	_boss_state = CampDefs.BossState.ACTIVE if _wildlife.is_boss_alive() else CampDefs.BossState.IDLE
 	_props.update_camp_visuals(_camp_level, _boss_state, false)
 	var profile := ConfigFile.new()
@@ -1267,8 +1268,6 @@ func _pickup_loot(id: int, angler: Angler, token: int) -> void:
 			_give_item(angler, item)
 	if rod >= 0:
 		angler.rod = rod
-	if _wildlife.is_player_killed_rabbit_loot(token):
-		record_rabbit_guide_kill(1)
 	_wildlife.claim(token, Time.get_ticks_msec())
 	angler.tell("已拾取%s" % Wildlife.describe(group))
 
@@ -2048,8 +2047,10 @@ func get_player_purchased(game_id: String = "") -> Array:
 	return (table.get(key, []) as Array).duplicate()
 
 
-## 兔子向导隐藏任务计数入口（接口预留，本期不发奖励；仅统计玩家直接击杀并拾取的普通野兔）。
+## 兔子向导隐藏任务计数入口（接口预留，本期不发奖励；仅在玩家直接击倒普通野兔时计数）。
 func record_rabbit_guide_kill(amount: int = 1) -> Dictionary:
+	if _mode == Mode.CLIENT:
+		return get_rabbit_guide_quest_progress()
 	if amount > 0:
 		var next_count := int(rabbit_guide_quest_progress.get("count", 0)) + amount
 		var target := int(rabbit_guide_quest_progress.get("target", CampDefs.RABBIT_QUEST_TARGET))

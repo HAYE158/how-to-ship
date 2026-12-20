@@ -32,6 +32,10 @@ var surface_y := .08
 var seal_slot := -1
 var launched_on_shore := true
 var wet_point := Vector3.ZERO
+var cast_id := 0
+var cave_cast := false
+var seal_count := 0
+var foam: Node3D
 
 
 func setup(host) -> void:
@@ -45,6 +49,11 @@ func setup(host) -> void:
 
 
 func reset() -> void:
+	if foam:
+		foam.queue_free()
+		foam = null
+	cave_cast = false
+	seal_count = 0
 	if caught:
 		caught.queue_free()
 		caught = null
@@ -75,6 +84,10 @@ func press(down: bool) -> void:
 
 
 func _launch() -> void:
+	cast_id += 1
+	seal_slot = run.bag.bait.active if run.bag.current_bait()==I.TIDE_SEAL else -1
+	if seal_slot>=0:
+		seal_count = run.bag.bait.counts[seal_slot]
 	launched_on_shore = run.skiff.mode==0
 	var aim := -run.cam.global_basis.z as Vector3
 	pos = actor.position+Vector3.UP*1.47+aim*.48
@@ -85,20 +98,42 @@ func _launch() -> void:
 
 
 # Same local heights and shoreline width as tools/lagoon/grotto.py.
-func water_level(p: Vector3) -> float:
-	var local: float = run.map.flow.surface(p)
-	if local>.08:
-		return local
+func _spring_level(p: Vector3) -> float:
 	var y := -p.z
 	if y>=2. and y<36.7 and p.y>7.:
 		var mid := -30.4+.44*sin((y-2.)*.24)
 		var half := (1.43+.18*sin(.55*y))*(1.-smoothstep(35.,36.7,y))+4.58*smoothstep(15.,25.,y)*(1.-smoothstep(31.,37.,y))
 		if absf(p.x-mid)<=half:
 			return 10.04-.019*maxf(0.,24.-y)
+	return -INF
+
+
+func water_level(p: Vector3) -> float:
+	var local: float = run.map.flow.surface(p)
+	if local>.08:
+		return local
+	var spring := _spring_level(p)
+	if is_finite(spring):
+		return spring
 	var coast := Vector2((p.x+121.)/12.,(p.z+5.)/16.).length()
 	var arch := 1.-smoothstep(.72,1.45,coast)
 	var pool := 1.-smoothstep(2.,5.,Vector2(p.x+122.72,p.z+11.64).length())
 	return arch*maxf(run.map.trails.tide,lerpf(-.2,.04,pool))+.08
+
+
+# Restrict the reward to the first island spring under the carved ceiling.
+func cave_water(p: Vector3) -> bool:
+	if run.map.scene_file_path!="res://assets/岛屿/lagoon_island/main.tscn" or run.map.get_meta("island_id",1)!=1:
+		return false
+	if not p.is_finite() or p.z> -10. or absf(p.y-_spring_level(p))>.06:
+		return false
+	var roof: Dictionary = run.ray(p+Vector3.UP*1.4,p+Vector3.UP*13.)
+	return not roof.is_empty() and roof.normal.y<-.2
+
+
+func _seal_valid() -> bool:
+	var bait = run.bag.bait
+	return seal_slot>=0 and bait.active==seal_slot and bait.items[seal_slot]==I.TIDE_SEAL and seal_count>0 and bait.counts[seal_slot]==seal_count
 
 
 func _impact() -> void:
@@ -108,12 +143,19 @@ func _impact() -> void:
 	var bait: int = run.bag.current_bait()
 	deep = not launched_on_shore and surface_y<2. and run.map.water_zones.depth_at(pos)==WaterZone.Depth.DEEP
 	moon = run.skiff.mode==1 and run.skiff.found and run.skiff.night and run.skiff.boat.position.distance_to(run.skiff.SCHOOL)<5.7 and run.skiff.caught_day!=run.skiff.day
-	if bait==I.TIDE_SEAL:
-		if not run.tides.can_call():
+	if seal_slot>=0 or bait==I.TIDE_SEAL:
+		cave_cast = cave_water(wet_point)
+		if not _seal_valid():
+			run.notice("饵格已变化 · 请重新抛竿")
+			reset()
+			return
+		if not cave_cast and not run.tides.can_call():
 			run.notice("钳将军已现身 · 保留潮汐之印")
 			_reel(false)
 			return
-		seal_slot = run.bag.bait.active
+		if cave_cast:
+			foam = run.claw.boil(self,wet_point)
+			run.sound.play_at("splash_small",wet_point)
 		moon = false
 	elif deep and not moon and bait==0 and run._deep() and run.data.rod and not run.data.pass:
 		reset()
@@ -130,6 +172,12 @@ func _bite() -> void:
 	var bait: int = run.bag.current_bait()
 	if seal_slot>=0:
 		catch_id = 0
+		if cave_cast:
+			caught = run.art.item(self,I.TIDE_CLAW,.74)
+			caught.position = pos-Vector3.UP*.74
+			var eye := Vector3(actor.position.x,caught.position.y,actor.position.z)
+			if caught.position.distance_squared_to(eye)>.001:
+				caught.look_at(eye)
 	elif moon:
 		catch_id = I.MOONFIN
 	elif bait==0:
@@ -149,6 +197,9 @@ func _reel(success: bool) -> void:
 	clock = 0.
 	phase = Phase.REELING if success else Phase.MISSED
 	reel_start = pos
+	if not success and caught:
+		caught.queue_free()
+		caught = null
 	if success and not hooked_den and seal_slot<0:
 		caught = run.art.item(self,catch_id,.33)
 		caught.position = pos
@@ -163,6 +214,10 @@ func _flight(dt: float) -> void:
 	if hit:
 		next = hit.position
 	for den in run.life.dens:
+		# A seal can only resolve on water. Do not enter the wildlife reel
+		# path with the wet point left over from a previous cast.
+		if seal_slot>=0:
+			break
 		if den.guiding or not den.who.visible:
 			continue
 		var center: Vector3 = den.who.position+Vector3.UP*.24
@@ -184,10 +239,19 @@ func _flight(dt: float) -> void:
 		_reel(false)
 
 
-func _land() -> void:
-	var p: Vector3 = run.safe_ground(1.8)
+func _land(expected: int) -> void:
+	if expected!=cast_id or phase!=Phase.REELING:
+		return
+	# Close this cast before emitting events or changing the active bait slot.
+	phase = Phase.IDLE
+	var p: Vector3 = run.safe_ground(1.8) if seal_slot<0 else Vector3.INF
 	if seal_slot>=0:
-		if run.bag.bait.items[seal_slot]==I.TIDE_SEAL and run.tides.call_seal(wet_point):
+		if not _seal_valid() or run.state.write_locked:
+			run.notice("收竿未结算 · 保留潮汐之印")
+		elif cave_cast:
+			if not run.bag.catch_claw(seal_slot):
+				run.notice("无法安放或保存蟹钳 · 已保留潮汐之印")
+		elif run.tides.call_seal(wet_point):
 			run.bag.bait.consume(seal_slot)
 			run.bag.sync()
 		else:
@@ -222,6 +286,8 @@ func update(dt: float) -> void:
 		if absf(height-surface_y)<.24 and actor.position.distance_to(candidate)<actor.position.distance_to(wet_point)+1.62:
 			pos = candidate
 			surface_y = height
+	if foam:
+		run.claw.bubbles(foam,run.elapsed)
 	var u := 0.
 	var pull := 0.
 	match phase:
@@ -242,6 +308,10 @@ func update(dt: float) -> void:
 			pull = .68+.3*sin(clock*22.)
 			if not hooked_den:
 				pos.y = surface_y-.04+sin(clock*16.)*.12
+			if cave_cast and caught:
+				var lift := smoothstep(0.,.34,clock)
+				caught.position = pos-Vector3.UP*(.74-.54*lift)
+				caught.get_child(0).pinch(smoothstep(.13,.4,clock))
 			if clock>=2.8:
 				_reel(false)
 		Phase.REELING,Phase.MISSED:
@@ -249,10 +319,13 @@ func update(dt: float) -> void:
 			var destination: Vector3 = actor.position+Vector3.UP*1.17-run.cam.basis.z*1.41
 			pos = reel_start.lerp(destination,smoothstep(0.,1.,u))+Vector3.UP*sin(u*PI)*1.32
 			if caught:
-				caught.position = pos
+				caught.position = pos-Vector3.UP*(.20 if cave_cast else 0.)
 				caught.rotation.z = sin(clock*23.)*.3
 			if u>=1.:
-				_land()
+				if phase==Phase.REELING:
+					_land(cast_id)
+				else:
+					reset()
 	if run.duel.kind>=0:
 		return
 	var tip := actor.fishing_pose(phase,u,pos if phase!=Phase.IDLE else actor.position-run.cam.basis.z*6.,pull)
@@ -261,7 +334,8 @@ func update(dt: float) -> void:
 	line.phase = phase
 	line.bobber.visible = not caught and not hooked_den
 	line.bobber.position = pos
-	line._solve_line(tip,pos,dt,u,pull)
+	var hook := caught.to_global(Vector3(.015,.55,0)) if cave_cast and caught else pos
+	line._solve_line(tip,hook,dt,u,pull)
 	line._draw_line()
 	if actor.position.distance_to(pos)>33.:
 		reset()
@@ -313,6 +387,11 @@ func _remove(f: Dictionary) -> void:
 func strike(power: int,reach: float) -> bool:
 	if target.is_empty() or target.hp<=0 or not run.in_sight(target.node.position+Vector3.UP*.24,reach,.56):
 		return false
+	damage_catch(target,power)
+	return true
+
+
+func damage_catch(target: Dictionary,power: int) -> void:
 	target.hp = maxi(0,target.hp-power)
 	run.art.splash(self,target.node.position+Vector3.UP*.34,"ffce71",1.9)
 	run.sound.play_at(target.item,target.node.position)
@@ -323,7 +402,6 @@ func strike(power: int,reach: float) -> bool:
 		target.start_roll = target.node.rotation.z
 		target.end_pos = target.start_pos if target.ship else run.effects.landing(target.start_pos,-run.cam.basis.z.slide(Vector3.UP).normalized()*.53)
 		target.clock = 0.
-	return true
 
 
 func _living(dt: float) -> void:

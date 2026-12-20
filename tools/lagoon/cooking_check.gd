@@ -26,6 +26,64 @@ func _stand_at_grill() -> void:
 	await _frames(4)
 
 
+func _check_portions_after_transfers() -> void:
+	var bag = game.bag
+	var meal := Items.Id.MEAL_FRUIT_SEAFOOD
+	var ck = game.camp.cooking
+	bag._swap(Vector2i(0, 3), Vector2i(0, 1), Vector2i(meal, Items.Id.FIELD_KNIFE))
+	await _slot(1)
+	_require(not ck.deliver_to_ticket(1) and bag.held() == meal, "hotbar swap preserves portions")
+	bag.throwing = 0.05
+	bag.release()
+	_require(bag.drops.any(func(d): return d.item == meal), "dish placed on ground")
+	game.state.load_save(game.state.path)
+	game._apply_loaded_state(false, false)
+	await _frames(4)
+	await _stand_at_grill()
+	for drop in bag.drops.duplicate():
+		if drop.item == meal:
+			bag.pick(drop)
+	await _slot(1)
+	_require(bag.held() == meal and not ck.deliver_to_ticket(1), "ground pickup after reload preserves portions")
+	bag._swap(Vector2i(0, 1), Vector2i(0, 3), Vector2i(meal, Items.Id.FIELD_KNIFE))
+	game.state.load_save(game.state.path)
+	game._apply_loaded_state(false, false)
+	await _frames(4)
+	await _stand_at_grill()
+	await _slot(3)
+	_require(bag.held() == meal and not ck.deliver_to_ticket(1), "bag reload preserves portions")
+
+
+func _check_refund_and_legacy() -> void:
+	var ck = game.camp.cooking
+	var bag = game.bag
+	var meal := Items.Id.MEAL_FRUIT_SEAFOOD
+	ck.reset_state(false)
+	ck.spawn_order(0, meal, {"fruit": 1, "seafood": 2})
+	ck.spawn_order(1, meal, {"fruit": 2, "seafood": 1})
+	bag.slots.assign([Items.Id.BERRY, Items.Id.CRAB, Items.Id.ROD, Items.Id.PISTOL])
+	bag.overflow = 0
+	for i in [0, 1]:
+		game.life.equip(i)
+		_require(ck.stage_held_ingredient(), "stage partial order for refund")
+	var before: int = game.state.revision
+	_require(ck.cancel_staging() and game.state.revision == before + 1, "multi-item refund commits exactly once")
+	var snapshot: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(game.state.Store.backup_path(game.state.path)))
+	_require(snapshot.cooking.staged_items.size() == 2 and snapshot.inventory.slots[0] == 0 and snapshot.inventory.slots[1] == 0, "refund backup contains only the staged ingredients")
+	game.state.load_save(game.state.path)
+	game._apply_loaded_state(false, false)
+	_require(ck.staged_items.is_empty() and bag.slots.count(Items.Id.BERRY) == 1 and bag.slots.count(Items.Id.CRAB) == 1, "refund survives reload exactly once")
+	_require(bag.receive(meal, ck.order_at(0).need) and bag.overflow == meal, "extra hand accepts a tagged dish")
+	game.state.load_save(game.state.path)
+	game._apply_loaded_state(false, false)
+	_require(bag.held() == meal and not ck.deliver_to_ticket(1), "extra hand retains portions after reload")
+	bag.slots[0] = 0
+	bag.sync()
+	await _slot(0)
+	_require(bag.overflow == 0 and not ck.deliver_to_ticket(1) and ck.deliver_to_ticket(0), "automatic move to a freed slot retains portions")
+	_require(bag.receive(meal) and ck.deliver_to_ticket(1), "legacy dish without portions remains deliverable by name")
+
+
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	await _boot()
@@ -128,8 +186,16 @@ func _run() -> void:
 	await _key(KEY_E)
 	await _frames(3)
 	_require(ck.ready_meal_id == 0 and game.bag.slots[3] == Items.Id.MEAL_FRUIT_SEAFOOD, "claiming moves meal from grill into inventory")
+	var backup: String = game.state.Store.backup_path(game.state.path)
+	var before_claim: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(backup))
+	_require(before_claim.cooking.ready_meal_id == Items.Id.MEAL_FRUIT_SEAFOOD and not before_claim.inventory.slots.has(float(Items.Id.MEAL_FRUIT_SEAFOOD)), "backup never records one meal both on grill and in bag")
 	await _slot(3)
 	var pts_before: int = game.data.points
+	await _check_portions_after_transfers()
+	await _aim_camp("order1")
+	_require(game.prompt.begins_with("份数不符"), "ticket displays quantity mismatch before delivery")
+	await _key(KEY_E)
+	_require(game.bag.held() == Items.Id.MEAL_FRUIT_SEAFOOD and game.data.points == pts_before and not ck.order_at(1).is_empty(), "same name with different quantities cannot settle the wrong ticket")
 	await _aim_camp("order0")
 	_require(game.prompt.begins_with("交付订单"), "clothesline ticket prompts direct delivery when holding matching feast")
 	await _key(KEY_E)
@@ -209,12 +275,15 @@ func _run() -> void:
 		"eating feast consumes item once and restores large satiety and health"
 	)
 
+	var eaten: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(game.state.path))
+	_require(eaten.inventory.slots[0] == 0 and is_equal_approx(eaten.player_health, game.life.health) and absf(eaten.player_hunger - game.life.hunger) < .35, "consumption and immediate recovery persist together")
+
 	# 11. 20s refill completes empty slot0, and manual order cancel starts 20s cooldown.
 	ck.tick(21.0)
 	_require(not ck.order_at(0).is_empty() and ck.refill_timers[0] == 0.0, "empty order slot refills after 20s")
 	_require(ck.cancel_order(1) and ck.order_at(1).is_empty() and is_equal_approx(ck.refill_timers[1], Cooking.REFILL_SECONDS), "manual order cancel starts 20s refill cooldown")
 
-	# 12. Legacy bento items remain readable, edible, and sellable under schema v6.
+	# 12. Legacy bento items remain readable, edible, and sellable.
 	_require(
 		Items.is_edible(Items.Id.SEA_BOX)
 		and Items.is_edible(Items.Id.LAND_BOX)
@@ -225,9 +294,11 @@ func _run() -> void:
 		"legacy bentos remain edible and sellable"
 	)
 
-	# Clean up dedicated check save file
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://cooking_check_v6.json"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://cooking_check_v6.json.previous"))
+	await _check_refund_and_legacy()
+	# Detach before scene teardown so _exit_tree cannot recreate the fixture.
+	var test_path: String = game.state.path
+	game.state.path = ""
+	game.state.Store.delete_save_files(test_path)
 
 	if is_instance_valid(scene):
 		scene.queue_free()

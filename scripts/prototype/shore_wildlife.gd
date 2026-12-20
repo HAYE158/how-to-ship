@@ -1,5 +1,7 @@
 extends Node3D
 
+## Emitted only on a live rabbit's lethal player hit, independent of loot ownership.
+signal player_killed_rabbit
 signal creature_attack(source: String, target_id: int, position: Vector3, damage: int)
 
 const Items := preload("res://scripts/prototype/shore_items.gd")
@@ -512,6 +514,8 @@ func damage(index: int, amount: int, attacker := 0) -> bool:
 			items.append(Item.CAMP_KEY)
 			_boss_key_issued = true
 		_spawn_loot(site, items)
+		if site.player_killed:
+			player_killed_rabbit.emit()
 	return true
 
 
@@ -1406,15 +1410,6 @@ func loot_in_reach(token: int, feet: Vector3, actor: RID) -> PackedInt32Array:
 	if not get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 		return PackedInt32Array()
 	return site.loot
-
-
-func is_player_killed_rabbit_loot(token: int) -> bool:
-	if _drops.has(token) or _catches.has(token):
-		return false
-	for site in _sites:
-		if site.token == token:
-			return site.item == Item.RABBIT and site.player_killed
-	return false
 
 
 func claim(token: int, now: int) -> void:

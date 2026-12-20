@@ -159,6 +159,17 @@ func damage_hull(amount: float, source := "") -> bool:
 	return false
 
 
+# Incremental repairs must never re-enable a wreck, move the hull or unseat a rower.
+func repair_hull(amount: float) -> float:
+	if sunk or hull<=0. or hull>=max_hull or not is_finite(amount) or amount<=0.:
+		return 0.
+	var previous := hull
+	hull = minf(max_hull,hull+amount)
+	if hull>previous:
+		hull_changed.emit(hull,max_hull,hull-previous,"repair")
+	return hull-previous
+
+
 func restore_hull(reset_pose := false, replica := false) -> void:
 	var was_sunk := sunk
 	var prev := hull

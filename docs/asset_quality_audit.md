@@ -10,17 +10,17 @@
 
 ## 1. 汇总统计
 
-本次共扫描 **45** 个文件（其中正式/单体资产 **40** 个，预览聚合场景 **5** 个；加载失败 **0** 个）。下表面数与问题计数针对非预览资产统计：
+本次共扫描 **46** 个文件（其中正式/单体资产 **41** 个，预览聚合场景 **5** 个；加载失败 **0** 个）。下表面数与问题计数针对非预览资产统计：
 
 | 目录分类 | 文件数（含预览） | 有效资产数 | 累计三角面 | 累计体积 (KB) | 纯原生占位 | 无贴图/低清 | PBR 偏离资产 | 超面数 (>3,000) | 缺少 LOD |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 动物 | 14 | 12 | 32758 | 1339.6 | 0 | 0 | 0 | 1 | 12 |
 | beach_crab | 1 | 1 | 2633 | 136.8 | 0 | 0 | 0 | 0 | 0 |
-| 道具 | 17 | 16 | 13248 | 1107.2 | 0 | 5 | 4 | 0 | 16 |
+| 道具 | 18 | 17 | 15948 | 1107.4 | 0 | 5 | 4 | 0 | 16 |
 | 船 | 5 | 4 | 11146 | 583.9 | 0 | 0 | 0 | 0 | 4 |
 | 角色 | 6 | 5 | 13772 | 496.3 | 0 | 1 | 0 | 0 | 5 |
-| 营地 | 2 | 2 | 3122 | 170.8 | 0 | 0 | 0 | 0 | 2 |
-| **合计** | **45** | **40** | **76679** | **3834.6** | **0** | **6** | **4** | **1** | **39** |
+| 营地 | 2 | 2 | 3122 | 170.5 | 0 | 0 | 0 | 0 | 2 |
+| **合计** | **46** | **41** | **79379** | **3834.5** | **0** | **6** | **4** | **1** | **39** |
 
 ## 2. 全量资产明细
 
@@ -56,6 +56,7 @@
 | 道具 | `assets/道具/rifle.tscn` | 28.3 | 244 | 1 / 0 | 1 | 256x256(firearms_albedo.png) | 无 | PBR偏离, 无LOD |
 | 道具 | `assets/道具/sniper.tscn` | 53.1 | 464 | 2 / 0 | 1 | 256x256(firearms_albedo.png) | 无 | PBR偏离, 无LOD |
 | 道具 | `assets/道具/spring_knife.tscn` | 122.1 | 1336 | 20 / 4 | 3 | — | 无 | 含原生几何, 贴图问题, PBR偏离, 无LOD |
+| 道具 | `assets/道具/tide_claw.tscn` | 0.2 | 2700 | 4 / 0 | 1 | 512x512(melee_weapons_albedo.png) | 有 (visibility_range) | PASS |
 | 道具 | `assets/道具/wood_rod.tscn` | 78.8 | 1888 | 5 / 0 | 1 | 512x512(wood_rod_albedo.png) | 无 | 无LOD |
 | 道具 | `assets/道具/wooden_stick.tscn` | 44.9 | 716 | 10 / 0 | 1 | 512x512(melee_weapons_albedo.png) | 无 | 无LOD |
 | 船 | `assets/船/帆船/sailboat_preview.tscn` | 2.4 | 4208 | 173 / 1 | 2 | 512x512(sailboat_albedo.png) | 无 | 预览场景 |
@@ -69,7 +70,7 @@
 | 角色 | `assets/角色/hand_paddle.tscn` | 50.8 | 916 | 6 / 0 | 2 | 512x512(canoe_wood_albedo.png) | 无 | 无LOD |
 | 角色 | `assets/角色/player.tscn` | 1.2 | 5312 | 1 / 0 | 1 | Shader(dockhand_skin.gdshader) | 无 | 无LOD |
 | 角色 | `assets/角色/rain_vest.tscn` | 51.2 | 1024 | 3 / 0 | 3 | — | 无 | 贴图问题, 无LOD |
-| 营地 | `assets/营地/campfire.tscn` | 12.3 | 1210 | 0 / 16 (+5) | 8 | Shader(campfire_surface.gdshader), Shader(campfire_flame.gdshader) | 无 | 含原生几何, 无LOD |
+| 营地 | `assets/营地/campfire.tscn` | 12.1 | 1210 | 0 / 16 (+5) | 8 | Shader(campfire_surface.gdshader), Shader(campfire_flame.gdshader) | 无 | 含原生几何, 无LOD |
 | 营地 | `assets/营地/respawn_cabin.tscn` | 158.4 | 1912 | 9 / 0 | 1 | 512x512(respawn_cabin_albedo.png) | 无 | 无LOD |
 
 ## 3. 问题分类清单
@@ -166,7 +167,7 @@ _无纯原生几何体占位资产。_
 | 角色 | `assets/角色/hand_paddle.tscn` | 916 | 50.8 | 低面可暂缓，同屏成群时建议 LOD/MultiMesh |
 | 角色 | `assets/角色/player.tscn` | 5312 | 1.2 | 优先减面或补 LOD1（高频/高面） |
 | 角色 | `assets/角色/rain_vest.tscn` | 1024 | 51.2 | 低面可暂缓，同屏成群时建议 LOD/MultiMesh |
-| 营地 | `assets/营地/campfire.tscn` | 1210 | 12.3 | 低面可暂缓，同屏成群时建议 LOD/MultiMesh |
+| 营地 | `assets/营地/campfire.tscn` | 1210 | 12.1 | 低面可暂缓，同屏成群时建议 LOD/MultiMesh |
 | 营地 | `assets/营地/respawn_cabin.tscn` | 1912 | 158.4 | 优先减面或补 LOD1（高频/高面） |
 
 ## 4. 工单 D 整改优先级建议

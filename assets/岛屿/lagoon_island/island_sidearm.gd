@@ -120,13 +120,16 @@ func update(dt: float) -> void:
 	var active: bool = run.bag.held() == Items.Id.PISTOL and run.skiff.mode != 2 and not run.busy() and not run.map.voyage.book.visible
 	var player: Player = run.body
 	_step_camera_recoil(dt)
+	var resting := BASE_FOV
+	if run.duel.preview and run.duel.preview.wide:
+		resting = 88. if run.duel.preview.move_id in ["meteor","pool"] else 79.
 	if not active:
 		cancel_reload()
 		if ads_held:
 			set_ads(false)
 		player.set_firearm_charge_glow(false)
-		if run.skiff.mode != 2 and run.revival <= 0.0:
-			run.cam.fov = lerpf(run.cam.fov, BASE_FOV, minf(1.0, dt * 14.0))
+		if run.revival <= 0.0:
+			run.cam.fov = lerpf(run.cam.fov, resting, minf(1.0, dt * 14.0))
 		if crosshair.visible:
 			crosshair.hide()
 			crosshair.hit_timer = 0.0
@@ -153,7 +156,7 @@ func update(dt: float) -> void:
 	if ads_held and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		set_ads(false)
 
-	var target_fov := BASE_FOV / (config.ads_zoom_levels[0] if not config.ads_zoom_levels.is_empty() else 1.08) if ads_held else BASE_FOV
+	var target_fov := resting / (config.ads_zoom_levels[0] if not config.ads_zoom_levels.is_empty() else 1.08) if ads_held else resting
 	run.cam.fov = lerpf(run.cam.fov, target_fov, minf(1.0, dt * 15.0))
 
 	var speed := player.velocity.slide(Vector3.UP).length()

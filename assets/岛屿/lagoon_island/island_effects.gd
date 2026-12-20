@@ -305,10 +305,10 @@ func tick(dt: float) -> void:
 	for i in range(rolling_clouds.size()-1,-1,-1):
 		var rc := rolling_clouds[i]
 		rc.age += dt
-		var rm: MeshInstance3D = rc.mesh
-		if not is_instance_valid(rm):
+		if not is_instance_valid(rc.mesh):
 			rolling_clouds.remove_at(i)
 			continue
+		var rm: MeshInstance3D = rc.mesh
 		if rc.age < 0.0:
 			rm.hide()
 			continue

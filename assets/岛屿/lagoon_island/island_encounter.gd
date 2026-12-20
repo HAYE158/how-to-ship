@@ -12,6 +12,8 @@ const SHARK_SHALLOW_Z := 50.0
 const SHARK_SHALLOW_REACH_SCALE := 0.58
 const SHARK_SHALLOW_DMG_SCALE := 0.5
 enum Phase { ARRIVAL, TRACK, TELL, STRIKE, OPEN, RECOVER, DEFEATED }
+var preview: Node3D
+var model_rest: Transform3D
 var run
 var art: Art
 var actor: Node3D
@@ -112,6 +114,7 @@ func start_fight(owner_run, which: int) -> void:
 			origin = MOUNTAIN
 			actor = run.tides.transfer(0,self)
 			gait.bind(actor,Art.Items.Id.BADGER_MEAT,1.2,true)
+			model_rest = actor.get_child(0).transform
 		1:
 			actor = run.tides.transfer(1,self)
 			origin = actor.position
@@ -188,6 +191,9 @@ func _next(p: Phase, length: float, label: String) -> void:
 
 
 func clear() -> void:
+	if preview:
+		preview.close()
+		preview = null
 	wash.clear()
 	run._end_cast()
 	for child in get_children():
@@ -210,7 +216,7 @@ func dodge() -> void:
 func hit() -> Vector3:
 	last_hit_crit = false
 	last_hit_armored = false
-	if reload>0. or phase in [Phase.ARRIVAL,Phase.DEFEATED]:
+	if reload>0. or phase in [Phase.ARRIVAL,Phase.DEFEATED] or (preview and preview.finished):
 		return Vector3.INF
 	# Align pistol boss hit cadence (0.20s <= 0.222s pistol fire interval) so rapid shots are never swallowed.
 	reload = .20 if kind!=0 else [.31,.41,.51][maxi(0,run.data.melee)]
@@ -246,14 +252,30 @@ func hit() -> Vector3:
 					contact = point
 	if not hit_target:
 		return Vector3.INF
+	var power: float = ([12.,16.,21.][run.data.melee] if run.data.melee>=0 else 8.) if kind==0 else (11.5 if kind==1 else 8.0)
+	return _resolve_hit(contact,power)
+
+
+func claw_hit(contact: Vector3,power: float) -> void:
+	if phase in [Phase.ARRIVAL,Phase.DEFEATED] or (preview and preview.finished):
+		return
+	last_hit_crit = false
+	last_hit_armored = false
+	strike_mark = .22
+	_resolve_hit(contact,power,false)
+
+
+func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
+	if preview:
+		preview.counter(contact)
+		return contact
 	if kind==1 and phase!=Phase.OPEN:
 		last_hit_armored = true
 		run.sound.play_at("shell",contact,-4.,11.)
 		return contact
-	var power: float = ([12.,16.,21.][run.data.melee] if run.data.melee>=0 else 8.) if kind==0 else (11.5 if kind==1 else 8.0)
 	if last_hit_crit:
 		power *= 1.28 if kind == 1 else 1.30
-	if kind==2 and run.data.charm and run.tide_charge>0.:
+	if can_charge and kind==2 and run.data.charm and run.tide_charge>0.:
 		power *= 1.8
 		run.tide_charge = 0.
 	if kind==0 and phase!=Phase.OPEN:
@@ -526,6 +548,14 @@ func _prepare_shark_strike() -> void:
 
 func tick(dt: float) -> void:
 	if kind<0:
+		return
+	if preview:
+		preview.tick(dt)
+		grace = maxf(0.,grace-dt)
+		cooldown = maxf(0.,cooldown-dt)
+		reload = maxf(0.,reload-dt)
+		flash = maxf(0.,flash-dt)
+		strike_mark = maxf(0.,strike_mark-dt)
 		return
 	clock += dt
 	if phase==Phase.DEFEATED:

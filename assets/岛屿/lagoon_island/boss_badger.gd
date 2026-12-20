@@ -1,0 +1,295 @@
+extends RefCounted
+## Physical distances here are rehearsal defaults only, independent of the 07 fight.
+const UP := Vector3.UP
+const GOAL := 3
+const SPEED := 12.8
+var show
+var d
+var actor: Node3D
+var fx
+var form: Node3D
+var quills: Array[Node3D] = []
+var stars: Array[Node3D] = []
+var spikes: Array[Dictionary] = []
+var heading := Vector3.RIGHT
+var rolling := false
+var bumps := 0
+var legs := 0
+var spin := 0.
+var free_travel := 20.
+var direct := false
+var dust_delay := 0.
+var line: Node3D
+var wall_lock := false
+var mode := ""
+var sequence := 0
+
+
+func start(owner, id: String) -> void:
+	show = owner
+	d = show.duel
+	fx = show.cues
+	actor = d.actor
+	form = actor.get_child(0).get_node("Form")
+	actor.position = d.MOUNTAIN - Vector3.RIGHT*3.9
+	direct = id=="wall"
+	if id in ["wall","bare","ball"]:
+		heading = (show.arena.targets[0]-d.MOUNTAIN).normalized()
+		actor.position = d.MOUNTAIN - heading*3.9
+	actor.rotation.y = atan2(-heading.x,-heading.z)
+	for i in 11:
+		var quill: Node3D = show.run.art.anchor(fx)
+		show.run.art.shape(quill,UP*.32,Vector3(.17,.72,.17),"382637",2)
+		show.run.art.shape(quill,UP*.62,Vector3(.084,.34,.084),"ffca54",2)
+		quills.append(quill)
+	for i in 5:
+		var star: Node3D = show.run.art.anchor(fx)
+		for j in 5:
+			var angle := j*TAU/5.
+			show.run.art.shape(star,UP.rotated(Vector3.BACK,angle)*.085,Vector3(.112,.2,.065),"ffca54",2,angle)
+		star.hide()
+		stars.append(star)
+	if id in ["spike","ball"]:
+		_drop(d.MOUNTAIN+heading*1.22,true)
+	if id == "ball":
+		_drop(d.MOUNTAIN+Vector3(1.,0,3.3),true)
+	rolling = show.half
+	_tell()
+
+
+func _tell() -> void:
+	mode = "tell"
+	show.stage(d.Phase.TELL,1.56 if legs==0 else 1.13,"蜷成一团" if rolling else "刨土 · 瞄准")
+	show.run.sound.play_at("badger",actor.position)
+
+
+func transition() -> void:
+	rolling = true
+	legs = 0
+	bumps = 0
+	spin = 0.
+	free_travel = 20.
+	if is_instance_valid(line):
+		line.hide()
+	_tell()
+
+
+func _drop(pos: Vector3, planted: bool) -> void:
+	sequence += 1
+	var root: Node3D = show.run.art.anchor(fx,pos)
+	var art = show.run.art
+	var tip: Node3D = art.anchor(root)
+	art.shape(tip,UP*.58,Vector3(.39,1.34,.39),"402452",2)
+	art.shape(tip,UP*1.09,Vector3(.151,.58,.151),"d5ff68",2)
+	for i in [-1.,1.]:
+		art.shape(tip,Vector3(.155*i,.37,0),Vector3(.146,.63,.146),"9857af",2,-.45*i)
+	var ring: Node3D = art.circle(root,UP*.08,.52,"c8ef62")
+	var bubbles: Array[Node3D] = []
+	for i in 6:
+		bubbles.append(art.shape(root,Vector3.ZERO,Vector3.ONE*.092,"b6e85e"))
+	spikes.append({"id":sequence,"node":root,"tip":tip,"ring":ring,"bubbles":bubbles,
+		"start":actor.position+UP,"age":1. if planted else 0.,"active":planted,"armed":planted,"inside":false})
+
+
+func _poison(dt: float) -> void:
+	for s in spikes:
+		s.age += dt
+		var p: Vector3 = s.node.position
+		var t := clampf(s.age/.45,0.,1.)
+		s.tip.position = (s.start-p)*(1.-t)+UP*sin(t*PI)*1.23
+		s.tip.rotation.x = TAU*t
+		if t>=1. and not s.active:
+			s.active = true
+			show.run.sound.play_at("crack",p)
+			show.record("落刺",str(s.id),p)
+		s.ring.visible = s.active
+		for i in s.bubbles.size():
+			var v := fmod(s.age*1.32+i*.37,1.)
+			s.bubbles[i].visible = s.active
+			s.bubbles[i].position = Vector3(.34*cos(i*2.),v*.86,.34*sin(i*2.))
+			s.bubbles[i].scale = Vector3.ONE*(.11-.086*v)
+		if not s.active:
+			continue
+		if actor.position.distance_to(p)>2.25:
+			s.armed = true
+		var inside: bool = show.in_disc(p,.52,show.run.body.position)
+		if inside and not s.inside:
+			show.predict("毒刺 · 中毒",p,false)
+		s.inside = inside
+
+
+func clear_spikes() -> void:
+	for s in spikes:
+		s.node.hide()
+		s.node.queue_free()
+	spikes.clear()
+	show.record("清刺","OP")
+
+
+func defeat() -> void:
+	clear_spikes()
+	if is_instance_valid(line):
+		line.hide()
+	mode = "down"
+	show.record("取消","击败")
+	show.stage(d.Phase.DEFEATED,1.24,"模拟击败")
+
+
+func _sweep(travel: Vector3) -> Dictionary:
+	var result: Dictionary = show.arena.sweep(actor.position,travel,rolling)
+	var distance := travel.length()
+	var front: float = 0. if rolling else show.arena.NOSE
+	var reach := 1.12 if rolling else .79
+	for s in spikes:
+		if not s.armed:
+			continue
+		var delta: Vector3 = (s.node.position-actor.position).slide(UP)
+		var along := delta.dot(heading)
+		var h2 := reach*reach - (delta-heading*along).length_squared()
+		if h2<0. or along<0.:
+			continue
+		var hit := maxf(0.,along-sqrt(h2)-front)/distance
+		if hit <= 1. and hit < result.get("fraction",2.):
+			result = {"fraction":hit, "spike":s, "point":s.node.position}
+	return result
+
+
+func _run(dt: float) -> void:
+	var distance := SPEED*dt
+	for n in 5:
+		if distance<.0001:
+			break
+		var a := actor.position
+		var hit := _sweep(heading*distance)
+		var step_len: float = distance*hit.get("fraction",1.)
+		actor.position += heading*step_len
+		distance -= step_len
+		free_travel += step_len
+		spin -= step_len
+		show.swept(a,actor.position,1.12 if rolling else .98,"弹球" if rolling else "冲锋")
+		if hit.is_empty():
+			break
+		var thorn := hit.has("spike")
+		if thorn:
+			hit.spike.node.hide()
+			hit.spike.node.queue_free()
+			spikes.erase(hit.spike)
+		else:
+			actor.position += hit.normal*.064
+			heading = heading.bounce(hit.normal).normalized()
+			if free_travel < .9:
+				continue
+			free_travel = 0.
+		wall_lock = not thorn
+		bumps += 1
+		show.record("碎刺" if thorn else "撞岩",str(bumps),hit.point)
+		show.status = ("碎刺" if thorn else "撞岩") + (" · %d / %d" % [bumps,GOAL] if rolling else " · 眩晕")
+		fx.grains(hit.point+UP*.12,.22,3.5,false,96)
+		show.run.art.splash(fx,hit.point+UP*.26,"ceff78" if thorn else "ffe9a4",3.6)
+		show.run.sound.play_at("crack" if thorn else "thump",hit.point,-1.,14.)
+		if not rolling or bumps>=GOAL:
+			mode = "stun"
+			show.stage(d.Phase.OPEN,2.86,"晕头转向")
+			d.ring.position = actor.position+UP*.09
+			d.ring.scale = Vector3.ONE*1.89
+			return
+	var rel: Vector3 = actor.position-d.MOUNTAIN
+	if rolling:
+		# A gap has no impact. Bank toward an opposite outcrop and roll on.
+		if rel.length()>7.4 and heading.dot(rel)>0. and show.arena.sweep(actor.position,heading*3.,true).is_empty():
+			var next: Vector3 = show.arena.targets[0]
+			for goal: Vector3 in show.arena.targets:
+				if goal.distance_squared_to(actor.position)>next.distance_squared_to(actor.position):
+					next = goal
+			heading = actor.position.direction_to(next)
+			show.record("转向","缺口")
+		actor.rotation.y = atan2(-heading.x,-heading.z)
+	elif (legs==1 and not direct and d.clock>.84) or rel.length()>9.1 or d.clock>=d.span:
+		mode = "skid"
+		_drop(actor.position-heading*2.46,false)
+		show.stage(d.Phase.RECOVER,.65,"急停留刺")
+		show.run.sound.play_at("thump",actor.position)
+
+
+func _pose(dt: float, t: float) -> void:
+	var gait = d.gait
+	var moving := mode=="run"
+	gait.step(dt,gait.State.CHASE if moving else gait.State.IDLE,SPEED if moving else 0.,0.,show.elapsed)
+	var curl := 0.
+	if rolling:
+		curl = smoothstep(.1,.87,t) if mode=="tell" else (1. if moving else 1.-smoothstep(0.,.23,t))
+	var sink := smoothstep(0.,.21,t) if mode in ["stun","down"] else 0.
+	var press := sin(t*PI)*.14 if mode=="tell" else 0.
+	var pitch := spin if moving else lerp_angle(spin,0.,1.-curl)
+	if not rolling:
+		pitch = -.18*press/.14
+	var scale := Vector3(1.+curl*.32,1.+curl*.29-sink*.31-press,1.-curl*.48)
+	var basis := Basis(Vector3.RIGHT,pitch)*Basis.from_scale(scale)
+	var pivot := UP*.76
+	var base: Transform3D = d.model_rest
+	actor.get_child(0).transform = Transform3D(basis,pivot+UP*(curl*.24-sink*.36-press*.37)-basis*pivot)*base
+	form.get_node("ShortTail").rotation.x += .62*press/.14+curl
+	form.get_node("HeadGroup").rotation.x -= curl*1.2 + sink*.36
+	for hip in form.get_node("ShortLegsAndPaws").get_children():
+		var front := "Front" in hip.name
+		var sign_dir := 1. if "Left" in hip.name else -1.
+		hip.rotation.x += (1. if front else -1.)*(curl*1.15-sink*.84)
+		if mode=="tell" and front:
+			hip.rotation.x += sign_dir*.73*sin(show.elapsed*18.)
+		if mode=="stun" and wall_lock and not front:
+			hip.rotation.x += sign_dir*sin(t*48.)*.84*(1.-t)
+	for i in quills.size():
+		var q := quills[i]
+		var k := i/10.
+		var x := sin(i*2.4)*.38
+		q.position = actor.to_global(basis*(Vector3(x,1.13-.19*curl,.87-k*1.22)-pivot)+pivot+UP*(.24*curl-sink*.36-press*.37))
+		q.basis = actor.basis * Basis(Vector3.RIGHT,pitch+.67)*Basis(Vector3.BACK,-x)
+		var grow := smoothstep(k*.58,k*.58+.32,t) if mode=="tell" else 1.
+		q.visible = sink<.89
+		q.scale = Vector3.ONE*(.05+.89*grow*(1.-sink)*(1.-.61*curl))
+	for i in stars.size():
+		var star := stars[i]
+		star.visible = mode=="stun" or (moving and rolling and i<bumps)
+		var a: float = show.elapsed*4.2+i*TAU/stars.size()
+		star.position = actor.position+Vector3(cos(a)*.91,1.72+.13*sin(3*a)+curl*.78,sin(a)*.91)
+		star.quaternion = show.run.cam.quaternion
+
+
+func step(dt: float,t: float) -> void:
+	dust_delay -= dt
+	if mode in ["run","tell","skid"] and dust_delay<=0.:
+		fx.grains(actor.position-heading*.78+UP*.13,.35,1.67,false,27)
+		dust_delay = .13
+	match mode:
+		"tell":
+			var aim: Vector3 = d._flat_player(actor.position)
+			if t<.72:
+				heading = actor.position.direction_to(aim)
+				actor.rotation.y = lerp_angle(actor.rotation.y,atan2(-heading.x,-heading.z),minf(1.,dt*8.))
+				d.lock = aim
+			elif not line:
+				show.record("锁定","弹球" if rolling else "冲锋",d.lock)
+				line = fx.lane(actor.position,heading, minf(8.4,actor.position.distance_to(d.lock)+2.),.92,"ffad37")
+			if t>=1.:
+				line.hide()
+				line.queue_free()
+				line = null
+				legs += 1
+				mode = "run"
+				show.stage(d.Phase.STRIKE,8. if rolling else 1.31,"疯狂弹球" if rolling else "直冲")
+		"run": _run(dt)
+		"skid":
+			actor.rotation.y += dt*3.2*(1.-t)
+			if t>=1.:
+				if legs>=3 or show.pending:
+					show.finish()
+				else:
+					_tell()
+		"stun","down":
+			if mode=="down":
+				actor.rotation.z = smoothstep(0.,.77,t)*1.53
+			if t>=1.:
+				show.finish()
+	if mode!="down":
+		_poison(dt)
+	_pose(dt,clampf(d.clock/d.span,0.,1.))

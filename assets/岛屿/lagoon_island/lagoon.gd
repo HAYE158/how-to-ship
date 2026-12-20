@@ -55,7 +55,6 @@ const ROUTE := [Vector2(47.0, -1.0), Vector2(54.62,6.2), Vector2(51.0,7.5), Vect
 var waypoint := 0
 var trial: CharacterBody3D
 var trial_time := 0.0
-var _water_jump_cd := 0.0
 var frames := 0
 var started := 0
 var last_tick := 0
@@ -65,6 +64,29 @@ var captured := 0
 
 
 var flow := preload("island_flow.gd").new()
+
+func _enter_tree() -> void:
+	# Fullscreen project settings can override the engine's --resolution on Windows.
+	# Only the local verification runner requests these physical (not UI-scaled) sizes.
+	if not OS.has_feature("editor") or DisplayServer.get_name() == "headless":
+		return
+	var args := OS.get_cmdline_user_args()
+	var offscreen := args.has("--verify-offscreen")
+	var target := Vector2i(1920, 1080)
+	if args.has("--verify-720p"):
+		target = Vector2i(1280, 720)
+	elif args.has("--verify-540p"):
+		target = Vector2i(960, 540)
+	elif not offscreen and not args.has("--verify-1080p"):
+		return
+	var window := get_window()
+	if not offscreen and window.size == target:
+		return
+	window.mode = Window.MODE_WINDOWED
+	window.borderless = true
+	window.size = target
+	window.position = Vector2i(-3200, -3200) if offscreen else (DisplayServer.screen_get_size() - target) / 2
+
 
 func _ready() -> void:
 	var foam := _spring()
@@ -422,33 +444,30 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(axis.x,0,axis.y).rotated(Vector3.UP,camera.rotation.y)
 	var pace := campaign.pace() if campaign else (6.7 if Input.is_action_pressed("sprint") else 3.85)
 	_step(walker,(campaign.move_velocity(dir) if campaign else dir * pace),delta,Input.is_action_just_pressed("jump") and (not campaign or campaign.fauna.stun<=0.))
-	camera.position = walker.position + Vector3.UP*(1.62+.026*axis.length()*sin(elapsed*11))
+	if not campaign:
+		camera.position = walker.position + Vector3.UP*(1.62+.026*axis.length()*sin(elapsed*11))
 
 
 func _step(body: CharacterBody3D, vel: Vector3, delta: float, jump: bool) -> void:
 	var previous_y := body.position.y
-	if body == walker:
-		_water_jump_cd = maxf(0.0, _water_jump_cd - delta)
 	var on_boat_deck: bool = campaign != null and body == walker and campaign.skiff.mode == 1
 	var current := Vector3.ZERO if on_boat_deck else flow.current(body.position)
 	if current.length_squared()>.001:
 		vel += current.limit_length(1.45)*.62
 	body.velocity.x = move_toward(body.velocity.x,vel.x,delta*22)
 	body.velocity.z = move_toward(body.velocity.z,vel.z,delta*22)
-	var grounded_jump: bool = body.is_on_floor() or (campaign and campaign.camp.on_crown) or (on_boat_deck and campaign.skiff.boat.is_over_deck(body.position))
-	var in_water_jump: bool = not on_boat_deck and body.position.y <= -0.25 and body.velocity.y <= 1.5 and (body != walker or _water_jump_cd <= 0.0)
-	if jump and (grounded_jump or in_water_jump):
-		body.velocity.y = 6.6 if campaign else 5.5
-		if not grounded_jump and body == walker:
-			_water_jump_cd = 0.35
-	elif body.position.y <= -0.60 and not on_boat_deck:
-		var target_vy := (-0.7 - body.position.y) * 4.0 + 0.24 * sin(elapsed * 2.34)
-		if body.velocity.y <= maxf(1.2, target_vy):
-			body.velocity.y = move_toward(body.velocity.y, target_vy, delta * 22.0)
+	if campaign and body==walker:
+		campaign.water.vertical(delta,jump)
+	elif jump and (body.is_on_floor() or (body.position.y<=-.25 and body.velocity.y<=1.5)):
+		body.velocity.y = 5.5
+	elif body.position.y<=-.6:
+		var target_vy := (-.7-body.position.y)*4.+.24*sin(elapsed*2.34)
+		if body.velocity.y<=maxf(1.2,target_vy):
+			body.velocity.y = move_toward(body.velocity.y,target_vy,delta*22.)
 		else:
-			body.velocity.y -= 15.0 * delta
+			body.velocity.y -= 15.*delta
 	else:
-		body.velocity.y -= 15.0 * delta
+		body.velocity.y -= 15.*delta
 	body.move_and_slide()
 	if campaign and body==walker:
 		campaign.camp.land_on_crown(body,previous_y)

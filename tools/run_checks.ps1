@@ -85,7 +85,10 @@ function Invoke-SingleCheck {
     $sw.Stop()
     $output | Set-Content -LiteralPath $log -Encoding utf8
     $output | Where-Object { $_ -match '^(PASS|FAIL|METRIC)' } | ForEach-Object { Write-Host "    $_" }
-    Add-Result -Name $Name -Passed ($code -eq 0) -Seconds $sw.Elapsed.TotalSeconds -Log $log
+    # Godot can return 0 even after reporting script errors or leaked nodes during cleanup.
+    $diagnostics = @($output -match '^(SCRIPT ERROR|ERROR|WARNING|FAIL):')
+    $diagnostics | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+    Add-Result -Name $Name -Passed ($code -eq 0 -and $diagnostics.Count -eq 0) -Seconds $sw.Elapsed.TotalSeconds -Log $log
 }
 
 function Invoke-LanCheck {
@@ -123,7 +126,9 @@ function Invoke-LanCheck {
     $sw.Stop()
     $hostText = Get-Content -LiteralPath $hostLog -ErrorAction SilentlyContinue
     $guestText = Get-Content -LiteralPath $guestLog -ErrorAction SilentlyContinue
-    $passed = ($hostProc.HasExited -and $guestProc.HasExited -and
+    $diagnostics = @(Select-String -LiteralPath $hostLog, $guestLog, $hostErr, $guestErr -Pattern '^(SCRIPT ERROR|ERROR|WARNING|FAIL):')
+    $diagnostics | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+    $passed = ($hostProc.HasExited -and $guestProc.HasExited -and $diagnostics.Count -eq 0 -and
         $hostProc.ExitCode -eq 0 -and $guestProc.ExitCode -eq 0 -and
         ($hostText -match '^LAN HOST: PASS').Count -gt 0 -and
         ($guestText -match '^LAN GUEST: PASS').Count -gt 0)

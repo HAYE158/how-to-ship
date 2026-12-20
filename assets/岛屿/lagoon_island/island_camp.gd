@@ -277,6 +277,10 @@ func refresh_cooking_visuals() -> void:
 	for child in grill_visuals.get_children():
 		child.queue_free()
 	if fixtures.visible and Features.COOKING_V2:
+		for i in run.bag.claw_rack.size():
+			var hook: Node3D = art.item(grill_visuals,Items.Id.TIDE_CLAW,.31)
+			hook.position = Vector3(-.41+.4*i,-.28,-.38)
+			hook.rotation.z = -.25
 		for i in order_cards.size():
 			var card: Dictionary = order_cards[i]
 			var order: Dictionary = cooking.order_at(i)

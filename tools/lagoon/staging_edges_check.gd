@@ -122,7 +122,8 @@ func _deaths() -> void:
 	_require(game.revival>3.8 and game.fauna.poison==0.,"poison triggers one death during hoist")
 	await _frames(240)
 	_require(game.state.level()==1 and game.data.deaths==1 and game.life.health==100.,"one landing and one respawn")
-	game.body.position = Vector3(.5,-.67,12.)
+	game.body.position = Vector3(10.,-1.86,62.)
+	game.body.velocity = Vector3.ZERO
 	game.life.health = .1
 	game.breath = 0.
 	await _frames(5)

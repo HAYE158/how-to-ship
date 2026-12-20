@@ -106,7 +106,7 @@ func _run() -> void:
 	var raw_r_stats: Dictionary = Items.FOOD[Items.Id.RABBIT]
 	_require(raw_r_stats.health == 0 and is_equal_approx(life.health, 50.) and absf(life.hunger - (20. + raw_r_stats.satiety)) < .35, "raw rabbit restores satiety only with zero direct health")
 
-	# 6. Roast coconut & rabbit and verify both survive a save/reload under schema v6.
+	# 6. Roast coconut & rabbit and verify both survive a save/reload under the current schema.
 	_require(game.bag.receive(Items.Id.COCONUT), "coconut in the bag")
 	var coco_slot: int = game.bag.slots.find(Items.Id.COCONUT)
 	await _slot(coco_slot)
@@ -127,8 +127,8 @@ func _run() -> void:
 		and game.bag.slots[roast_r_slot] == Items.Id.ROAST_RABBIT
 		and game.bag.label(Items.Id.ROAST_COCONUT) == "烤椰子"
 		and game.bag.label(Items.Id.ROAST_RABBIT) == "烤野兔"
-		and game.state.schema_version >= 6,
-		"roasted foods survive save reload under schema v6"
+		and game.state.schema_version == game.State.SCHEMA_VERSION,
+		"roasted foods survive save reload under the current schema"
 	)
 
 	if is_instance_valid(scene):

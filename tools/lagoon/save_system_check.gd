@@ -28,6 +28,7 @@ func _run() -> void:
 	await _test_multi_slot_live_pose_and_boat()
 	await _test_combat_underwater_and_op_guards()
 	await _test_pause_menu_slot_ui_and_delete()
+	_test_protected_targets()
 	if is_instance_valid(scene):
 		scene.queue_free()
 		await _frames(6)
@@ -178,8 +179,39 @@ func _test_combat_underwater_and_op_guards() -> void:
 	game.data.points = 9999
 	_require(not game.save_now(1), "OP mode blocks overwriting formal Slot 1")
 	_require(FileAccess.get_sha256(Store.slot_path(1, TEST_ROOT)) == s1_before, "Slot 1 disk bytes untouched during OP")
+	var index_before := FileAccess.get_sha256(TEST_INDEX)
+	game.save_slot_focus = 1
+	game.menu("slot_detail")
+	_require(game.choices.all(func(row): return row[2] in ["slot_load", "saves"]), "OP only exposes load and back in occupied slot")
+	_require(not game.delete_save_slot(1) and not game.new_game_in_slot(2), "OP blocks delete and reset even when called directly")
+	_require(game.op.active and game.state.path.is_empty() and FileAccess.get_sha256(TEST_INDEX) == index_before and FileAccess.get_sha256(Store.slot_path(1, TEST_ROOT)) == s1_before, "OP slot operations leave index and formal save intact")
 	_require(game.load_save_slot(1), "loading formal Slot 1 exits OP cleanly")
 	_require(not game.op.active and game.data.points == 42, "exited OP and restored real Slot 1 points")
+
+
+func _test_protected_targets() -> void:
+	var target := Store.slot_path(3, TEST_ROOT)
+	var source: String = game.state.path
+	var index_hash := FileAccess.get_sha256(TEST_INDEX)
+	var rev: int = game.state.revision
+	for raw in ["{unreadable", JSON.stringify({"schema_version": State.SCHEMA_VERSION + 1})]:
+		var f := FileAccess.open(target, FileAccess.WRITE)
+		f.store_string(raw)
+		f.close()
+		var digest := FileAccess.get_sha256(target)
+		_require(not game.save_now(3) and FileAccess.get_sha256(target) == digest, "save-as rechecks protected target at write time")
+		_require(game.state.path == source and game.state.revision == rev and FileAccess.get_sha256(TEST_INDEX) == index_hash, "rejected transfer preserves active binding and index")
+	_require(not game.load_save_slot(3) and game.state.write_locked and not game.save_now(3), "explicit slot number cannot bypass current read-only lock")
+	_require(game.load_save_slot(1), "original slot remains playable")
+	State.delete_slot(3, TEST_ROOT)
+	var previous: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(source))
+	previous.schema_version = 6
+	previous.inventory.erase("meal_needs")
+	previous.cooking.erase("batch_need")
+	Store.atomic_write_json(target, previous)
+	_require(game.load_save_slot(3) and game.data.points == 42 and game.save_now(), "v6 snapshot reopens and upgrades without progress loss")
+	var upgraded := State.slot_summary(3, TEST_ROOT)
+	_require(upgraded.schema_version == State.SCHEMA_VERSION and upgraded.points == 42, "next commit persists current schema")
 
 
 func _test_pause_menu_slot_ui_and_delete() -> void:

@@ -9,5 +9,9 @@ const COOKING_V2 := true
 ## HUT_LANDING_V2 (§03): deep sub-bass cabin thud ("hut_land") + non-particle rolling dust spheres.
 const HUT_LANDING_V2 := true
 ## MAP_TELEPORT (§05): player-initiated teleport via map / H / X / F3 / landmark shortcuts.
-## Keep true during testing; set false for public Demo builds (OP mode still overrides).
+## Debug builds may opt out too. Release exports are always view-only outside OP.
 const MAP_TELEPORT := true
+
+
+static func map_teleport_allowed(debug_build: bool) -> bool:
+	return MAP_TELEPORT and debug_build

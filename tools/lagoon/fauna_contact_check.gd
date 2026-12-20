@@ -59,15 +59,20 @@ func _run() -> void:
 
 	# §07: the last injury still delays regen, then regen resumes.
 	fox.aggressor = 0
-	game.body.position = fox.root.position+Vector3(6,0,0)
+	# Six metres east of the first den is deep water. Isolate bite regen on dry land.
+	game.body.position = game.HOME
+	game.body.velocity = Vector3.ZERO
 	await _frames(30)
 	_require(is_equal_approx(life.health,90.),"no regen inside the hurt delay")
 	await _frames(180)
+	_require(not game.water.submerged and game.body.is_on_floor(),"dry recovery after fox contact")
 	_require(life.regen_active and life.health>90.3 and life.health<91.5,"regen resumes after the delay")
 
 	# The bite keeps its own reach: just outside the touch radius it lands alone, once.
 	life.health = 100.
 	life.hurt_clock = life.REGEN_DELAY
+	fox.root.position = fox.home
+	game.body.velocity = Vector3.ZERO
 	fox.aggressor = 1
 	fox.attack_ready_at = 0
 	await _hold(fox,Vector3(.9,0,0),30)

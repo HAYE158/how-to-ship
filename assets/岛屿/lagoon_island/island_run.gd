@@ -51,6 +51,7 @@ var line: MeshInstance3D
 var bobber: Node3D
 var bag := preload("shore_pack.gd").new()
 var angling := preload("island_angling.gd").new()
+var claw := preload("island_claw.gd").new()
 var camp := preload("island_camp.gd").new()
 var speech := ""
 var speech_left := 0.
@@ -74,7 +75,15 @@ var tide_charge := 0.
 signal island_event(kind: StringName, payload: Dictionary)
 var cut := -1.
 var revival := 0.
-var breath := 10.
+var water := preload("island_water.gd").new()
+# Read/write compatibility for the original OP probes. This is kick stamina now.
+var breath: float:
+	get: return water.stamina
+	set(value): water.stamina = clampf(value,0.,water.FULL)
+const REPAIR_DELAY := 8.
+const REPAIR_RATE := 2.
+var repair_wait := REPAIR_DELAY
+var repairing := false
 var elapsed := 0.
 var total := 0.
 var note := ""
@@ -109,9 +118,11 @@ var _ray_exclude: Array[RID] = []
 
 func setup(scene) -> void:
 	map = scene
+	water.run = self
 	focus.run = self
 	life = map.ecology
 	skiff = map.voyage.fishing
+	skiff.boat.hull_changed.connect(_hull_changed)
 	cam = map.camera
 	body = map.walker
 	test = map.has_meta("demo_check")
@@ -122,7 +133,7 @@ func setup(scene) -> void:
 				if FileAccess.file_exists(path + suffix):
 					DirAccess.remove_absolute(path + suffix)
 		state.load_save(path)
-	elif OS.get_cmdline_user_args().has("--fresh"):
+	elif OS.get_cmdline_user_args().has("--fresh") or OS.get_cmdline_user_args().has("--op"):
 		state.load_save("")
 	else:
 		var active_slot := State.Store.load_active_slot(save_index_file)
@@ -177,6 +188,8 @@ func setup(scene) -> void:
 	controls.setup(self)
 	add_child(bag)
 	bag.setup(self,layer)
+	add_child(claw)
+	claw.setup(self)
 	add_child(angling)
 	angling.setup(self)
 	add_child(camp)
@@ -185,11 +198,19 @@ func setup(scene) -> void:
 	tides.setup(self)
 	add_child(fauna)
 	fauna.setup(self)
+	fauna.player_killed_rabbit.connect(record_rabbit_kill)
 	op.setup(self)
 	if OS.get_cmdline_user_args().has("--op"):
 		op.enable()
 	bag.settled.connect(func(id: int,n: int): island_event.emit(&"sale",{"id":id,"gain":n}))
 	_apply_loaded_state(not test, true)
+	if op.active:
+		if OS.get_cmdline_user_args().has("--water-lab"):
+			op.apply("op_water")
+		elif OS.get_cmdline_user_args().has("--claw-lab"):
+			op.apply("op_claw")
+		else:
+			menu("op_studio" if OS.get_cmdline_user_args().has("--boss-lab") else "op")
 
 
 func tone(frequency: int, seconds := .19) -> void:
@@ -232,6 +253,8 @@ func move_velocity(dir: Vector3) -> Vector3:
 		return fauna.slide_dir*5.4*smoothstep(.45,.8,fauna.stun)
 	if burst>0.:
 		return dash_dir*12.4
+	if body.swimming:
+		return dir*(1.95 if water.stamina<water.KICK_COST else 3.85)
 	return dir*pace()
 
 
@@ -246,7 +269,7 @@ func ray(a: Vector3,b: Vector3,layers := 1) -> Dictionary:
 
 
 func in_sight(p: Vector3,reach: float,tolerance: float) -> bool:
-	if body.position.distance_squared_to(p)>reach*reach:
+	if not controls.reachable(p,reach):
 		return false
 	var delta := p-cam.position
 	if delta.dot(-cam.basis.z)<.04:
@@ -257,7 +280,7 @@ func in_sight(p: Vector3,reach: float,tolerance: float) -> bool:
 	return hit.is_empty() or hit.position.distance_squared_to(p)<.32*.32
 
 
-func safe_ground(distance := 1.22) -> Vector3:
+func safe_ground(distance := 1.22, dry := false) -> Vector3:
 	if skiff.mode==1 and not skiff.boat.sunk:
 		var fwd := -cam.basis.z.slide(Vector3.UP).normalized()
 		return skiff.boat.clamp_deck_point(body.position + fwd * minf(distance, 1.15), 0.10)
@@ -265,6 +288,8 @@ func safe_ground(distance := 1.22) -> Vector3:
 	for scale in [1.,.73,.49,.16,0.]:
 		var p: Vector3 = body.position+f*distance*scale
 		var hit := ray(p+Vector3.UP*1.46,p-Vector3.UP*2.4)
+		if dry and hit and hit.position.y<angling.water_level(hit.position):
+			continue
 		if hit and hit.position.y>-.12 and hit.normal.y>.58 and ray(body.position+Vector3.UP*1.23,hit.position+Vector3.UP*.23).is_empty():
 			return hit.position+Vector3.UP*.04
 	return Vector3.INF
@@ -273,6 +298,7 @@ func safe_ground(distance := 1.22) -> Vector3:
 func damage(amount: float, push := Vector3.ZERO) -> void:
 	if revival>0. or burst>0. or page=="end" or (duel.kind>=0 and duel.phase==Duel.Phase.DEFEATED):
 		return
+	repair_wait = REPAIR_DELAY
 	life.hurt()
 	life.health -= amount
 	cooldown_hint = .38
@@ -286,8 +312,13 @@ func talk(words: String) -> void:
 	speech_left = 4.2
 
 
+func record_rabbit_kill() -> void:
+	data.rabbits += 1
+	state.commit()
+
+
 func chat() -> void:
-	if data.rabbits>=10 and not data.gift:
+	if data.rabbits >= Camp.RABBIT_QUEST_TARGET and not data.gift:
 		data.gift = true
 		data.points += 30
 		data.earned += 30
@@ -316,9 +347,9 @@ func floor_at(pos: Vector3) -> float:
 func teleport_enabled() -> bool:
 	if op != null and op.active:
 		return true
-	if map_teleport_override >= 0:
+	if test and map_teleport_override >= 0:
 		return map_teleport_override == 1
-	return Features.MAP_TELEPORT
+	return Features.map_teleport_allowed(OS.is_debug_build())
 
 
 func _teleport(dest: int) -> bool:
@@ -332,6 +363,7 @@ func _teleport(dest: int) -> bool:
 
 
 func travel(dest: int) -> void:
+	claw.clear()
 	if skiff.mode!=0:
 		skiff.leave(not skiff.boat.sunk)
 	map.voyage._end_focus()
@@ -350,7 +382,6 @@ func travel(dest: int) -> void:
 	rest = -1
 	ride = false
 	board.hide()
-	breath = 10.
 	body.position = POSES[dest][0]
 	body.velocity = Vector3.ZERO
 	cam.position = body.position+Vector3.UP*1.62
@@ -365,6 +396,22 @@ func _route() -> void:
 	var need := 10 if data.melee<0 else 0
 	if state.level() and not data.rod:
 		need = 20
+	if op.active and op.last_preset=="op_claw":
+		_goal("洞湖试钓 · 印 ×%d   蟹钳 ×%d"%[bag.bait.counts[0],bag.claw_serial],Vector3.ZERO)
+		return
+	if op.active and op.last_preset in ["op_water","op_rescue"] and not skiff.boat.sunk and duel.kind<0:
+		var look_key := "Back" if controls.pad else "Tab"
+		var use_key := "A" if controls.pad else "E"
+		var kick_key := "右摇杆按下" if controls.pad else "空格"
+		if skiff.mode==2:
+			_goal("划桨环视  ·  %s 起身"%use_key,Vector3.ZERO)
+		elif skiff.mode==1:
+			_goal("%s 切视角  ·  %s 掌舵"%[look_key,use_key],Vector3.ZERO)
+		elif skiff.is_water_climb(body.position):
+			_goal("%s 借力  ·  %s 爬船"%[kick_key,use_key],Vector3.ZERO)
+		else:
+			_goal("%s 蹬水  ·  游回木舟"%kick_key,skiff.boat.position)
+		return
 	var sale := bag.value(bag.overflow)
 	for id in life.slots:
 		sale += bag.value(id)
@@ -420,6 +467,7 @@ func _close() -> void:
 
 
 func menu(which: String, row := 0) -> void:
+	claw.cancel()
 	page = which
 	index = row
 	if not test:
@@ -476,17 +524,19 @@ func menu(which: String, row := 0) -> void:
 			title = "存档槽位 %d%s" % [save_slot_focus, "（当前）" if is_active else ""]
 			subtitle = _format_slot_detail(s_info)
 			choices = []
-			if s_info.corrupted or s_info.future_version:
+			if op.active:
+				if not s_info.corrupted and not s_info.future_version:
+					var action := "读取此存档" if s_info.occupied else "从空槽位开始"
+					choices.append([action, "退出 OP，丢弃测试进度", "slot_load"])
+			elif s_info.corrupted or s_info.future_version:
 				choices.append(["清空并重置此槽位", "清除损坏/不兼容文件并新建", "slot_ask_reset"])
 				choices.append(["删除此槽位文件", "释放为空槽位", "slot_ask_delete"])
 			elif not s_info.occupied:
 				choices.append(["在此槽位新建存档", "重置并开始全新航程", "slot_new"])
-				if not op.active:
-					choices.append(["将当前进度另存到此槽位", "含当前位置、生命、饱食度与木舟", "slot_save_here"])
+				choices.append(["将当前进度另存到此槽位", "含当前位置、生命、饱食度与木舟", "slot_save_here"])
 			else:
 				choices.append(["读取此存档", "热重载世界、位置与木舟状态", "slot_load"])
-				if not op.active:
-					choices.append(["覆盖保存到此槽位", "写入当前实时进度", "slot_save_here"])
+				choices.append(["覆盖保存到此槽位", "写入当前实时进度", "slot_save_here"])
 				choices.append(["重置为全新存档", "二次确认 · 清空此槽位重开", "slot_ask_reset"])
 				choices.append(["删除此存档", "二次确认 · 删除主档与备份", "slot_ask_delete"])
 			choices.append(["返回槽位列表", "", "saves"])
@@ -499,6 +549,19 @@ func menu(which: String, row := 0) -> void:
 				["确认删除槽位 %d" % save_slot_focus if is_del else "确认重置并新开槽位 %d" % save_slot_focus, "立即执行", "slot_exec_confirm"],
 			]
 			index = 0
+		"op_studio":
+			title = "08   /   双 Boss 演出"
+			subtitle = "选招后自动循环，预计命中不扣血  ·  不写入存档"
+			choices = [
+				["山巅蜜獾", "连冲、毒刺与疯狂弹球", "op_badger"],
+				["钳将军", "五种招式与进退场", "op_general"],
+				["洞窟蟹钳 · E1", "洞湖钓取与试挥", "op_claw"],
+				["返回 OP", "其他测试起点", "op_main"],
+			]
+		"op_badger", "op_general":
+			title = "08   /   " + ("山巅蜜獾" if which=="op_badger" else "钳将军")
+			subtitle = "J 重播   L 循环   [ ] 切招   Tab 视角   Esc 选招"
+			choices = op.Rehearsal.choices(which=="op_general")
 		"op":
 			title = "OP 测试模式  /  进度隔离"
 			subtitle = "仅内存生效，不写入主线存档  ·  小键盘 * 开合"
@@ -579,6 +642,7 @@ func capture_live_state() -> void:
 
 
 func _clear_transient_runtime() -> void:
+	claw.clear()
 	if duel.kind >= 0:
 		duel.clear()
 	tides._finish()
@@ -589,7 +653,7 @@ func _clear_transient_runtime() -> void:
 	rest = -1
 	ride = false
 	board.hide()
-	breath = 10.0
+	water.reset()
 	fauna.clear_status()
 	if camp != null:
 		camp.hold = -1.0
@@ -623,6 +687,9 @@ func _clear_transient_runtime() -> void:
 func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 	if not is_boot:
 		_clear_transient_runtime()
+	repair_wait = REPAIR_DELAY
+	repairing = false
+	water.reset()
 	total = data.seconds
 	map.trails.time = state.world_time
 	map.trails._update_day()
@@ -651,6 +718,9 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 		skiff.boat.reset()
 		skiff.last_pos = skiff.MOOR
 	travel(0)
+	if bag.saved_claw_slot>=0 and not bag.overflow:
+		life.equip(bag.saved_claw_slot)
+		bag.sync(false)
 	if state.has_live_pose:
 		if state.player_on_boat and data.boat and not skiff.boat.sunk:
 			skiff.board_onto_deck(skiff.boat.boarding.global_position)
@@ -689,25 +759,23 @@ func save_now(target_slot := -1) -> bool:
 	if not can_save_live_pose():
 		notice("战斗或演出期间无法手动保存，请脱离后再试", 2.4)
 		return false
-	if target_slot > 0:
-		state.slot_index = clampi(target_slot, 1, State.Store.SLOT_COUNT)
-		state.path = State.Store.slot_path(state.slot_index, save_root_dir)
-		state.write_locked = false
-		State.Store.save_active_slot(state.slot_index, save_index_file)
-	elif state.path.is_empty():
+	if target_slot <= 0 and state.path.is_empty():
 		notice("当前为 --fresh 临时试玩，请到存档管理选择槽位另存", 2.6)
 		return false
-	elif state.write_locked:
+	if state.write_locked and (target_slot <= 0 or target_slot == state.slot_index):
 		notice("当前槽位处于只读保护，请先重置或另存至其他槽位", 2.8)
 		return false
 	capture_live_state()
-	var ok := state.commit()
+	var ok := state.save_to_slot(target_slot, save_root_dir) if target_slot > 0 else state.commit()
 	if ok:
+		var indexed := target_slot <= 0 or State.Store.save_active_slot(state.slot_index, save_index_file)
 		tone(760, 0.18)
 		notice("已保存至 槽位 %d  ·  %s" % [maxi(1, state.slot_index), state.saved_at.right(8)], 2.2)
+		if not indexed:
+			notice("已保存至槽位 %d，但未能更新启动槽位" % state.slot_index, 3.0)
 		island_event.emit(&"saved", {"slot": state.slot_index, "revision": state.revision})
 	else:
-		notice("保存失败，请检查磁盘权限", 2.8)
+		notice("未能保存，请检查目标槽位的只读状态和磁盘权限", 2.8)
 	return ok
 
 
@@ -726,9 +794,13 @@ func load_save_slot(slot: int) -> bool:
 
 
 func new_game_in_slot(slot: int) -> bool:
+	if op.active:
+		notice("请先读取槽位退出 OP，再新建或重置存档")
+		return false
 	var target := clampi(slot, 1, State.Store.SLOT_COUNT)
-	op.active = false
-	State.delete_slot(target, save_root_dir)
+	if not State.delete_slot(target, save_root_dir):
+		notice("无法重置槽位，请检查磁盘权限")
+		return false
 	state.reset_defaults()
 	state.slot_index = target
 	state.path = State.Store.slot_path(target, save_root_dir)
@@ -743,9 +815,12 @@ func new_game_in_slot(slot: int) -> bool:
 
 
 func delete_save_slot(slot: int) -> bool:
+	if op.active:
+		notice("请先读取槽位退出 OP，再删除存档")
+		return false
 	var target := clampi(slot, 1, State.Store.SLOT_COUNT)
 	var ok := State.delete_slot(target, save_root_dir)
-	if not op.active and state.slot_index == target:
+	if ok and state.slot_index == target:
 		state.reset_defaults()
 		state.slot_index = target
 		state.path = State.Store.slot_path(target, save_root_dir)
@@ -837,6 +912,32 @@ func _near(at: Vector3, dist: float) -> bool:
 
 func _deep() -> bool:
 	return skiff.boat.position.z>=54. and map.water_zones.depth_at(skiff.boat.position)==WaterZone.Depth.DEEP
+
+
+func _hull_changed(current: float, _maximum: float, delta: float, _source: String) -> void:
+	state.boat_hull = current
+	if delta<0.:
+		repair_wait = REPAIR_DELAY
+		repairing = false
+
+
+func _repair_boat(dt: float) -> void:
+	repairing = false
+	var boat: Canoe = skiff.boat
+	if not data.boat or boat.sunk or boat.hull>=boat.max_hull:
+		return
+	if duel.kind>=0 or revival>0. or fauna.poison>0. or fauna.stun>0. or fauna.engaged():
+		repair_wait = REPAIR_DELAY
+		return
+	if busy() or map.voyage.book.visible or not boat.visible:
+		return
+	if absf(boat.position.y-angling.water_level(boat.position))>.8:
+		return
+	if repair_wait>0.:
+		repair_wait = maxf(0.,repair_wait-dt)
+		return
+	# hull_changed updates the live snapshot. Use the existing save cadence.
+	repairing = boat.repair_hull(REPAIR_RATE*dt)>0. and boat.hull<boat.max_hull
 
 
 func damage_boat(amount: float, source := "") -> bool:
@@ -1028,10 +1129,10 @@ func _shoot_environment(eye: Vector3, dir: Vector3, reach: float, meta: Dictiona
 				var fpos := fruit.global_position
 				var delta := fpos - eye
 				var along := delta.dot(dir)
-				if along < 0.25 or along > reach or along >= best_dist:
+				if along < 0.25 or along > reach+controls.arm_length or along >= best_dist:
 					continue
 				var perp := (delta - dir * along).length()
-				if perp > tol:
+				if perp > tol or not controls.reachable(fpos,reach):
 					continue
 				var wall := ray(eye, fpos)
 				if not wall.is_empty() and wall.position.distance_to(fpos) > 0.85:
@@ -1059,7 +1160,7 @@ func _shoot_environment(eye: Vector3, dir: Vector3, reach: float, meta: Dictiona
 			var dpos: Vector3 = drop.node.global_position + Vector3.UP * 0.14
 			var delta := dpos - eye
 			var along := delta.dot(dir)
-			if along < 0.25 or along > reach:
+			if along < 0.25 or along > reach+controls.arm_length or not controls.reachable(dpos,reach):
 				continue
 			if (delta - dir * along).length() <= 0.34:
 				var wall := ray(eye, dpos)
@@ -1075,7 +1176,7 @@ func _shoot_environment(eye: Vector3, dir: Vector3, reach: float, meta: Dictiona
 		var fire_pt := FIRE + Vector3.UP * 0.45
 		var fdelta := fire_pt - eye
 		var falong := fdelta.dot(dir)
-		if falong > 0.3 and falong <= reach and (fdelta - dir * falong).length() <= 0.65:
+		if falong > 0.3 and controls.reachable(fire_pt,reach) and (fdelta - dir * falong).length() <= 0.65:
 			var wall := ray(eye, fire_pt)
 			if wall.is_empty() or wall.position.distance_to(fire_pt) < 0.9:
 				art.splash(self, fire_pt, "ffaa44", 2.6)
@@ -1123,6 +1224,10 @@ func action(event: InputEvent) -> bool:
 		if k in [KEY_ESCAPE,KEY_M,KEY_Q] or op_key or right:
 			if page=="end":
 				travel(0)
+			elif not op_key and page in ["op_badger","op_general"]:
+				menu("op_studio",int(page=="op_general"))
+			elif not op_key and page=="op_studio":
+				menu("op")
 			elif not op_key and k != KEY_M and page == "slot_confirm":
 				menu("slot_detail")
 			elif not op_key and k != KEY_M and page == "slot_detail":
@@ -1145,6 +1250,8 @@ func action(event: InputEvent) -> bool:
 					choose()
 			elif click and hud.close_area().has_point(event.position):
 				_close()
+		return true
+	if duel.preview and k and duel.preview.input(k):
 		return true
 	if op_key:
 		angling.reset()
@@ -1176,18 +1283,16 @@ func action(event: InputEvent) -> bool:
 			menu("pause")
 		return true
 	if event is InputEventMouseMotion:
-		if skiff.mode==1 or duel.kind>=0:
-			cam.rotation.y -= event.relative.x*.00235
-			cam.rotation.x = clampf(cam.rotation.x-event.relative.y*.00235,-1.5,1.5)
-			return true
-		return false
+		if map.voyage.focus<0 and (test or skiff.mode!=0 or duel.kind>=0 or Input.mouse_mode==Input.MOUSE_MODE_CAPTURED):
+			controls.turn(event.relative*(.00235 if skiff.mode!=0 or duel.kind>=0 else .0025))
+		return true
 	if k==KEY_B and skiff.mode!=2:
 		angling.reset()
 		bag.toggle()
 		return true
-	if k==KEY_TAB and duel.kind<0 and skiff.mode==0:
-		controls.third = not controls.third
-		angling.line._reset_line = true
+	if k==KEY_TAB:
+		if map.voyage.focus<0 and rest<0.:
+			controls.toggle()
 		return true
 	if k==KEY_K and duel.kind<0 and skiff.mode==0:
 		if _near(FIRE,9.) or _near(HUT,5.):
@@ -1254,7 +1359,9 @@ func action(event: InputEvent) -> bool:
 			bag.load_bait()
 		return true
 	if left:
-		if bag.held()==Items.Id.ROD and duel.kind<0:
+		if bag.held()==Items.Id.TIDE_CLAW:
+			claw.press(click)
+		elif bag.held()==Items.Id.ROD and duel.kind<0:
 			angling.press(click)
 		elif click and Items.is_edible(bag.held()):
 			life.eat()
@@ -1296,6 +1403,7 @@ func action(event: InputEvent) -> bool:
 			if angling.phase:
 				angling.reset()
 			elif bag.held() and life.eating<0. and elapsed>=last_strike:
+				claw.cancel()
 				bag.throwing = 0.
 		elif not event.pressed:
 			bag.release()
@@ -1355,7 +1463,8 @@ func _roam(dt: float) -> void:
 func _aimed(who: Node3D, reach: float) -> bool:
 	if not who.visible or not _near(who.position,reach):
 		return false
-	return -cam.basis.z.dot(cam.position.direction_to(who.position+Vector3.UP*.31))>.91
+	var at := who.position+Vector3.UP*.31
+	return -cam.basis.z.dot(cam.position.direction_to(at))>.91 and controls.reachable(at,reach)
 
 
 func _hunt(ranged: bool) -> Vector3:
@@ -1395,9 +1504,14 @@ func _hunt(ranged: bool) -> Vector3:
 			animal = entry
 			nearest = dist
 			contact = point
+	_hit_wildlife(animal,den,site_index,1)
+	return contact
+
+
+func _hit_wildlife(animal: Dictionary,den,site_index: int,power: int) -> void:
 	if animal:
 		sound.play_at(Items.Id.BADGER_MEAT,animal.model.position)
-		animal.hp -= 1
+		animal.hp -= power
 		art.splash(self,animal.model.position+Vector3.UP*.54,"ffca54",1.45)
 		if animal.hp<=0:
 			effects.collapse(animal.model,PackedInt32Array([Items.Id.BADGER_MEAT]),true)
@@ -1413,12 +1527,10 @@ func _hunt(ranged: bool) -> Vector3:
 		den.clock = 33.
 		den.returning = false
 		if den.rabbit:
-			data.rabbits += 1
+			record_rabbit_kill()
 		life.hiding[den] = 33.
-		bag.sync()
 	elif site_index>=0:
 		fauna.tag_animal(site_index)
-	return contact
 
 
 func _upgrade() -> void:
@@ -1522,7 +1634,9 @@ func _begin(which: int) -> void:
 		id = Camp.SHOP_CATALOG[data.melee].item_id if data.melee>=0 else 0
 	if rest>=0:
 		rest = -1
-	var slot: int = life.slots.find(id)
+	if bag.held_claw() and life.selected>=0:
+		id = Items.Id.TIDE_CLAW
+	var slot: int = life.selected if id==Items.Id.TIDE_CLAW else life.slots.find(id)
 	duration = 0.
 	duel.start_fight(self,which)
 	life.equip(slot if id and slot>=0 else -1)
@@ -1568,6 +1682,7 @@ func withdraw() -> void:
 
 
 func die(push := Vector3.ZERO) -> void:
+	claw.clear()
 	if revival>0.:
 		return
 	focus.clear()
@@ -1580,7 +1695,7 @@ func die(push := Vector3.ZERO) -> void:
 	ride = false
 	board.hide()
 	burst = 0.
-	breath = 10.
+	water.reset()
 	_close()
 	fauna.clear_status()
 	if bag.panel.visible:
@@ -1603,7 +1718,12 @@ func die(push := Vector3.ZERO) -> void:
 
 func _physics_process(dt: float) -> void:
 	elapsed += dt
-	tides.tick(dt)
+	if not duel.preview:
+		tides.tick(dt)
+	else:
+		# Tides normally establish the offset baseline before additive effects.
+		cam.h_offset = 0.
+		cam.v_offset = 0.
 	effects.tick(dt)
 	fauna.advance(dt)
 	if not data.pass and page not in ["pause", "saves", "slot_detail", "slot_confirm"]:
@@ -1637,8 +1757,6 @@ func _physics_process(dt: float) -> void:
 		return
 	if skiff.mode==1:
 		moored = true
-		if duel.kind>=0:
-			cam.position += cam.basis.x*duel.turn*sin(duel.lurch*PI/.48)*1.05
 	elif skiff.mode==2:
 		moored = false
 		body.position = skiff.boat.seat.global_position
@@ -1651,8 +1769,10 @@ func _physics_process(dt: float) -> void:
 		speech_left = maxf(0.,speech_left-dt) if _near(BUNNY,5.) else 0.
 	cooldown_hint = maxf(0.,cooldown_hint-dt)
 	bag.tick(dt)
-	sidearm.update(dt)
+	if map.voyage.focus<0:
+		sidearm.update(dt)
 	angling.update(dt)
+	claw.tick(dt)
 	camp.scan(dt)
 	focus.scan()
 	if data.receipt:
@@ -1682,16 +1802,9 @@ func _physics_process(dt: float) -> void:
 			if body.position.y<.06:
 				body.position.y = .06
 				body.velocity.y = 0.
-	if body.position.y<-.54 and skiff.mode==0 and page=="" and revival<=0. and not ride:
-		breath = maxf(0.,breath-dt)
-		if breath<=0.:
-			life.hurt()
-			life.health -= dt*12.5
-			if life.health<=0.:
-				die()
-	else:
-		breath = 10.
-	if body.position.y < -4. and revival<=0.:
+	water.tick(dt)
+	_repair_boat(dt)
+	if body.position.y < -4. and revival<=0. and not body.swimming:
 		travel(0)
 	_route()
 	prompt = _context()

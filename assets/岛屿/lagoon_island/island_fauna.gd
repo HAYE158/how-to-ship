@@ -210,6 +210,13 @@ func _visuals() -> void:
 					tag.hide()
 
 
+func engaged() -> bool:
+	for site in _sites:
+		if site.health>0 and site.aggressor!=0 and site.item in AGGRESSIVE and site.root.is_visible_in_tree():
+			return true
+	return false
+
+
 func advance(dt: float) -> void:
 	now_ms = int(host.elapsed*1000.)
 	if not ready_island:
@@ -271,8 +278,6 @@ func take() -> void:
 func tag_animal(index: int) -> void:
 	var site := _sites[index]
 	damage(index,6 if site.item==Item.FOX_MEAT else 10,1)
-	if site.health==0 and site.item==Item.RABBIT:
-		host.data.rabbits += 1
 	_visuals()
 
 

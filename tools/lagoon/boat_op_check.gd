@@ -42,10 +42,13 @@ func _test_op_isolation_and_presets() -> void:
 	await _frames(6)
 	_require(game.state.level() == 1 and not game.data.boat and game.bag.current_bait() == Items.Id.TIDE_SEAL, "OP preset 2 crab ready")
 
+	game.data.gift = true
+	game.data.rabbits = 10
 	game.op.apply("op_cabin")
 	await _frames(6)
 	_require(game.state.level() == 0 and game.data.key == game.State.Key.HELD and not game.lodge.visible, "OP preset 4 cabin drop ready")
 
+	_require(game.bag.current_bait() == 0 and not game.data.gift and game.data.rabbits == 0 and game.state.path.is_empty(), "switching preset clears seal and test rewards")
 	game.op.apply("op_grill")
 	await _frames(6)
 	_require(game.state.level() == 1 and game.lodge.visible and game.bag.slots.has(Items.Id.CRAB) and game.bag.slots.has(Items.Id.RABBIT), "OP preset 5 grill ingredients ready")
@@ -61,9 +64,12 @@ func _test_op_isolation_and_presets() -> void:
 	await _frames(6)
 	_require(game.data.boat and not game.skiff.boat.sunk and is_equal_approx(game.skiff.boat.hull, 100.0), "OP preset 1 boat unlocked at pier")
 
+	game.bag.receive(Items.Id.MEAL_FRUIT_SEAFOOD, {"fruit": 1, "seafood": 2})
+	game.data.points = 9999
 	game.op.apply("op_reset")
 	await _frames(6)
 	_require(game.op.last_preset == "op_boat" and game.data.boat, "OP reset restores active preset")
+	_require(game.bag.overflow == 0 and game.bag.meal_needs.is_empty() and game.data.points == 40, "reset clears extra hand and restores preset points")
 	game.state.commit()
 	var after_sha := FileAccess.get_sha256(PROBE_SAVE)
 	_require(before_sha == after_sha, "OP mode never writes or pollutes normal save")

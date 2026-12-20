@@ -4,8 +4,10 @@ extends RefCounted
 const Camp := preload("res://scripts/prototype/camp_defs.gd")
 const Store := preload("res://scripts/save/save_store.gd")
 ## 6: Work Order 07 §06 full single-roast + grill order flow adds item ids 46..57 and state.cooking.
-## Earlier saves (v1..v5) load as is with empty cooking state and upgrade to v6 on the next commit.
-const SCHEMA_VERSION := 6
+## 7: preserve portions on the grill, in the bag and on the ground. Older meals have no portion tag.
+## 8: tide claw serials follow equipment between slots, the world and the grill.
+const SCHEMA_VERSION := 8
+const Items := preload("res://scripts/prototype/shore_items.gd")
 const FILE := "user://coconut_bay_v3.json"
 const LEGACY := "user://coconut_bay_v2.json"
 const DEFAULT_PROOF := Vector3(38.6, 1.0, 3.45)
@@ -118,12 +120,50 @@ static func _validate_payload(content: Dictionary) -> bool:
 			return false
 		if int(inv.get("active", -2)) not in range(-1, 6):
 			return false
+		if not _valid_equipment(inv):
+			return false
 	return true
+
+
+static func _valid_equipment(inv: Dictionary) -> bool:
+	var serials = inv.get("claws",{})
+	var rack = inv.get("claw_rack",[])
+	var last = inv.get("claw_serial",0)
+	if serials is not Dictionary or rack is not Array or rack.size()>3 or inv.get("dropped",[]) is not Array:
+		return false
+	if typeof(last) not in [TYPE_FLOAT,TYPE_INT] or last<0 or int(last)!=last:
+		return false
+	var all: Array = rack.duplicate()
+	var count := 0
+	for i in range(-1,4):
+		var id = inv.get("overflow",0) if i<0 else inv.slots[i]
+		if typeof(id) not in [TYPE_INT,TYPE_FLOAT] or id<0 or id>=Items.KEYS.size() or int(id)!=id:
+			return false
+		if id==Items.Id.TIDE_CLAW:
+			count += 1
+			all.append(serials.get(str(i),0))
+	var held = inv.get("held_claw",0)
+	if typeof(held) not in [TYPE_FLOAT,TYPE_INT] or (held and not serials.values().has(held)):
+		return false
+	if count!=serials.size() or inv.bait.has(Items.Id.TIDE_CLAW):
+		return false
+	for row in inv.get("dropped",[]):
+		if row is not Array or row.size()<4 or typeof(row[0]) not in [TYPE_INT,TYPE_FLOAT] or row[0]<1 or row[0]>=Items.KEYS.size() or int(row[0])!=row[0]:
+			return false
+		if row[0]==Items.Id.TIDE_CLAW:
+			all.append(row[5] if row.size()>5 else 0)
+	var seen := {}
+	for uid in all:
+		if typeof(uid) not in [TYPE_INT,TYPE_FLOAT] or uid<1 or uid>last or int(uid)!=uid or seen.has(int(uid)):
+			return false
+		seen[int(uid)] = true
+	# Claws cannot be consumed or sold. Every issued serial must have one owner.
+	return seen.size()==int(last)
 
 
 static func _legacy_candidates_for(location: String, legacy: String, slot := 0) -> Array[String]:
 	var out: Array[String] = []
-	if slot == 1:
+	if slot == 1 and location == Store.slot_path(1):
 		out.append_array([
 			FILE, Store.backup_path(FILE),
 			LEGACY, Store.backup_path(LEGACY),
@@ -220,7 +260,8 @@ static func slot_summary(slot: int, root_dir := Store.WORLDS_DIR) -> Dictionary:
 	var legacy_list := _legacy_candidates_for(p, LEGACY, clamped)
 	var res := Store.read_json_with_fallback(p, _validate_payload, SCHEMA_VERSION, legacy_list)
 	var status: int = int(res.status)
-	var content: Dictionary = res.data as Dictionary if res.data is Dictionary else {}
+	# Future versions may use different types even for familiar keys.
+	var content: Dictionary = {} if status == Store.LoadStatus.FUTURE_VERSION else res.data
 	var occupied := status != Store.LoadStatus.EMPTY
 	return {
 		"slot": clamped,
@@ -262,14 +303,22 @@ func commit() -> bool:
 	if write_locked:
 		io_issue = true
 		return false
-	revision += 1
-	saved_at = Store.now_timestamp()
-	schema_version = SCHEMA_VERSION
-	var save := data.duplicate()
-	save["schema_version"] = schema_version
-	save["world_id"] = Store.slot_id(slot_index) if slot_index > 0 else "custom"
-	save["revision"] = revision
-	save["saved_at"] = saved_at
+	return _write_snapshot(path, slot_index, using_backup)
+
+
+func save_to_slot(slot: int, root_dir := Store.WORLDS_DIR) -> bool:
+	# A menu summary may be stale. Recheck the destination and use its backup policy.
+	if slot < 1 or slot > Store.SLOT_COUNT:
+		return false
+	var target := slot_summary(slot, root_dir)
+	if target.corrupted or target.future_version or (write_locked and target.path == path):
+		return false
+	return _write_snapshot(target.path, slot, target.using_backup)
+
+
+func _write_snapshot(destination: String, slot: int, preserve_backup: bool) -> bool:
+	var world_id := Store.slot_id(slot) if slot > 0 else "custom"
+	var save := Store.make_world_envelope(world_id, SCHEMA_VERSION, revision + 1, data)
 	save["inventory"] = inventory
 	save["cooking"] = cooking
 	save["crab_won"] = crab_won
@@ -288,9 +337,15 @@ func commit() -> bool:
 	save["has_boat_pose"] = has_boat_pose
 	save["boat_pos"] = [boat_pos.x, boat_pos.y, boat_pos.z]
 	save["boat_yaw"] = boat_yaw
-	var res := Store.atomic_write_json(path, save, using_backup)
+	var res := Store.atomic_write_json(destination, save, preserve_backup)
 	io_issue = not bool(res.ok)
 	if not io_issue:
+		path = destination
+		slot_index = slot
+		revision = save.revision
+		saved_at = save.saved_at
+		schema_version = SCHEMA_VERSION
+		write_locked = false
 		using_backup = false
 		load_status = Store.LoadStatus.OK
 		load_error = ""

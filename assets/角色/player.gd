@@ -100,6 +100,9 @@ var _carry_lift := 0.0
 var _carry_step := 0.0
 var _eat_ratio := -1.0
 var _folding_left_hand := 0.0
+var claw_stream := false
+var _claw_lift := 0.
+var _claw_clock := 0.
 var _attack_elapsed := -1.0
 var _attack_visual_elapsed := -1.0
 var _attack_aim := Vector3.FORWARD
@@ -121,9 +124,10 @@ var _view_motion_offset := Vector3.ZERO
 var _view_motion_rot := Vector3.ZERO
 var _body_shadow_modes: Dictionary[GeometryInstance3D, int] = {}
 var _fishing_aim := Vector3.ZERO
-var _world_arms := FishingArms.new()
+# Offline scene inspection never attaches the skeleton modifiers.
+@onready var _world_arms := FishingArms.new()
 var _view_arms: FishingViewmodel
-var _rowing_pose := RowingPose.new()
+@onready var _rowing_pose := RowingPose.new()
 var _rowing_seat: Marker3D
 var _rowing_right: Marker3D
 var _rowing_left: Marker3D
@@ -292,9 +296,7 @@ func _update_vertical_movement(delta: float, jump_pressed: bool) -> void:
 	var depth: float = water_depth_at.call(global_position) if water_depth_at.is_valid() else -INF
 	swimming = depth > SWIM_ENTRY_DEPTH
 	_water_jump_remaining = move_toward(_water_jump_remaining, 0.0, delta)
-	_brace_clock += delta
-	if is_on_floor() or (swimming and depth >= SWIM_FLOAT_DEPTH - 0.05 and velocity.y <= 0.0):
-		_used_brace_entities.clear()
+	advance_braces(delta,is_on_floor() or (swimming and depth >= SWIM_FLOAT_DEPTH - 0.05 and velocity.y <= 0.0))
 	if swimming:
 		var buoyancy := _gravity * minf(depth / SWIM_FLOAT_DEPTH, 1.8)
 		velocity.y += (buoyancy - _gravity - velocity.y * 1.8) * delta
@@ -312,7 +314,21 @@ func _update_vertical_movement(delta: float, jump_pressed: bool) -> void:
 		_water_jump_remaining = WATER_JUMP_COOLDOWN
 
 
-func _try_brace_jump(depth: float) -> bool:
+# The island controller drives external players, so it also advances the same
+# per-airtime and per-collider gates used in the networked shore scene.
+func advance_braces(delta: float, supported: bool) -> void:
+	_brace_clock += delta
+	if supported:
+		_used_brace_entities.clear()
+
+
+func try_boat_brace(depth: float, boat: Canoe) -> bool:
+	if boat.sunk or not boat.visible:
+		return false
+	return _try_brace_jump(depth,boat)
+
+
+func _try_brace_jump(depth: float, boat: Canoe = null) -> bool:
 	if _brace_probe == null or _brace_clock < _brace_ready_at - 0.0001:
 		return false
 	var excluded: Array[RID] = [get_rid()]
@@ -326,7 +342,11 @@ func _try_brace_jump(depth: float) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _brace_probe
 	query.transform = _body_shape.global_transform
-	query.collision_mask = BRACE_LAYERS
+	query.collision_mask = Canoe.HULL_LAYER if boat else BRACE_LAYERS
+	if boat:
+		# 在没顶位置，手仍能向上够到水线边的船舷。沿用同一船体 RID 与腾空冷却。
+		query.transform.origin.y += clampf(depth-1.02,0.,.94)
+		query.margin = .25
 	var space := get_world_3d().direct_space_state
 	for attempt in range(8):
 		query.exclude = excluded
@@ -334,10 +354,19 @@ func _try_brace_jump(depth: float) -> bool:
 		if contact.is_empty():
 			return false
 		var body: RID = contact["rid"]
+		if boat and body!=boat.get_rid():
+			excluded.append(body)
+			continue
 		if contact["normal"].y < -0.82:
 			# 顶到船底不能借力，也不能用它遮住旁边的其他实体。
 			excluded.append(body)
 			continue
+		if boat:
+			var from := global_position + Vector3.UP*clampf(depth+.15,.62,1.68)
+			var to: Vector3 = contact["point"]
+			var wall := PhysicsRayQueryParameters3D.create(from,to,1,[get_rid()])
+			if not space.intersect_ray(wall).is_empty():
+				return false
 		_used_brace_entities.append(body)
 		_brace_entity_ready[body] = _brace_clock + BRACE_ENTITY_COOLDOWN
 		_brace_ready_at = _brace_clock + BRACE_GLOBAL_COOLDOWN
@@ -350,6 +379,9 @@ func _try_brace_jump(depth: float) -> bool:
 func _process(delta: float) -> void:
 	if _view_arms != null:
 		_view_arms.set_palette(avatar.skin_color, avatar.outfit_color)
+	if _held_item==&"tide_claw":
+		_claw_lift = move_toward(_claw_lift,1. if claw_stream else 0.,delta*8.)
+		_claw_clock += delta
 	_update_view_feel(delta)
 	_update_melee_trail(delta, false)
 	if drowned:
@@ -720,6 +752,15 @@ func _pose_melee() -> void:
 	_melee_grip = Vector3(0.39, 0.69, -0.055).lerp(Vector3(0.39, 1.04, -0.48), lift)
 	_melee_grip += hand_swing * 0.7
 	var ready_basis := MeleeAttack.ready_basis(long_weapon)
+	if _held_item==&"tide_claw":
+		var extend := smoothstep(0.,1.,_claw_lift)
+		var squeeze := (.5+.31*sin(_claw_clock*22.))*extend
+		_hand_item.pinch(squeeze)
+		if _view_item:
+			_view_item.pinch(squeeze)
+		var upright := Vector3(.16,.88,-.42)
+		ready_basis = MeleeAttack.weapon_basis(upright.lerp(Vector3(-.18,.14,-1.),extend))
+		_melee_grip = _melee_grip.lerp(Vector3(.34,1.28,-.56),extend)
 	var mount := _melee_mount
 	if folding:
 		# 左手松开后再将刃口转到内侧，展开时双手不会挡住刀片。
@@ -757,7 +798,16 @@ func _pose_melee_model(model: Node3D, grip: Transform3D, deploy: float) -> void:
 	model.transform = grip
 
 
+func claw_tip() -> Vector3:
+	var model := _view_item if first_person else _hand_item
+	if _held_item==&"tide_claw" and model:
+		return model.to_global(Vector3(.0,.56,0.))
+	return global_position+Vector3.UP*1.27
+
+
 func _melee_ready_view_grip(long_weapon: bool) -> Vector3:
+	if _held_item==&"tide_claw":
+		return Vector3(.37,-.34,-.82).lerp(Vector3(.34,-.29,-.61),smoothstep(0.,1.,_claw_lift))
 	return Vector3(0.46, -0.34, -0.83) if long_weapon else Vector3(0.40, -0.27, -0.65)
 
 
@@ -819,8 +869,12 @@ func _pose_melee_attack(progress: float) -> void:
 		return
 	var long_weapon := Items.is_long_weapon(_held_item)
 	var ready := Transform3D(MeleeAttack.ready_basis(long_weapon), _melee_ready_view_grip(long_weapon))
+	if _held_item==&"tide_claw":
+		ready.basis = MeleeAttack.weapon_basis(Vector3(.16,.88,-.42))
 	var pose := camera.global_transform.affine_inverse() * attack_pose
-	if long_weapon:
+	if _held_item==&"tide_claw":
+		pose = MeleeAttack.world_pose(_held_item,Vector3.DOWN*1.62,Vector3.FORWARD,progress)
+	elif long_weapon:
 		var peak := MeleeAttack.SWING_WINDUP_END
 		var contact_window := MeleeAttack.hit_window(_held_item)
 		var shoulder := smoothstep(0.08, peak, progress) * (1.0 - smoothstep(peak, contact_window.x, progress))
