@@ -182,7 +182,26 @@ func _battle(which: int) -> void:
 	for i in 2460:
 		if fight.kind<0:
 			break
-		if fight.phase==fight.Phase.TELL and fight.clock>.95 and fight.cooldown<=0.:
+		var dodge_now: bool = which==2 and fight.phase==fight.Phase.TELL and fight.clock>.95
+		if which<2 and fight.combat:
+			var mode: String = fight.combat.player.mode
+			dodge_now = mode in ["tell","side","falling","lift"] and fight.span-fight.clock<.12
+			var gap: float = (fight.actor.position-game.body.position).slide(Vector3.UP).length()
+			if fight.phase==fight.Phase.OPEN:
+				var target: Vector3 = fight.actor.position+Vector3.UP*(.8 if which==0 else 1.27)
+				game.cam.look_at(target)
+				if which==0 and gap>2.8:
+					Input.action_press("move_forward")
+				else:
+					Input.action_release("move_forward")
+				if which==1 and gap<2.3:
+					Input.action_press("move_back")
+				else:
+					Input.action_release("move_back")
+			else:
+				Input.action_release("move_forward")
+				Input.action_release("move_back")
+		if dodge_now and fight.cooldown<=0.:
 			await _key(KEY_CTRL)
 		if fight.phase==fight.Phase.OPEN and fight.reload<=0. and game.elapsed>game.last_strike:
 			game.cam.look_at(fight.actor.position+Vector3.UP*(.8 if which==0 else 1.1))
@@ -190,6 +209,8 @@ func _battle(which: int) -> void:
 		if fight.phase==fight.Phase.TELL and fight.clock>.78:
 			await _show(["summit","crab","shark"][which])
 		await physics_frame
+	Input.action_release("move_forward")
+	Input.action_release("move_back")
 	_require(fight.kind<0 and game.revival==0.,"boss %d victory"%which)
 
 
@@ -310,7 +331,9 @@ func _run() -> void:
 	await _bite()
 	await _frames(77)
 	await _show("summoned")
-	await _frames(47)
+	for i in 720:
+		if game.duel.kind==1: break
+		await physics_frame
 	_require(not game.bag.current_bait(),"consumed on success")
 	await _battle(1)
 	_require(ledger.boat and ledger.receipt and not ledger.pass,"first boat and proof")

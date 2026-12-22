@@ -329,9 +329,13 @@ func _check_fox() -> void:
 		rabbit.root.global_position = Vector3(12.0, 2.9, 1.6)
 		rabbit.generation += 1
 		_coast._publish()
+	var apex := [0.]
 	await _until("T-32 fox pounces live rabbit into MouthSocket on both peers", func():
+		if fox.motion == _coast._wildlife.Motion.POUNCE:
+			apex[0] = maxf(apex[0],fox.root.global_position.y-2.9)
 		return (fox.carried_item == Item.RABBIT and fox.animator != null
 				and fox.animator.carried_visual != null and rabbit.health == 0 and rabbit.token == 0))
+	_check(apex[0]>=4. and apex[0]<=5.,"08 host and replica show one real 4-5 m fox arc, rise="+str(apex[0]))
 	await _meet(&"fox_pounced_rabbit")
 
 	# T-32 (2): Nonlethal strike while carrying keeps rabbit in mouth and triggers chase

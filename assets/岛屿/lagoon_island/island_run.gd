@@ -4,7 +4,6 @@ const Features := preload("island_features.gd")
 const State := preload("island_state.gd")
 const Art := preload("island_art.gd")
 const Duel := preload("island_encounter.gd")
-const Motion := preload("res://scripts/prototype/wildlife_motion.gd")
 const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const HUD := preload("island_hud.gd")
 const Items := Art.Items
@@ -46,7 +45,7 @@ var copter: Node3D
 var key_model: Node3D
 var token: Node3D
 var board: Node3D
-var animals: Array[Dictionary] = []
+
 var rod: MeshInstance3D
 var line: MeshInstance3D
 var bobber: Node3D
@@ -54,6 +53,7 @@ var bag := preload("shore_pack.gd").new()
 var angling := preload("island_angling.gd").new()
 var claw := preload("island_claw.gd").new()
 var camp := preload("island_camp.gd").new()
+var food := preload("food_effects.gd").new()
 var lore := preload("island_lore.gd").new()
 var speech := ""
 var speech_left := 0.
@@ -61,6 +61,7 @@ var _opening_said := false
 var _smith_note := ""
 var _guide_note := ""
 var fauna := preload("island_fauna.gd").new()
+var feedback := preload("damage_feedback.gd").new()
 var tides := preload("island_tides.gd").new()
 var dash_dir := Vector3.ZERO
 var seat_cam := Vector3.ZERO
@@ -208,10 +209,14 @@ func setup(scene) -> void:
 			map.voyage.book.sync_owned(state.lore)
 			if idx == 1:
 				tone(710, 0.16)
-				notice("抵达北坡观景台 · 收录《北岭望海图》（关闭后按 V 眺望）", 3.0)
+				notice("抵达北坡观景台 · 收录《北岭望海图》（关闭后按 Tab 眺望）", 3.0)
 	add_child(tides)
 	tides.setup(self)
 	add_child(fauna)
+	add_child(food)
+	food.setup(self)
+	add_child(feedback)
+	feedback.setup(self)
 	fauna.setup(self)
 	fauna.player_killed_rabbit.connect(record_rabbit_kill)
 	op.setup(self)
@@ -220,7 +225,15 @@ func setup(scene) -> void:
 	bag.settled.connect(func(id: int,n: int): island_event.emit(&"sale",{"id":id,"gain":n}))
 	_apply_loaded_state(not test, true)
 	if op.active:
-		if OS.get_cmdline_user_args().has("--water-lab"):
+		if OS.get_cmdline_user_args().has("--combat-lab"):
+			menu("op_grp_combat")
+		elif OS.get_cmdline_user_args().has("--danger-lab"):
+			menu("op_grp_danger")
+		elif OS.get_cmdline_user_args().has("--grill-lab"):
+			op.apply("op_free_grill")
+		elif OS.get_cmdline_user_args().has("--heat-lab"):
+			op.apply("op_heat")
+		elif OS.get_cmdline_user_args().has("--water-lab"):
 			op.apply("op_water")
 		elif OS.get_cmdline_user_args().has("--claw-lab"):
 			op.apply("op_claw")
@@ -310,12 +323,22 @@ func safe_ground(distance := 1.22, dry := false) -> Vector3:
 	return Vector3.INF
 
 
-func damage(amount: float, push := Vector3.ZERO) -> void:
+# Each caller resolves its own dodge, invulnerability and audio before/after this transition.
+func lose_health(amount: float, source: StringName, direction := Vector3.ZERO) -> void:
+	var before: float = life.health
+	var after := maxf(0.,before-amount)
+	if after>=before or revival>0.:
+		return
+	life.hurt()
+	life.health = after
+	island_event.emit(&"health_lost",{"before":before,"after":after,"source":source,"direction":direction})
+
+
+func damage(amount: float, push := Vector3.ZERO, source: StringName = &"impact") -> void:
 	if revival>0. or burst>0. or page=="end" or (duel.kind>=0 and duel.phase==Duel.Phase.DEFEATED):
 		return
 	repair_wait = REPAIR_DELAY
-	life.hurt()
-	life.health -= amount
+	lose_health(amount,source,push)
 	cooldown_hint = .38
 	sound.play_at("player",body.position+Vector3.UP)
 	if life.health<=0.:
@@ -369,11 +392,11 @@ func guide_sellable_entries() -> Array[Dictionary]:
 		var id: int = life.slots[i]
 		var gain: int = bag.value(id)
 		if id > 0 and gain > 0:
-			out.append({"slot": i, "id": id, "gain": gain, "label": "%s（格 %d）" % [bag.label(id), i + 1], "feast": Items.is_feast(id)})
+			out.append({"slot": i, "id": id, "gain": gain, "label": "%s（格 %d）" % [bag.Heat.label(id,bag.heat_at(i)), i + 1], "feast": Items.is_feast(id)})
 	if bag.overflow > 0:
 		var ogain: int = bag.value(bag.overflow)
 		if ogain > 0:
-			out.append({"slot": -1, "id": bag.overflow, "gain": ogain, "label": "%s（临时手持）" % bag.label(bag.overflow), "feast": Items.is_feast(bag.overflow)})
+			out.append({"slot": -1, "id": bag.overflow, "gain": ogain, "label": "%s（临时手持）" % bag.held_label(), "feast": Items.is_feast(bag.overflow)})
 	return out
 
 
@@ -386,9 +409,10 @@ func deliver_guide_slot(slot_idx: int) -> bool:
 	var gain: int = bag.value(id)
 	if id <= 0 or gain <= 0:
 		return false
-	var sold_name: String = bag.label(id)
+	var sold_name := bag.Heat.label(id,bag.heat_at(slot_idx))
 	var is_feast_item: bool = Items.is_feast(id)
 	bag.meal_needs.erase(str(slot_idx))
+	bag.heat.erase(str(slot_idx))
 	if slot_idx == -1:
 		bag.overflow = 0
 		if life.selected < 0:
@@ -428,6 +452,7 @@ func deliver_guide_all() -> int:
 		var id: int = int(e.id)
 		var gain: int = int(e.gain)
 		bag.meal_needs.erase(str(s))
+		bag.heat.erase(str(s))
 		if s == -1:
 			bag.overflow = 0
 		else:
@@ -517,11 +542,20 @@ func _route() -> void:
 	var need := 10 if data.melee<0 else 0
 	if state.level() and not data.rod:
 		need = 20
+	if op.active and op.last_preset in op.DANGER:
+		_goal(op.DANGER[op.last_preset]+"  ·  * 重置",Vector3.ZERO)
+		return
+	if op.active and op.last_preset in ["op_free_grill","op_gear_grill"]:
+		_goal("对准铁网投入 · 对准物品取回",Vector3.ZERO)
+		return
+	if op.active and op.last_preset in ["op_heat","op_plate"]:
+		_goal("篝火续烤  ·  长按 E 一次一档" if op.last_preset=="op_heat" else "水果烧烤大餐  ·  两果一肉",Vector3.ZERO)
+		return
 	if op.active and op.last_preset=="op_claw":
 		_goal("洞湖试钓 · 印 ×%d   蟹钳 ×%d"%[bag.bait.counts[0],bag.claw_serial],Vector3.ZERO)
 		return
 	if op.active and op.last_preset in ["op_water","op_rescue"] and not skiff.boat.sunk and duel.kind<0:
-		var look_key := "Back" if controls.pad else "Tab"
+		var look_key := "Back" if controls.pad else "V"
 		var use_key := "A" if controls.pad else "E"
 		var kick_key := "右摇杆按下" if controls.pad else "空格"
 		if skiff.mode==2:
@@ -540,8 +574,10 @@ func _route() -> void:
 		_goal("科目一已结业 · 暂未签发船长证",FIRE)
 	elif not data.pole:
 		_goal("拾取火旁的木杆",camp.pole.position)
-	elif (not bag.carries(Items.Id.ROD) or (data.melee>=0 and not bag.carries(Camp.SHOP_CATALOG[data.melee].item_id))
-			or (data.sidearm and not bag.carries(Items.Id.PISTOL))):
+	elif not camp.cooking.pending.is_empty():
+		_goal("烤架  ·  订单板领回装备",camp.grill_world_pos())
+	elif (bag.missing_equipment(Items.Id.ROD) or (data.melee>=0 and bag.missing_equipment(Camp.SHOP_CATALOG[data.melee].item_id))
+			or (data.sidearm and bag.missing_equipment(Items.Id.PISTOL))):
 		_goal("营地  ·  K 找回随身装备",FIRE)
 	elif data.key==State.Key.GROUND:
 		_goal("拾取山巅的科目印章",key_model.position)
@@ -629,6 +665,8 @@ func menu(which: String, row := 0) -> void:
 				["存档管理（3 槽位）", "槽位 %d" % maxi(1, state.slot_index) if not op.active and state.slot_index > 0 else "切换 / 读档 / 新建", "saves"],
 				["岛屿航图", "前往地标" if teleport_enabled() else "查看地形与方位", "map"],
 				["结束航程", "保存离开", "quit"],
+				["反胃画面扭曲", "关闭" if food.reduced else "开启", "food_motion"],
+				["减弱受击闪烁", "开启" if feedback.reduced else "关闭", "reduce_flashes"],
 			]
 		"saves":
 			title = "椰影湾  /  存档槽位"
@@ -693,13 +731,21 @@ func menu(which: String, row := 0) -> void:
 			title = "OP  /  实战 Boss"
 			subtitle = "真实扣血与掉落（存档已隔离）· 需演练请去「双 Boss 演出」"
 			choices = op.boss_choices()
+		"op_grp_combat":
+			title = "08   /   战斗调校"
+			subtitle = "真实伤害 · 临时进度 · J 重开 · [ ] 换场"
+			choices = op.combat_choices()
+		"op_grp_danger":
+			title = "08   /   岛上威胁"
+			subtitle = "真实受击 · 存档隔离 · 小键盘 * 可重置当前情境"
+			choices = op.danger_choices()
 		"op_grp_tools":
 			title = "OP  /  状态与船只工具"
 			subtitle = "实时调节不切起点  ·  Esc 返回 OP 主菜单"
 			choices = op.tools_choices()
 		"op_badger", "op_general":
 			title = "08   /   " + ("山巅蜜獾" if which=="op_badger" else "钳将军")
-			subtitle = "J 重播   L 循环   [ ] 切招   Tab 视角   Esc 选招"
+			subtitle = "J 重播   L 循环   [ ] 切招   V 视角   Esc 选招"
 			choices = op.Rehearsal.choices(which=="op_general")
 		"op":
 			title = "OP 测试模式  /  进度隔离"
@@ -780,6 +826,7 @@ func can_save_live_pose() -> bool:
 
 
 func capture_live_state() -> void:
+	fauna.elites.sync()
 	state.world_time = map.trails.time
 	state.boat_hull = skiff.boat.hull
 	state.boat_sunk = skiff.boat.sunk
@@ -846,10 +893,7 @@ func _clear_transient_runtime() -> void:
 		if is_instance_valid(ragdoll):
 			ragdoll.finish()
 			ragdoll = null
-	for a in animals:
-		if is_instance_valid(a.model):
-			a.model.queue_free()
-	animals.clear()
+	fauna.reset_pursuit()
 	if skiff.mode != 0:
 		skiff.leave(false)
 
@@ -909,9 +953,25 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 		_wildlife()
 	if camp != null and camp.cooking != null:
 		camp.cooking.load_from_state()
+	food.restore(state.food_effects)
+	feedback.reset()
 	camp.refresh()
+	# Older saves allowed walking and dropping items inside camp furniture.
+	if state.level():
+		if camp.inside_fixture(body.position,0.):
+			body.position = POSES[8][0]+Vector3(.69,0,.79)
+			body.velocity = Vector3.ZERO
+			cam.position = body.position+Vector3.UP*1.62
+		var moved := false
+		for drop in bag.drops:
+			if camp.inside_fixture(drop.node.position,0.):
+				drop.node.position = bag.spaced(POSES[8][0],drop.node)
+				moved = true
+		if moved:
+			bag.sync(false)
 	tides._idle_badger()
 	sidearm.reset_mag()
+	sidearm.mag = int(state.inventory.get("pistol_mag",sidearm.config.mag_size))
 	_route()
 	_autosave_clock = 0.0
 	if notify_status:
@@ -1067,6 +1127,13 @@ func choose() -> void:
 			menu("guide", 4)
 			return
 		"resume": _close()
+		"reduce_flashes":
+			feedback.reduced = not feedback.reduced
+			menu("pause",index)
+		"food_motion":
+			food.reduced = not food.reduced
+			food._visuals()
+			menu("pause",index)
 		"save_now":
 			if save_now():
 				menu("pause", index)
@@ -1149,7 +1216,7 @@ func _repair_boat(dt: float) -> void:
 	var boat: Canoe = skiff.boat
 	if not data.boat or boat.sunk or boat.hull>=boat.max_hull:
 		return
-	if duel.kind>=0 or revival>0. or fauna.poison>0. or fauna.stun>0. or fauna.engaged():
+	if duel.kind>=0 or revival>0. or fauna.poison>0. or food.poisoned() or fauna.stun>0. or fauna.engaged():
 		repair_wait = REPAIR_DELAY
 		return
 	if busy() or map.voyage.book.visible or not boat.visible:
@@ -1358,13 +1425,17 @@ func _shoot_environment(eye: Vector3, dir: Vector3, reach: float, meta: Dictiona
 			if not site.available or site.fruits.is_empty():
 				continue
 			var tol := 0.42 if site.item in [Items.Id.COCONUT, Items.Id.TREE_FRUIT] else 0.32
+			# Within one bush the outline wins over a closer off-axis neighbor.
+			# Other bushes, walls and the weapon's aim limits still occlude it.
+			var target: MeshInstance3D
+			var target_dist := INF
 			for fruit: MeshInstance3D in site.fruits:
-				if not is_instance_valid(fruit) or not fruit.is_visible_in_tree():
+				if not is_instance_valid(fruit) or not fruit.is_visible_in_tree() or fruit.is_queued_for_deletion():
 					continue
 				var fpos := fruit.global_position
 				var delta := fpos - eye
 				var along := delta.dot(dir)
-				if along < 0.25 or along > reach+controls.arm_length or along >= best_dist:
+				if along < 0.25 or along > reach+controls.arm_length or (along >= target_dist and fruit!=focus.current):
 					continue
 				var perp := (delta - dir * along).length()
 				if perp > tol or not controls.reachable(fpos,reach):
@@ -1372,10 +1443,15 @@ func _shoot_environment(eye: Vector3, dir: Vector3, reach: float, meta: Dictiona
 				var wall := ray(eye, fpos)
 				if not wall.is_empty() and wall.position.distance_to(fpos) > 0.85:
 					continue
-				best_dist = along
+				target = fruit
+				target_dist = along
+				if fruit==focus.current:
+					break
+			if target_dist<best_dist:
+				best_dist = target_dist
 				hit_site = site
-				hit_fruit = fruit
-				hit_pos = fpos
+				hit_fruit = target
+				hit_pos = target.global_position
 		if hit_site != null and hit_fruit != null:
 			var knocked: Vector3 = life.knock_fruit(hit_site, hit_fruit)
 			if knocked.is_finite():
@@ -1461,7 +1537,7 @@ func action(event: InputEvent) -> bool:
 				travel(0)
 			elif not op_key and page in ["op_badger","op_general"]:
 				menu("op_studio",int(page=="op_general"))
-			elif not op_key and page in ["op_studio", "op_grp_camp", "op_grp_water", "op_grp_boss", "op_grp_tools"]:
+			elif not op_key and page in ["op_grp_combat","op_grp_danger","op_studio", "op_grp_camp", "op_grp_water", "op_grp_boss", "op_grp_tools"]:
 				menu("op")
 			elif not op_key and k != KEY_M and page == "slot_confirm":
 				menu("slot_detail")
@@ -1488,6 +1564,8 @@ func action(event: InputEvent) -> bool:
 			elif click and hud.close_area().has_point(event.position):
 				_close()
 		return true
+	if k and op.combat_input(k):
+		return true
 	if duel.preview and k and duel.preview.input(k):
 		return true
 	if op_key:
@@ -1502,6 +1580,13 @@ func action(event: InputEvent) -> bool:
 			bag.load_bait()
 		elif k>=KEY_1 and k<KEY_1+life.slots.size():
 			bag.select_slot(k-KEY_1)
+		return true
+	# V is shared with the shore Player. Keep Tab for journal pages and
+	# lookout cycling, and accept the old shortcut elsewhere.
+	if k==KEY_V or event.is_action_pressed(&"toggle_view") or (k==KEY_TAB and not map.voyage._at_ledge()):
+		if rest<0.:
+			map.voyage._end_focus()
+			controls.toggle()
 		return true
 	if bag.throwing>=0.:
 		if k==KEY_ESCAPE or right:
@@ -1531,10 +1616,6 @@ func action(event: InputEvent) -> bool:
 	if k==KEY_B and skiff.mode!=2:
 		angling.reset()
 		bag.toggle()
-		return true
-	if k==KEY_TAB:
-		if map.voyage.focus<0 and rest<0.:
-			controls.toggle()
 		return true
 	if k==KEY_K and duel.kind<0 and skiff.mode==0:
 		if _near(FIRE,9.) or _near(HUT,5.):
@@ -1674,32 +1755,7 @@ func _end_cast() -> void:
 
 
 func _wildlife() -> void:
-	for base in [Vector3(38.,2.4,-19.),Vector3(16.,3.,-29.)]:
-		var model := art.item(self,Items.Id.BADGER_MEAT,.78,Art.BADGER)
-		model.position = base
-		var motion := Motion.new()
-		motion.bind(model,Items.Id.BADGER_MEAT,base.x*.77)
-		animals.append({"model":model,"motion":motion,"base":base,"sleep":0.,"hp":3,"speed":0.})
-
-
-func _roam(dt: float) -> void:
-	for a in animals:
-		var m: Node3D = a.model
-		a.sleep = maxf(0.,a.sleep-dt)
-		m.visible = a.sleep<=0.
-		if not m.visible or not _near(a.base,38.):
-			continue
-		var t: float = elapsed*.46+a.base.x
-		var aim: Vector3 = a.base+Vector3(cos(t)*2.6,0,sin(t*1.17)*1.72)
-		aim.y = m.position.y
-		var dir := m.position.direction_to(aim)
-		var angle := atan2(-dir.x,-dir.z)
-		var turn := angle_difference(m.rotation.y,angle)
-		m.rotation.y = rotate_toward(m.rotation.y,angle,dt*2.6)
-		a.speed = move_toward(a.speed,minf(1.54,aim.distance_to(m.position))*maxf(0.,cos(turn)),dt*3.)
-		m.position -= m.basis.z*a.speed*dt
-		m.position.y = floor_at(m.position)
-		a.motion.step(dt,Motion.State.WANDER,a.speed,0.,elapsed,turn)
+	fauna.elites.populate(self,fauna)
 
 
 func _aimed(who: Node3D, reach: float) -> bool:
@@ -1717,7 +1773,6 @@ func _hunt(ranged: bool) -> Vector3:
 	var nearest := INF
 	var site_index := -1
 	var den
-	var animal := {}
 	for i in fauna._sites.size():
 		var site = fauna._sites[i]
 		if site.health<=0 or not site.root.is_visible_in_tree():
@@ -1737,30 +1792,12 @@ func _hunt(ranged: bool) -> Vector3:
 			den = entry
 			nearest = dist
 			contact = point
-	for entry in animals:
-		if not entry.model.is_visible_in_tree():
-			continue
-		var point: Vector3 = entry.model.position+Vector3.UP*.31
-		var dist := cam.position.distance_squared_to(point)
-		if dist<nearest and (in_sight(point,reach,.56) if ranged else _aimed(entry.model,3.82)):
-			animal = entry
-			nearest = dist
-			contact = point
-	_hit_wildlife(animal,den,site_index,1)
+	_hit_wildlife(den,site_index)
 	return contact
 
 
-func _hit_wildlife(animal: Dictionary,den,site_index: int,power: int) -> void:
-	if animal:
-		sound.play_at(Items.Id.BADGER_MEAT,animal.model.position)
-		animal.hp -= power
-		art.splash(self,animal.model.position+Vector3.UP*.54,"ffca54",1.45)
-		if animal.hp<=0:
-			effects.collapse(animal.model,PackedInt32Array([Items.Id.BADGER_MEAT]),true)
-			animal.sleep = 56.
-			animal.model.hide()
-			animal.hp = 3
-	elif den:
+func _hit_wildlife(den,site_index: int) -> void:
+	if den:
 		var species := Items.Id.RABBIT if den.rabbit else Items.Id.SQUIRREL
 		sound.play_at(species,den.who.position)
 		effects.collapse(den.who,PackedInt32Array([species]),false)
@@ -1831,7 +1868,8 @@ func _drop(dt: float) -> void:
 		camp.ropes.clear()
 	if cut>=3.12 and previous<5.:
 		var local := lodge.to_local(body.position)
-		if absf(local.x)<1.94 and absf(local.z)<1.69 and body.position.y<6.:
+		var under_hut := absf(local.x)<1.94 and absf(local.z)<1.69
+		if body.position.y<6. and (under_hut or camp.inside_fixture(body.position,.34,true)):
 			if cut<3.5:
 				notice("小屋即将落地，请让开地基",1.2)
 			else:
@@ -1839,7 +1877,7 @@ func _drop(dt: float) -> void:
 				body.velocity = Vector3.ZERO
 	if previous<5. and cut>=5.:
 		for drop in bag.drops:
-			if drop.node.position.distance_to(HUT)<3.1:
+			if drop.node.position.distance_to(HUT)<3.1 or camp.inside_fixture(drop.node.position,.24,true):
 				drop.node.position = bag.spaced(POSES[8][0],drop.node)
 				drop.air = false
 		var tree := map.get_node("Island/WindSnag") as MeshInstance3D
@@ -1869,7 +1907,7 @@ func _drop(dt: float) -> void:
 		cut = -1.
 
 
-func _begin(which: int) -> void:
+func _begin(which: int, rehearsal := false) -> void:
 	map.voyage._end_focus()
 	angling.reset()
 	var id: int = Items.Id.PISTOL
@@ -1881,7 +1919,7 @@ func _begin(which: int) -> void:
 		id = Items.Id.TIDE_CLAW
 	var slot: int = life.selected if id==Items.Id.TIDE_CLAW else life.slots.find(id)
 	duration = 0.
-	duel.start_fight(self,which)
+	duel.start_fight(self,which,rehearsal)
 	life.equip(slot if id and slot>=0 else -1)
 
 
@@ -1933,6 +1971,7 @@ func die(push := Vector3.ZERO) -> void:
 	map.voyage._end_focus()
 	rest = -1
 	revival = 4.
+	feedback.reset()
 	sidearm.update(0.)
 	life.equip(-1)
 	ride = false
@@ -1969,6 +2008,8 @@ func _physics_process(dt: float) -> void:
 		cam.v_offset = 0.
 	effects.tick(dt)
 	fauna.advance(dt)
+	food.tick(dt)
+	feedback.tick(dt)
 	if not data.pass and page not in ["pause", "saves", "slot_detail", "slot_confirm"]:
 		total += dt
 		data.seconds = int(total)
@@ -1986,6 +2027,7 @@ func _physics_process(dt: float) -> void:
 			ragdoll.finish()
 			ragdoll = null
 			life.health = 100.
+			feedback.reset()
 			travel(0)
 			notice("科目一补考免费 · 已回营，装备与资格保留")
 			talk("科目一补考免费。下次别脸接，垫子挺贵的。", 4.5)
@@ -2034,7 +2076,6 @@ func _physics_process(dt: float) -> void:
 	if _near(BUNNY,6.):
 		guide.rotation.y = lerp_angle(guide.rotation.y,atan2(BUNNY.x-body.position.x,BUNNY.z-body.position.z),dt*4.)
 	guide.scale.y = 1.+.019*sin(4.72*elapsed)
-	_roam(dt)
 	tide_ready = maxf(0.,tide_ready-dt)
 	tide_charge = maxf(0.,tide_charge-dt)
 	burst = maxf(0.,burst-dt)

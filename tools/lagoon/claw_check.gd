@@ -68,7 +68,7 @@ func legacy_round_trips() -> void:
 		"key":3,"sidearm":false,"rod":false,"board":false,"boat":false,"pass":false,
 		"sea":0,"land":0,"creel":0,"game":0,"caught":1,"rabbits":0,"gift":false,
 		"deaths":0,"receipt":false,"charm":false,"dash":true,"seconds":3}
-	for version in range(1,8):
+	for version in range(1,9):
 		var old := base.duplicate(true)
 		old.schema_version = version
 		if version>=2:
@@ -79,7 +79,7 @@ func legacy_round_trips() -> void:
 			old.cooking = {"cooking_meal_id":54,"cook_elapsed":4.5,"staged_items":[],
 				"orders":[{"uid":12,"meal_id":54,"need":{"fruit":1,"meat":1}},
 				{"uid":13,"meal_id":55,"need":{"fruit":2,"seafood":2}}]}
-		if version==7:
+		if version>=7:
 			old.inventory.meal_needs = {"3":{"fruit":1,"meat":1}}
 			old.cooking.batch_need = {"fruit":1,"meat":1}
 		State.Store.atomic_write_json(STORE,old)
@@ -190,7 +190,7 @@ func exercise_cast() -> void:
 	check(b.drops.size()==1 and b.drops[0].uid==4,"dropped hand keeps serial")
 	b.pick(b.drops[0])
 	check(b.held_claw()==4 and b.drops.is_empty(),"retrieve same claw")
-	g.camp.cooking.interact_grill()
+	b.store_claw() # Legacy hook. New grill slots are covered by grill_check.
 	check(b.claw_rack==[4] and b.claws.size()==3,"rack owns only staged claw")
 	b.recall()
 	check(b.claw_rack==[4] and b.overflow==0,"recall skips rack")

@@ -1,5 +1,5 @@
 extends SceneTree
-## Work Order 07 §06: build 4 stylized low-poly grill feast platters (.scn) and render
+## Grill models and icons. Pass -- --grill-only to regenerate just the four new dishes.
 ## orthogonal transparent PNG icons for both the 4 feasts and the 9 new single-roasted foods.
 ## Run windowed off-screen so Forward+ renders real shaded textures:
 ##   godot --path <repo> --windowed --resolution 320x320 --position -3200,-3200 --script res://tools/lagoon/render_cooking_assets.gd
@@ -68,9 +68,56 @@ func _add_skewer(z_off: float, chunks: Array[String], fruit_end := false) -> voi
 			_add_piece(Vector3(x, 0.144, z_off), Vector3(0.052, 0.008, 0.064), "3f1e12", 0)
 
 
+func _prawn(origin: Vector3, size: float) -> void:
+	for i in 7:
+		var a := i*.64+.54
+		var p := Vector3(.044*cos(a),.015*sin(a*.75),.056*sin(a))
+		_add_piece(origin+p*size,Vector3(.055,.052,.052)*size*(1.12-.066*i),"f47534" if i%2==0 else "ffbb73",1)
+	for s in [-1.,1.]:
+		_add_piece(origin+Vector3(.026+s*.013,.009,-.062)*size,Vector3(.036,.026,.07)*size,"e85127",1,Vector3(0,-s*.73,0))
+
+
 func make_feast(kind: String) -> MeshInstance3D:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	match kind:
+		"meal_sea_feast":
+			_make_platter_base("137489","e6f8dd",true)
+			for i in 3:
+				_prawn(Vector3((i-1)*.136,.10,-.023),.8+i*.15)
+			for i in 4:
+				var p := Vector3((i-1.5)*.078,.086,.088)
+				_add_piece(p,Vector3(.07,.044,.05),"ffe8aa",1)
+				_add_piece(p+Vector3.UP*.018,Vector3(.05,.021,.034),"ffd332",1)
+		"meal_surf_turf":
+			_make_platter_base("813b23","eab25d")
+			_add_skewer(.09,["973723","ff982e","bc5127","ef8132","973723"])
+			for i in 2:
+				var x := -.116+i*.225
+				_add_piece(Vector3(x,.098,-.044),Vector3(.167,.076,.155),"a94121",1)
+				for j in 3:
+					_add_piece(Vector3(x+(j-1)*.033,.136,-.044),Vector3(.012,.009,.09),"4a2119",0,Vector3(0,.27,0))
+			_prawn(Vector3(0,.134,-.052),1.12)
+		"meal_island":
+			_make_platter_base("167356","ffe6ae",true)
+			_add_skewer(.064,["fabc3b","ac4022","f98232","a94623","dd3150"],true)
+			_prawn(Vector3(.078,.108,-.055),1.23)
+			for i in 8:
+				var a := i*2.4
+				var p := Vector3(-.103+cos(a)*.043,.096+i*.008,-.046+sin(a)*.038)
+				_add_piece(p,Vector3.ONE*.063,"ffbf2d" if i%3==0 else "eb4152",1)
+			for i in 3:
+				_add_piece(Vector3(-.108+i*.022,.18,-.056),Vector3(.035,.095,.022),"86c548",1,Vector3(.31,0,.61-i*.56))
+		"meal_odd":
+			_make_platter_base("492450","b382cf")
+			_add_piece(Vector3(0,.095,0),Vector3(.392,.089,.249),"7b409a",1)
+			for i in 22:
+				var a := i*2.4
+				var r := sqrt(float(i)/22.)
+				_add_piece(Vector3(.156*r*cos(a),.14-.02*r,.10*r*sin(a)),Vector3.ONE*(.05+.015*cos(i)),["ac55c0","704188","c683df","99c949"][i%4],1)
+			for i in [-1,1]:
+				var eye := Vector3(i*.048,.164,.014)
+				_add_piece(eye,Vector3.ONE*.079,"fff6c0",1)
+				_add_piece(eye+Vector3(0,.023,.026),Vector3.ONE*.033,"281636",1)
 		"meal_fruit_bbq":
 			# 水果烧烤大餐：炭烤果肉串 + 烤浆果与蜜金果角
 			_make_platter_base("8c4529", "f3dfb6", false)
@@ -204,8 +251,11 @@ func _run() -> void:
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	vp.add_child(cam)
 
-	# 1. Build and save the 4 grill feast scenes + orthogonal icons
-	for feast_name: String in ["meal_fruit_bbq", "meal_fruit_seafood", "meal_fruit_feast", "meal_meat_bbq"]:
+	var grill_only := "--grill-only" in OS.get_cmdline_user_args()
+	var dishes := ["meal_sea_feast","meal_surf_turf","meal_island","meal_odd"]
+	if not grill_only:
+		dishes.append_array(["meal_fruit_bbq","meal_fruit_seafood","meal_fruit_feast","meal_meat_bbq"])
+	for feast_name: String in dishes:
 		var model := make_feast(feast_name)
 		var packed := PackedScene.new()
 		if packed.pack(model) != OK or ResourceSaver.save(packed, MODEL_DIR + feast_name + ".scn", ResourceSaver.FLAG_COMPRESS) != OK:
@@ -221,7 +271,12 @@ func _run() -> void:
 		for _f in 5:
 			await RenderingServer.frame_post_draw
 		var img := vp.get_texture().get_image()
-		if img.save_png(ICON_DIR + feast_name + ".png") != OK:
+		var result := OK
+		if feast_name in ["meal_sea_feast","meal_surf_turf","meal_island","meal_odd"]:
+			result = ResourceSaver.save(ImageTexture.create_from_image(img),ICON_DIR+feast_name+".res",ResourceSaver.FLAG_COMPRESS)
+		else:
+			result = img.save_png(ICON_DIR + feast_name + ".png")
+		if result != OK:
 			print("FAIL saving icon ", feast_name)
 			quit(1)
 			return
@@ -229,6 +284,11 @@ func _run() -> void:
 		holder.queue_free()
 		await process_frame
 
+	if grill_only:
+		vp.queue_free()
+		await process_frame
+		quit()
+		return
 	# 2. Render orthogonal warm-roasted icons for the 9 single-roasted foods
 	var roasts := [
 		["roast_berry", "res://assets/岛屿/lagoon_island/BerryCluster.scn", Vector3(0.85, 0.95, 1.05)],

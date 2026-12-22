@@ -19,7 +19,11 @@ const GROUND_LAYER := 1
 const BOAT_LAYER := 1 << 7
 const ESCAPE_DEPTH := 0.38
 const LOBSTER_WALK_SPEED := 1.15
-const POUNCE_DURATION_MS := 680
+const POUNCE_DURATION_MS := 1160
+const FOX_RISE := 4.45
+const FOX_BITE := 2
+const FOX_LANDING := 4
+const LANDING_SHADE := preload("wildlife_landing.gdshader")
 ## L-21 转向与起停测试常量（试玩调优后迁入 SpeciesDef.behavior_params）。
 const REPLICA_INTERP_RATE := 24.0
 const AVOID_HYSTERESIS_MS := 420
@@ -38,7 +42,7 @@ const STEER_PARAMS := {
 const BOSS_BADGER_STEER := {"turn_rate_max": 2.2, "turn_accel": 10.0, "turn_decel": 12.0, "speed_accel": 3.2, "speed_decel": 4.8, "turn_in_place": false}
 const DEFAULT_STEER := {"turn_rate_max": 2.0, "turn_accel": 8.0, "turn_decel": 10.0, "speed_accel": 2.0, "speed_decel": 3.2, "turn_in_place": true}
 
-enum Motion { IDLE, WANDER, FLEE, CHASE, STALK, POUNCE, CARRY }
+enum Motion { IDLE, WANDER, FLEE, CHASE, STALK, POUNCE, CARRY, BITE }
 
 @export_group("T-32 狐狸行为参数")
 @export_range(2.0, 24.0, 0.1) var fox_player_alert_radius := 10.0
@@ -112,6 +116,14 @@ class Site:
 	var pounce_to := Vector3.ZERO
 	var pounce_prey_index := -1
 	var pounce_progress := 0.0
+	var pounce_target := 0
+	var prey_generation := 0
+	var rise := 0.
+	var slide_until := 0
+	var next_leap := 0
+	var landing: MeshInstance3D
+	var landing_normal := Vector3.UP
+	var snap_until := 0
 	var player_killed := false
 
 var _sites: Array[Site] = []
@@ -175,6 +187,11 @@ func steer_toward(site: Site, desired_heading: float, target_speed: float, dt: f
 	var turn_accel := float(cfg["turn_accel"])
 	var turn_decel := float(cfg["turn_decel"])
 	var speed_accel := float(cfg["speed_accel"]) * maxf(burst_accel_mult, 1.0)
+	if site.item==Item.FOX_MEAT and site.motion in [Motion.CHASE,Motion.POUNCE]:
+		turn_rate_max *= 1.33
+		turn_accel *= 1.42
+		turn_decel *= 1.46
+		speed_accel *= 1.5
 	var speed_decel := float(cfg["speed_decel"])
 	var turn_in_place := bool(cfg["turn_in_place"])
 
@@ -422,6 +439,12 @@ func _spawn_site(site: Site, now: int) -> void:
 	site.carried_item = Item.EMPTY
 	site.digest_at = 0
 	site.pounce_started = 0
+	site.pounce_target = 0
+	site.slide_until = 0
+	site.next_leap = 0
+	site.snap_until = 0
+	if site.landing:
+		site.landing.hide()
 	site.pounce_until = 0
 	site.pounce_prey_index = -1
 	site.pounce_progress = 0.0
@@ -491,8 +514,9 @@ func damage(index: int, amount: int, attacker := 0) -> bool:
 		return false
 	if site.item == Item.FOX_MEAT and attacker != 0:
 		site.aggressor = attacker
-		site.pounce_until = 0
-		site.pounce_progress = 0.0
+		# A hit can interrupt the crouch but cannot strand a living fox in midair.
+		if site.pounce_until and site.pounce_progress<.24:
+			_end_leap(site)
 	if site.stolen_item != Item.EMPTY:
 		drop_item(site.stolen_item, -1, site.root.global_transform)
 		site.stolen_item = Item.EMPTY
@@ -500,8 +524,7 @@ func damage(index: int, amount: int, attacker := 0) -> bool:
 	site.health = maxi(0, site.health - amount)
 	if site.health == 0:
 		site.aggressor = 0
-		site.pounce_until = 0
-		site.pounce_progress = 0.0
+		_end_leap(site)
 		site.player_killed = site.item == Item.RABBIT and attacker > 0
 		var items := PackedInt32Array([site.item])
 		if site.carried_item != Item.EMPTY:
@@ -616,6 +639,16 @@ func apply_catches(snapshot: Dictionary) -> void:
 			site.health_label.modulate = Color("#ffc18a")
 
 
+# A fox can turn over 20 degrees between ordinary pose updates.
+# Request a shorter interval only while turning quickly or in the air.
+func needs_fast_pose() -> bool:
+	for site in _sites:
+		if site.health > 0 and site.item == Item.FOX_MEAT:
+			if site.motion == Motion.POUNCE or (site.motion in [Motion.STALK, Motion.CHASE] and absf(site.angular_velocity) > 1.5):
+				return true
+	return false
+
+
 func motion_snapshot() -> Array:
 	var catches := {}
 	for id in _catches:
@@ -627,6 +660,8 @@ func motion_snapshot() -> Array:
 		if site.habitat != null and site.health > 0:
 			wildlife[index] = [site.generation, site.root.global_transform, site.motion,
 					site.move_speed, site.pounce_progress, site.angular_velocity]
+			if site.motion == Motion.POUNCE:
+				wildlife[index].append_array([site.pounce_to, site.landing_normal])
 	return [catches, wildlife]
 
 
@@ -657,6 +692,9 @@ func apply_motion(state: Array) -> void:
 				site.pounce_progress = w_rec[4]
 			if w_rec.size() >= 6:
 				site.remote_omega = float(w_rec[5])
+			if w_rec.size()>=8 and site.motion==Motion.POUNCE:
+				site.pounce_to = w_rec[6]
+				site.landing_normal = w_rec[7]
 
 
 func set_replica(value: bool) -> void:
@@ -863,16 +901,167 @@ func _pick_wander_goal(site: Site, home_leash: float) -> bool:
 func _hunt(site: Site, target_id: int, target: Vector3, speed: float, damage_value: int,
 		now: int, delta: float) -> bool:
 	var position := site.root.global_position
-	if _flat_distance_squared(position, target) < 0.92 and absf(target.y - position.y) < 0.9:
+	var fox := site.item==Item.FOX_MEAT
+	if _flat_distance_squared(position, target) < (1.14 if fox else .92) and absf(target.y - position.y) < .9:
 		steer_toward(site, _heading_of(_flat_direction(position, target)), 0.0, delta)
 		if now >= site.attack_ready_at and _move_path_clear(position, target, 0.08):
-			site.attack_ready_at = now + 1300
+			site.attack_ready_at = now + (880 if fox else 1300)
+			if fox:
+				site.snap_until = now+245
 			creature_attack.emit(site.name, target_id, target, damage_value)
 			return true
 	else:
 		var burst := 1.35 if site.item == Item.FOX_MEAT else 1.0
 		_step_land(site, _flat_direction(position, target), speed, delta, now, burst)
 	return false
+
+
+# One world-space ballistic path drives the actor, its hitbox and its network pose.
+# Solve the vertical component for an exact rise even on uneven banks.
+static func leap_point(start: Vector3, end: Vector3, rise: float, t: float) -> Vector3:
+	var peak := sqrt(rise)/(sqrt(rise)+sqrt(maxf(.01,rise+start.y-end.y)))
+	var p := start.lerp(end,t)
+	p.y = start.y+rise*(1.-pow((t-peak)/peak,2.))
+	return p
+
+
+func _plan_leap(site: Site, aim: Vector3, rise: float) -> bool:
+	var start := site.root.global_position
+	if not site.habitat.contains(aim) or _near_camp(aim) or absf(aim.y-start.y)>1.2:
+		return false
+	var space := get_world_3d().direct_space_state
+	var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			aim+Vector3.UP*.7,aim-Vector3.UP*1.35,GROUND_LAYER))
+	if not ground or ground.normal.y<.79:
+		return false
+	var end: Vector3 = ground.position
+	if absf(end.y-start.y)>minf(1.,rise*.8) or float(_water_depth.call(end))>-.08:
+		return false
+	if not _move_path_clear(start,end,.21):
+		return false
+	var ball := SphereShape3D.new()
+	ball.radius = .34
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = ball
+	q.collision_mask = GROUND_LAYER | BOAT_LAYER
+	var lift := Vector3.UP*.51
+	q.transform = Transform3D(Basis.IDENTITY,start+lift)
+	if space.intersect_shape(q,1):
+		return false
+	for i in range(1,13):
+		var p := leap_point(start,end,rise,i/12.)+lift
+		q.motion = p-q.transform.origin
+		if space.cast_motion(q)[0]<.9999:
+			return false
+		q.transform = Transform3D(Basis.IDENTITY,p)
+	site.pounce_from = start
+	site.pounce_to = end
+	site.landing_normal = ground.normal
+	site.rise = rise
+	return true
+
+
+func _begin_leap(site: Site, aim: Vector3, now: int, target: int, prey := -1, rise := FOX_RISE) -> bool:
+	if now<site.next_leap or site.pounce_until>0 or now<site.attack_ready_at:
+		return false
+	site.next_leap = now+430
+	if not _plan_leap(site,aim,rise):
+		return false
+	site.pounce_started = now
+	site.pounce_until = now+(POUNCE_DURATION_MS if rise==FOX_RISE else 740)
+	site.pounce_target = target
+	site.pounce_prey_index = prey
+	site.prey_generation = _sites[prey].generation if prey>=0 else -1
+	site.pounce_progress = 0.
+	site.motion = Motion.POUNCE
+	site.speed = 0.
+	return true
+
+
+func _end_leap(site: Site) -> void:
+	site.pounce_until = 0
+	site.pounce_target = 0
+	site.pounce_prey_index = -1
+	site.pounce_progress = 0.
+	site.motion = Motion.IDLE
+	if site.landing:
+		site.landing.hide()
+
+
+func _landed_near(site: Site, point: Vector3, radius: float) -> bool:
+	var feet := site.root.global_position
+	return _flat_distance_squared(feet,point)<=radius*radius and absf(feet.y-point.y)<.84 and site.habitat.contains(point) and not _near_camp(point) and _move_path_clear(feet,point,.08)
+
+
+func _advance_leap(site: Site, now: int, delta: float, players: Dictionary) -> bool:
+	var p := clampf(float(now-site.pounce_started)/(site.pounce_until-site.pounce_started),0.,1.)
+	var idx := site.pounce_prey_index
+	var prey := _sites[idx] if idx>=0 and idx<_sites.size() else null
+	var target := site.pounce_target
+	var facing := _heading_of(_flat_direction(site.pounce_from,site.pounce_to))
+	site.motion = Motion.POUNCE
+	site.pounce_progress = p
+	if p<.24:
+		if prey and (_nearest_player(site.pounce_from,players,fox_player_alert_radius)!=0 or prey.health<=0):
+			_end_leap(site)
+			return true
+		steer_toward(site,facing,0.,delta)
+		return false
+	if p<1.:
+		site.root.global_position = leap_point(site.pounce_from,site.pounce_to,site.rise,(p-.24)/.76)
+		steer_toward(site,facing,0.,delta)
+		return false
+	site.root.global_position = site.pounce_to
+	snap_facing(site,facing)
+	_end_leap(site)
+	site.attack_ready_at = now+890
+	site.next_leap = now+2140
+	site.slide_until = now+220
+	if prey and prey.generation==site.prey_generation and prey.health>0 and not prey.token and site.carried_item==Item.EMPTY and _landed_near(site,prey.root.global_position,1.3):
+		prey.health = 0
+		prey.player_killed = false
+		prey.respawn_at = now+prey.respawn_delay_ms
+		site.carried_item = Item.RABBIT
+		site.digest_at = now+roundi(fox_digest_seconds*1000.)
+		site.motion = Motion.CARRY
+		site.slide_until = 0
+		site.wander_retarget_at = 0
+		site.wander_pause_until = now+220
+		site.animator.set_carried_rabbit(true)
+	elif target!=0 and players.has(target) and site.aggressor==target and _landed_near(site,players[target][0],1.08):
+		site.slide_until = 0
+		creature_attack.emit(site.name,target,players[target][0],FOX_LANDING)
+	return true
+
+
+func _slide(site: Site, now: int, delta: float) -> void:
+	var speed := 3.*clampf((site.slide_until-now)/220.,0.,1.)
+	var step := _probe_land_step(site,site.root.global_position,-site.root.global_basis.z,speed*delta,.28,.23)
+	if step.ok:
+		site.root.global_position = step.pos
+	site.motion = Motion.WANDER
+
+
+func _mark_landing(site: Site) -> void:
+	if site.motion!=Motion.POUNCE or not site.root.is_visible_in_tree():
+		if site.landing:
+			site.landing.hide()
+		return
+	if not site.landing:
+		var mark := MeshInstance3D.new()
+		site.root.add_child(mark)
+		mark.top_level = true
+		var disk := PlaneMesh.new()
+		disk.size = Vector2(2.24,2.24)
+		mark.mesh = disk
+		var ink := ShaderMaterial.new()
+		ink.shader = LANDING_SHADE
+		mark.material_override = ink
+		mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		site.landing = mark
+	site.landing.show()
+	site.landing.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,site.landing_normal.normalized())),site.pounce_to+Vector3.UP*.033)
+	site.landing.material_override.set_shader_parameter("progress",site.pounce_progress)
 
 
 func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
@@ -885,6 +1074,11 @@ func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 		changed = true
 
 	var position := site.root.global_position
+	if site.pounce_until>0:
+		return _advance_leap(site,now,delta,players) or changed
+	if now<site.slide_until:
+		_slide(site,now,delta)
+		return changed
 	if site.aggressor != 0:
 		var record: Array = players.get(site.aggressor, [])
 		if record.is_empty() or not site.habitat.contains(record[0]) or _near_camp(record[0]):
@@ -892,61 +1086,15 @@ func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 			site.motion = Motion.CARRY if site.carried_item != Item.EMPTY else Motion.IDLE
 			return true
 		site.wander_retarget_at = 0
-		site.pounce_until = 0
-		site.pounce_progress = 0.0
 		site.motion = Motion.CHASE
-		return _hunt(site, site.aggressor, record[0], 2.45, 1, now, delta) or changed
-
-	if site.pounce_until > 0:
-		var progress := clampf(float(now - site.pounce_started) / float(POUNCE_DURATION_MS), 0.0, 1.0)
-		if progress < 0.24 and _nearest_player(position, players, fox_player_alert_radius) != 0:
-			site.pounce_until = 0
-			site.pounce_progress = 0.0
-			site.motion = Motion.STALK
+		var gap := _flat_distance_squared(position,record[0])
+		if gap>=2.25*2.25 and gap<=5.4*5.4 and _begin_leap(site,record[0],now,site.aggressor):
 			return true
-		var prey: Site = _sites[site.pounce_prey_index] \
-				if site.pounce_prey_index >= 0 and site.pounce_prey_index < _sites.size() else null
-		if prey != null and prey.health > 0 and site.habitat.contains(prey.root.global_position) \
-				and not _near_camp(prey.root.global_position):
-			var reach_limit := fox_pounce_radius + 1.4
-			if _flat_distance_squared(site.pounce_from, prey.root.global_position) <= reach_limit * reach_limit:
-				site.pounce_to = prey.root.global_position
-		site.motion = Motion.POUNCE
-		site.pounce_progress = progress
-		if progress < 0.24:
-			steer_toward(site, _heading_of(_flat_direction(position, site.pounce_to)), 0.0, delta)
-		else:
-			var air := (progress - 0.24) / 0.76
-			var next := site.pounce_from.lerp(site.pounce_to, air)
-			var floor := _floor_at(next, GROUND_LAYER, position.y)
-			if not floor.is_empty():
-				next.y = floor.position.y
-			site.root.global_position = next
-			steer_toward(site, _heading_of(_flat_direction(site.pounce_from, site.pounce_to)), 0.0, delta)
-		if now >= site.pounce_until:
-			site.pounce_until = 0
-			site.pounce_progress = 0.0
-			# 白名单瞬切：狐狸 POUNCE 落地对齐扑杀方向。
-			snap_facing(site, _heading_of(_flat_direction(site.pounce_from, site.pounce_to)), true)
-			if prey != null and prey.health > 0 \
-					and _flat_distance_squared(site.root.global_position, prey.root.global_position) <= 1.85:
-				prey.health = 0
-				prey.token = 0
-				prey.loot = PackedInt32Array()
-				prey.player_killed = false
-				prey.respawn_at = now + prey.respawn_delay_ms
-				site.carried_item = Item.RABBIT
-				site.digest_at = now + roundi(fox_digest_seconds * 1000.0)
-				site.motion = Motion.CARRY
-				site.wander_retarget_at = 0
-				site.wander_pause_until = now + 220
-				if site.animator != null:
-					site.animator.set_carried_rabbit(true)
-				return true
-			site.motion = Motion.IDLE
-			site.attack_ready_at = now + 850
-			return true
-		return changed
+		var hit := _hunt(site,site.aggressor,record[0],3.18,FOX_BITE,now,delta)
+		if now<site.snap_until:
+			site.motion = Motion.BITE
+			site.pounce_progress = 1.-(site.snap_until-now)/245.
+		return hit or changed
 
 	if site.carried_item != Item.EMPTY:
 		_tick_wander(site, now, delta, 1.32)
@@ -989,15 +1137,7 @@ func _tick_fox(site: Site, now: int, delta: float, players: Dictionary) -> bool:
 			var prey_pos := _sites[prey_idx].root.global_position
 			var dist_sq := _flat_distance_squared(position, prey_pos)
 			site.wander_retarget_at = 0
-			if dist_sq <= fox_pounce_radius * fox_pounce_radius and _move_path_clear(position, prey_pos, 0.12):
-				site.pounce_started = now
-				site.pounce_until = now + POUNCE_DURATION_MS
-				site.pounce_from = position
-				site.pounce_to = prey_pos
-				site.pounce_prey_index = prey_idx
-				site.pounce_progress = 0.0
-				site.motion = Motion.POUNCE
-				steer_toward(site, _heading_of(_flat_direction(position, prey_pos)), 0.0, delta)
+			if dist_sq <= fox_pounce_radius * fox_pounce_radius and _begin_leap(site,prey_pos,now,0,prey_idx):
 				return true
 			site.motion = Motion.CHASE
 			_step_land(site, _flat_direction(position, prey_pos), 2.15, delta, now, 1.35)
@@ -1265,6 +1405,9 @@ func snapshot() -> Array:
 	for site in _sites:
 		state.append([site.health, site.token, site.loot, site.generation, site.root.global_transform,
 				site.aggressor, site.stolen_item, site.carried_item, site.motion])
+		# The reliable start can arrive before the first motion update.
+		if site.motion == Motion.POUNCE:
+			state.back().append_array([site.pounce_to, site.landing_normal, site.pounce_progress])
 	return state
 
 
@@ -1292,6 +1435,12 @@ func apply_snapshot(state: Array) -> void:
 			site.carried_item = record[7]
 		if _replica and record.size() >= 9:
 			site.motion = record[8]
+			if site.motion == Motion.POUNCE and record.size() >= 12:
+				site.pounce_to = record[9]
+				site.landing_normal = record[10]
+				site.pounce_progress = record[11]
+			if died and site.landing:
+				site.landing.hide()
 		if site.animator != null:
 			site.animator.set_carried_rabbit(site.health > 0 and site.carried_item == Item.RABBIT)
 			if died:
@@ -1536,6 +1685,10 @@ func _remove_drop(token: int) -> void:
 
 
 func _spawn_loot(site: Site, loot: PackedInt32Array) -> void:
+	if site.item==Item.FOX_MEAT and site.motion==Motion.IDLE:
+		var floor := _floor_at(site.root.global_position,GROUND_LAYER,site.root.global_position.y)
+		if floor and floor.position.y<site.root.global_position.y-.3:
+			site.root.global_position = floor.position
 	site.token = _next_token
 	_next_token += 1
 	site.loot = loot
@@ -1663,6 +1816,8 @@ func _interpolate_replica(site: Site, delta: float) -> void:
 	site.root.global_position = site.root.global_position.lerp(target_pos, alpha)
 	var prev_yaw := site.root.rotation.y
 	var max_rate := float(steer_config(site.item, site.boss)["turn_rate_max"])
+	if site.item==Item.FOX_MEAT and site.motion in [Motion.CHASE,Motion.POUNCE]:
+		max_rate *= 1.33
 	var blended_yaw := lerp_angle(prev_yaw, target_yaw, alpha)
 	var dyaw := angle_difference(prev_yaw, blended_yaw)
 	var max_step := max_rate * maxf(delta, 0.001) * 1.8
@@ -1676,19 +1831,29 @@ func _interpolate_replica(site: Site, delta: float) -> void:
 	site.alignment = absf(angle_difference(next_yaw, target_yaw))
 
 
+# Advance remote bodies on the same fixed clock as authoritative steering.
+# Several physics ticks may share a single rendered frame.
+func _physics_process(delta: float) -> void:
+	if not _replica:
+		return
+	for site in _sites:
+		if site.health > 0 and site.habitat != null:
+			_interpolate_replica(site, delta)
+	for site in _catches.values():
+		_interpolate_replica(site, delta)
+
+
 func _process(delta: float) -> void:
 	var clock_sec := Time.get_ticks_msec() * 0.001
 	for site in _sites:
 		if site.health > 0:
-			if _replica and site.habitat != null:
-				_interpolate_replica(site, delta)
+			if site.motion==Motion.POUNCE or site.landing:
+				_mark_landing(site)
 			if site.animator != null:
 				site.animator.step(delta, site.motion, site.move_speed, site.pounce_progress,
 						clock_sec, site.turn_rate_norm, site.alignment)
 			_refresh_health_label(site)
 	for site in _catches.values():
-		if _replica:
-			_interpolate_replica(site, delta)
 		if site.animator != null:
 			site.animator.step(delta, site.motion, site.move_speed, 0.0,
 					clock_sec, site.turn_rate_norm, site.alignment)

@@ -6,8 +6,13 @@ const Store := preload("res://scripts/save/save_store.gd")
 ## 6: Work Order 07 §06 full single-roast + grill order flow adds item ids 46..57 and state.cooking.
 ## 7: preserve portions on the grill, in the bag and on the ground. Older meals have no portion tag.
 ## 8: tide claw serials follow equipment between slots, the world and the grill.
-## 9: Work Order 09 B-batch persists discovered logbook/lore ids in state.lore.
-const SCHEMA_VERSION := 9
+## 9: separate builds used v9 for either roast state or collected logbook pages.
+## 10: write both together. A v9 build must not overwrite the other feature's data.
+## 11: free-grill slots retain identity until plating. Returned gear has one owner.
+## 12: territorial packs and their remaining respawn time share the loot snapshot.
+const SCHEMA_VERSION := 12
+const Cooking := preload("island_cooking.gd")
+const Heat := preload("island_heat.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const FILE := "user://coconut_bay_v3.json"
 const LEGACY := "user://coconut_bay_v2.json"
@@ -43,6 +48,8 @@ var io_issue := false
 var using_backup := false
 var inventory := {}
 var cooking := {}
+var elites := {}
+var food_effects := {}
 var lore: Array[String] = []
 
 
@@ -94,6 +101,8 @@ func reset_defaults() -> void:
 	using_backup = false
 	inventory = {}
 	cooking = {}
+	elites = {}
+	food_effects = {}
 	lore.clear()
 
 
@@ -123,7 +132,21 @@ static func _validate_payload(content: Dictionary) -> bool:
 			return false
 		if int(inv.get("active", -2)) not in range(-1, 6):
 			return false
-		if not _valid_equipment(inv):
+		if not _valid_equipment(inv,content.get("cooking",{})):
+			return false
+	else:
+		# Legacy saves may have no bag. A new ownership record requires one.
+		var serials := []
+		if not _valid_grill(content.get("cooking",{}),serials) or not serials.is_empty():
+			return false
+	var dens = content.get("elites",{})
+	if dens is not Dictionary:
+		return false
+	for key in dens:
+		var den = dens[key]
+		if den is not Dictionary or not _integer(den.get("generation"),2147483647) or not _integer(den.get("index"),3) or not _integer(den.get("hp"),4):
+			return false
+		if typeof(den.get("cool")) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(den.cool) or den.cool<0. or den.cool>56.:
 			return false
 	if content.has("lore"):
 		var raw_lore = content.get("lore")
@@ -132,10 +155,115 @@ static func _validate_payload(content: Dictionary) -> bool:
 		for entry in raw_lore:
 			if entry is not String:
 				return false
+	return _valid_heat(content,inv)
+
+
+static func _valid_grade(value) -> bool:
+	return typeof(value) in [TYPE_FLOAT,TYPE_INT] and value>=0 and value<=4 and value==int(value)
+
+
+static func _valid_heat(content: Dictionary,inv: Dictionary) -> bool:
+	var grades = inv.get("heat",{})
+	if grades is not Dictionary or (not grades.is_empty() and not inv.has("slots")):
+		return false
+	for key in grades:
+		if key not in ["-1","0","1","2","3"] or not _valid_grade(grades[key]):
+			return false
+		var id := int(inv.get("overflow",0)) if key=="-1" else int(inv.slots[int(key)])
+		if int(grades[key])!=Heat.level(id,int(grades[key])):
+			return false
+	if inv.has("slots"):
+		for row in inv.get("dropped",[]):
+			if row.size()>6 and (not _valid_grade(row[6]) or int(row[6])!=Heat.level(int(row[0]),int(row[6]))):
+				return false
+	var grill = content.get("cooking",{})
+	if grill is Dictionary:
+		var levels = grill.get("staged_heat",[])
+		var pieces = grill.get("staged_items",[])
+		if levels is not Array or pieces is not Array or (grill.has("staged_heat") and levels.size()!=pieces.size()):
+			return false
+		for i in levels.size():
+			if typeof(pieces[i]) not in [TYPE_FLOAT,TYPE_INT] or not _valid_grade(levels[i]) or int(levels[i])!=Heat.level(int(pieces[i]),int(levels[i])):
+				return false
+		var severity = grill.get("batch_heat",0)
+		if not _valid_grade(severity) or int(severity) not in [0,3,4]:
+			return false
+	var status = content.get("food_effects",{})
+	if status is not Dictionary:
+		return false
+	if not status.is_empty():
+		for key in ["remaining","nausea","beat"]:
+			var seconds = status.get(key,0. if key=="nausea" else -1.)
+			if typeof(seconds) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(seconds) or seconds<0. or seconds>6.:
+				return false
+		if status.beat>1.001 or status.get("nausea",0.)>status.remaining:
+			return false
 	return true
 
 
-static func _valid_equipment(inv: Dictionary) -> bool:
+static func _integer(value, maximum: int) -> bool:
+	return typeof(value) in [TYPE_FLOAT,TYPE_INT] and value>=0 and value<=maximum and value==int(value)
+
+
+static func _valid_grill(grill, serials: Array) -> bool:
+	if grill is not Dictionary:
+		return false
+	var pieces = grill.get("staged_items",[])
+	var positions = grill.get("staged_slots",[])
+	var uids = grill.get("staged_uid",[])
+	var pending = grill.get("pending",[])
+	if pieces is not Array or positions is not Array or uids is not Array or pending is not Array or pieces.size()>3:
+		return false
+	var current: bool = grill.has("staged_slots")
+	if current:
+		var active = grill.get("cooking_meal_id",0)
+		var ready = grill.get("ready_meal_id",0)
+		for id in [active,ready]:
+			if not _integer(id,Items.KEYS.size()-1) or (id!=0 and id!=Items.Id.MEAL_ODD and not Items.is_feast(int(id))):
+				return false
+		if ready and (active or not pieces.is_empty()):
+			return false
+		if (active and pieces.size() in [1,2]) or (not active and pieces.size()==3):
+			return false
+		var elapsed = grill.get("cook_elapsed",0.)
+		if typeof(elapsed) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(elapsed) or elapsed<0. or elapsed>Cooking.COOK_SECONDS:
+			return false
+	if current and (pieces.size()!=positions.size() or pieces.size()!=uids.size()):
+		return false
+	var occupied := {}
+	for i in pieces.size():
+		var id = pieces[i]
+		if not _integer(id,Items.KEYS.size()-1) or (Heat.category(int(id))=="" and not (current and Cooking.equipment(int(id)))):
+			return false
+		if current:
+			if not _integer(positions[i],2) or occupied.has(int(positions[i])):
+				return false
+			occupied[int(positions[i])] = true
+			if id==Items.Id.TIDE_CLAW:
+				serials.append(uids[i])
+			elif uids[i]!=0:
+				return false
+	for row in pending:
+		if row is not Dictionary or not _integer(row.get("id"),Items.KEYS.size()-1) or not Cooking.equipment(int(row.id)):
+			return false
+		if row.id==Items.Id.TIDE_CLAW:
+			serials.append(row.get("uid"))
+		elif row.get("uid")!=0:
+			return false
+	if grill.get("orders",[]) is not Array:
+		return false
+	for order in grill.get("orders",[]):
+		if order is not Dictionary or order.get("old",[]) is not Array or order.get("old",[]).size()>3:
+			return false
+		for piece in order.get("old",[]):
+			if piece is not Array or piece.size()!=2 or not _integer(piece[0],Items.KEYS.size()-1) or Heat.category(int(piece[0]))=="":
+				return false
+			if not _valid_grade(piece[1]) or Heat.level(int(piece[0]),int(piece[1]))!=piece[1]:
+				return false
+	return true
+
+
+static func _valid_equipment(inv: Dictionary,grill = {}) -> bool:
 	var serials = inv.get("claws",{})
 	var rack = inv.get("claw_rack",[])
 	var last = inv.get("claw_serial",0)
@@ -144,6 +272,8 @@ static func _valid_equipment(inv: Dictionary) -> bool:
 	if typeof(last) not in [TYPE_FLOAT,TYPE_INT] or last<0 or int(last)!=last:
 		return false
 	var all: Array = rack.duplicate()
+	if not _valid_grill(grill,all) or not _integer(inv.get("pistol_mag",0),12):
+		return false
 	var count := 0
 	for i in range(-1,4):
 		var id = inv.get("overflow",0) if i<0 else inv.slots[i]
@@ -202,6 +332,8 @@ func _apply_content(content: Dictionary, status: int) -> void:
 	for key in template:
 		data[key] = bool(content[key]) if template[key] is bool else int(content[key])
 	inventory = (content.get("inventory", {}) as Dictionary).duplicate(true)
+	elites = content.get("elites",{}).duplicate(true)
+	food_effects = content.get("food_effects",{}).duplicate()
 	var raw_cooking = content.get("cooking", {})
 	cooking = (raw_cooking as Dictionary).duplicate(true) if raw_cooking is Dictionary else {}
 	lore.clear()
@@ -337,6 +469,8 @@ func _write_snapshot(destination: String, slot: int, preserve_backup: bool) -> b
 	var save := Store.make_world_envelope(world_id, SCHEMA_VERSION, revision + 1, data)
 	save["inventory"] = inventory
 	save["cooking"] = cooking
+	save["elites"] = elites
+	save["food_effects"] = food_effects
 	save["lore"] = lore.duplicate()
 	save["crab_won"] = crab_won
 	save["world_time"] = world_time

@@ -218,7 +218,7 @@ func _test_pause_menu_slot_ui_and_delete() -> void:
 	# Navigate Pause (Esc) -> Save Management -> Slot 3 Detail -> Delete -> 2-step Confirm!
 	await _key(KEY_ESCAPE)
 	await _frames(3)
-	_require(game.page == "pause" and game.choices.size() == 5, "Esc opens pause menu with save actions")
+	_require(game.page == "pause" and game.choices.size() == 7 and game.choices[6][2]=="reduce_flashes" and game.choices[1][2]=="save_now" and game.choices[2][2]=="saves" and game.choices[5][2]=="food_motion", "Esc opens pause menu with save and motion controls")
 	# Row 1 = 立即保存
 	await _pick(1)
 	await _frames(3)

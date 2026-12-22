@@ -4,18 +4,19 @@ const Items := preload("res://scripts/prototype/shore_items.gd")
 const I := Items.Id
 const Features := preload("island_features.gd")
 const Cooking := preload("island_cooking.gd")
-const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
 var run
 var art
 var props: Array[Dictionary] = []
 var focus := {}
 var fixtures: Node3D
+var solids: Array[StaticBody3D] = []
 var post: Node3D
 var board: Node3D
 var pole: Node3D
 var wall: Node3D
 var grill_node: Node3D
 var grill_visuals: Node3D
+var grill_display := preload("grill_display.gd").new()
 var ropes: Array[Node3D] = []
 var tickets: Array[Node3D] = []
 var order_cards: Array[Dictionary] = []
@@ -26,6 +27,9 @@ const CROWN_LAYER := 1 << 9
 const HOLD_SECONDS := 1.2
 var hold := -1.
 var roasting := 0
+var roast_slot := -1
+var roast_heat := 0
+const Heat := preload("island_heat.gd")
 var on_crown := false
 var stamp := -1
 
@@ -102,15 +106,57 @@ func setup(host) -> void:
 		if collider is CollisionShape3D and collider.shape is CylinderShape3D and is_equal_approx(collider.shape.height,.23):
 			collider.reparent(surfaces)
 	_steps()
-	# The fire and benches have separate interaction anchors in the baked map.
+	# Preserve the interaction anchor and the island's light, but use the
+	# shore hearth's visible stone ring, split logs, embers and flame meshes.
+	var hearth := preload("res://assets/营地/campfire.tscn").instantiate() as Node3D
+	add_child(hearth)
+	hearth.position = run.FIRE
+	hearth.scale = Vector3.ONE*1.48
+	hearth.get_node("Firelight").hide()
+	for part in run.map.get_node("Island").get_children():
+		if part.name.begins_with("P_Campfire") and part.position.distance_to(run.FIRE)<1.7:
+			part.hide()
 	for entry in props:
-		if entry.key=="cook" or entry.key.begins_with("seat"):
+		if entry.key=="cook":
+			entry.visual = hearth.get_node("EmberBed")
+		elif entry.key.begins_with("seat"):
 			var at: Vector3 = entry.node.global_position
 			for part in run.map.get_node("Island").get_children():
-				if part is MeshInstance3D and (part.name.begins_with("P_Campfire") if entry.key=="cook" else part.name.begins_with("P_Bench")) and part.position.distance_to(at)<1.7:
+				if part is MeshInstance3D and part.name.begins_with("P_Bench") and part.position.distance_to(at)<1.7:
 					entry.visual = part
 					break
 	refresh()
+
+
+# Created once with the furniture. Only the physical surfaces block walking
+# and sight. Food, paper and the line stay outside the physics hierarchy.
+func _solid(parent: Node3D, title: String, center: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = title
+	body.collision_layer = 0
+	body.collision_mask = 0
+	var shape := BoxShape3D.new()
+	shape.size = size
+	var part := CollisionShape3D.new()
+	part.shape = shape
+	body.add_child(part)
+	parent.add_child(body)
+	body.position = center
+	solids.append(body)
+
+
+# Positions are in world space. During the final descent test the footprint
+# independently of altitude. A loaded item resting on top is already safe.
+func inside_fixture(point: Vector3, radius: float, descending := false) -> bool:
+	for solid in solids:
+		var local := solid.to_local(point)
+		var half: Vector3 = solid.get_child(0).shape.size*.5
+		if not descending and (local.y>=half.y-.01 or local.y< -half.y-.35):
+			continue
+		var margin := radius/solid.global_basis.x.length()
+		if absf(local.x)<half.x+margin and absf(local.z)<half.z+margin:
+			return true
+	return false
 
 
 func _furnish() -> void:
@@ -118,21 +164,21 @@ func _furnish() -> void:
 	home.rotation.y = -2.53
 	home.scale = Vector3.ONE*1.38
 	home.get_node("Sign").hide()
-	fixtures = art.anchor(self,run.HUT)
-	fixtures.rotation.y = home.rotation.y
-	fixtures.scale = home.scale
+	fixtures = art.anchor(home,Vector3.ZERO)
 	var grill := _stand(Vector3.ZERO)
 	grill.reparent(fixtures,false)
 	grill.position = Vector3(-2.46,.05,-.68)
 	grill_node = grill
-	wood(grill,Vector3(0,.86,0),Vector3(1.24,.15,.63),"334349")
+	_solid(grill,"GrillBody",Vector3(0,.484,0),Vector3(1.24,1.,.65))
+	var tray := wood(grill,Vector3(0,.86,0),Vector3(1.24,.15,.63),"334349")
 	for j in 10:
 		wood(grill,Vector3(-.52+j*.115,.955,0),Vector3(.046,.065,.65),"596367")
-		if j%2:
-			art.shape(grill,Vector3(-.52+j*.115,.944,0),Vector3(.105,.052,.43),"ffca54")
 	grill_visuals = art.anchor(grill, Vector3(0.0, 0.99, 0.0))
+	grill_visuals.add_child(grill_display)
+	grill_display.setup(cooking,art)
 	for side in [-1.,1.]:
 		wood(grill,Vector3(side*.72,1.,.31),Vector3(.07,2.14,.07))
+		_solid(grill,"LeftPost" if side<0 else "RightPost",Vector3(side*.72,1.,.31),Vector3(.07,2.14,.07))
 	for i in 9:
 		var x := (i-4)*.16
 		var y := 1.83+.21*x*x
@@ -155,14 +201,22 @@ func _furnish() -> void:
 		lbl.modulate = Color("1f2c2e")
 		lbl.outline_modulate = Color("fff6df")
 		lbl.no_depth_test = false
-		lbl.double_sided = true
+		lbl.double_sided = false
 		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		card_root.add_child(lbl)
+		var back := lbl.duplicate() as Label3D
+		back.rotation.y = PI
+		back.position.z = -lbl.position.z
+		card_root.add_child(back)
+		var stripe := badge.duplicate() as MeshInstance3D
+		stripe.position.z = -badge.position.z
+		card_root.add_child(stripe)
 		tickets.append(card_root)
-		order_cards.append({"root": card_root, "paper": paper, "badge": badge, "label": lbl})
+		order_cards.append({"root": card_root, "paper": paper, "badge": badge, "label": lbl, "back": back, "stripe": stripe})
 		spot(card_root, "order%d" % slot_idx, "烤架订单", Vector3.ZERO, 3.85)
-	spot(grill,"mixed","烤架 · 外卖订单",Vector3.UP*.95)
+	spot(grill,"mixed","烤架 · 外卖订单",Vector3.UP*1.02)
+	props.back().visual = tray
 	for side in [-1.,1.]:
 		for h in [.46,1.14,1.78]:
 			wood(home,Vector3(side*1.29,h,.62),Vector3(.32,.061,.78))
@@ -206,6 +260,7 @@ func _furnish() -> void:
 	var stall := _stand(Vector3.ZERO)
 	stall.reparent(fixtures,false)
 	stall.position = Vector3(-1.46,.03,-2.11)
+	_solid(stall,"SealStall",Vector3(0,.42,0),Vector3(1.16,.90,.51))
 	wood(stall,Vector3(0,.84,0),Vector3(.91,.066,.44),"225c62")
 	var seal := display(stall,I.TIDE_SEAL,Vector3(0,1.17,0),.58)
 	seal.rotation.x = -1.17
@@ -255,6 +310,8 @@ func land_on_crown(body: CharacterBody3D, previous_y: float) -> void:
 
 func refresh() -> void:
 	fixtures.visible = run.state.level()==1
+	for solid in solids:
+		solid.collision_layer = 1 if fixtures.visible else 0
 	post.visible = not fixtures.visible and run.cut<0.
 	pole.visible = not run.data.pole
 	wall.visible = not run.data.sidearm
@@ -275,7 +332,8 @@ func refresh_cooking_visuals() -> void:
 	if not is_instance_valid(grill_visuals):
 		return
 	for child in grill_visuals.get_children():
-		child.queue_free()
+		if child!=grill_display:
+			child.queue_free()
 	if fixtures.visible and Features.COOKING_V2:
 		for i in run.bag.claw_rack.size():
 			var hook: Node3D = art.item(grill_visuals,Items.Id.TIDE_CLAW,.31)
@@ -289,30 +347,13 @@ func refresh_cooking_visuals() -> void:
 			if not order.is_empty():
 				var sel := int(order.uid) == cooking.selected_uid
 				var lbl: Label3D = card.label
-				var meal_name: String = run.bag.label(int(order.meal_id))
+				var meal_name: String = ("旧单 · " if cooking.legacy(order) else "")+run.bag.label(int(order.meal_id))
 				lbl.text = "%s%s\n%s\n交单 %d点" % ["★ " if sel else "", meal_name, Cooking.format_need(order.need, true), int(order.order_price)]
 				var badge: MeshInstance3D = card.badge
 				badge.scale.y = 0.052 if sel else 0.032
-		if cooking.ready_meal_id > 0:
-			var platter: Node3D = art.item(grill_visuals, cooking.ready_meal_id, 0.24)
-			platter.position = Vector3(0.0, 0.02, 0.0)
-			art.circle(grill_visuals, Vector3(0.0, 0.03, 0.0), 0.28, "ffca54")
-		elif cooking.cooking_meal_id > 0:
-			var simmering: Node3D = art.item(grill_visuals, cooking.cooking_meal_id, 0.20)
-			simmering.position = Vector3(0.0, 0.02, 0.0)
-			art.shape(grill_visuals, Vector3(0.0, 0.14, 0.0), Vector3(0.28, 0.06, 0.22), "fff7c1", 0)
-		elif not cooking.staged_items.is_empty():
-			var n := cooking.staged_items.size()
-			for idx in n:
-				var id: int = cooking.staged_items[idx]
-				var piece: Node3D = art.item(grill_visuals, id, 0.16)
-				var child_root := piece.get_child(0) as Node3D
-				Items.tint_fish(child_root, id)
-				Items.tint_cooked(child_root, id)
-				if id in [I.GOOD_CRAB, I.ORDINARY_CRAB]:
-					CrabAppearance.set_doneness(CrabAppearance.apply_to(child_root), 1.0, 0.0)
-				var x_off := 0.0 if n == 1 else lerpf(-0.28, 0.28, float(idx) / float(n - 1))
-				piece.position = Vector3(x_off, 0.02, 0.0)
+				card.back.text = lbl.text
+				card.stripe.scale.y = badge.scale.y
+		grill_display.refresh()
 	else:
 		for card: Dictionary in order_cards:
 			(card.root as Node3D).visible = fixtures.visible
@@ -320,28 +361,38 @@ func refresh_cooking_visuals() -> void:
 		run.focus.invalidate(grill_node)
 
 
+func _still_roasting(aimed: Dictionary) -> bool:
+	if aimed.get("key")!="cook" or run.busy() or run.data.key==run.State.Key.HELD or not _pressing():
+		return false
+	var bag = run.bag
+	if bag.held()!=roasting or bag._held_slot()!=roast_slot or bag.held_heat()!=roast_heat:
+		return false
+	return run.in_sight(aimed.node.global_position,aimed.reach,.7)
+
+
 func scan(dt: float) -> void:
 	var aimed: Dictionary = focus
 	focus = {}
 	if fixtures.visible:
 		cooking.tick(dt)
+		grill_display.animate()
 		if is_instance_valid(grill_node) and run.body.position.distance_squared_to(grill_node.global_position) < 32.0 * 32.0:
 			for ticket in tickets:
 				ticket.rotation.x = .074*sin(3.*run.elapsed+ticket.position.x*3.8)
 	if hedge_shader:
 		hedge_shader.set_shader_parameter("walker_center",run.body.position+Vector3.UP*.74)
 	if hold>=0.:
-		if aimed.get("key","")!="cook" or run.bag.held()!=roasting or run.busy() or run.data.key==run.State.Key.HELD or not _pressing():
+		if not _still_roasting(aimed):
 			hold = -1.
 			roasting = 0
 		else:
 			hold += dt
 			if hold>=HOLD_SECONDS:
-				var cooked: int = Items.ROAST[roasting]
+				var cooked: int = Items.ROAST.get(roasting,roasting)
 				hold = -1.
 				roasting = 0
-				run.bag.swap_held(cooked)
-				run.notice("烤好了 · "+run.bag.label(cooked))
+				run.bag.swap_held(cooked,roast_heat+1)
+				run.notice(Heat.LABEL[roast_heat+1]+" · "+run.bag.label(cooked))
 				run.tone(760)
 
 
@@ -349,19 +400,25 @@ func use() -> void:
 	var key: String = focus.key
 	var held: int = run.bag.held()
 	if key=="cook" and Features.COOKING_V2 and run.data.key!=run.State.Key.HELD:
-		if Items.is_roastable(held):
+		if roastable():
 			hold = 0.
 			roasting = held
-		elif Items.is_cooked(held) or Items.is_feast(held):
-			run.notice("这件已经熟了，左键食用或抛给兔子教练凑学费")
+			roast_slot = run.bag._held_slot()
+			roast_heat = run.bag.held_heat()
+		elif Items.is_cooked(held):
+			run.notice("已经烤焦了 · 再烤不会改变火候")
+		elif Items.is_feast(held):
+			run.notice("大餐已装盘 · 左键吃或交给兔子教练")
 		else:
 			run.notice("手持生食材（果实/生肉/虾蟹/鱼）长按 E 单烤")
 		return
 	if key=="mixed" and Features.COOKING_V2:
-		cooking.interact_grill()
+		cooking.interact_grill(focus.get("piece",-1),focus.get("revision",-1),focus.get("slot",-1))
 		return
 	if key.begins_with("order") and Features.COOKING_V2:
-		cooking.interact_ticket(int(key.right(1)))
+		var slot := int(key.right(1))
+		if focus.get("uid",0)==cooking.order_at(slot).get("uid",0):
+			cooking.interact_ticket(slot)
 		return
 	if key=="pole":
 		if run.bag.receive(I.ROD):
@@ -432,7 +489,17 @@ func cooking_v2() -> bool:
 
 
 func roastable() -> bool:
-	return Features.COOKING_V2 and Items.is_roastable(run.bag.held())
+	var held: int = run.bag.held()
+	return Features.COOKING_V2 and (Items.is_roastable(held) or (Items.is_cooked(held) and run.bag.held_heat()<Heat.LAST))
+
+
+func roast_prompt() -> String:
+	if Items.is_cooked(run.bag.held()):
+		var grade: int = run.bag.held_heat()
+		if grade==Heat.LAST:
+			return "烤焦了 · 已到最高火候"
+		return "按住续烤 · "+Heat.SHORT[grade]+" → "+Heat.SHORT[grade+1]
+	return "按住烤熟" if roastable() else "篝火单烤"
 
 
 func _pressing() -> bool:

@@ -106,8 +106,7 @@ func tick(dt: float) -> void:
 	# The physical crown, never the shoulder camera, determines immersion.
 	submerged = depth>HEAD if submerged else depth>HEAD+.035
 	if submerged:
-		run.life.hurt()
-		run.life.health = maxf(0.,run.life.health-DROWN_RATE*dt)
+		run.lose_health(DROWN_RATE*dt,&"drowning")
 		if run.life.health<=0.:
 			run.die()
 

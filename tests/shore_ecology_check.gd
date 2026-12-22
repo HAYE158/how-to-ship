@@ -349,11 +349,14 @@ func _fox_predation_and_templates() -> void:
 	rabbit.root.global_position = Vector3(12.2, 2.9, 1.5)
 	rabbit.wander_pause_until = Time.get_ticks_msec() + 3000
 	var saw_pounce := false
+	var apex := 0.
 	var deadline := Time.get_ticks_msec() + 3500
 	while Time.get_ticks_msec() < deadline and fox.carried_item == Item.EMPTY:
 		if fox.motion == _wildlife.Motion.POUNCE:
 			saw_pounce = true
+			apex = maxf(apex,fox.root.global_position.y-2.9)
 		await physics_frame
+	_check(apex>=4. and apex<=5.,"08 fox actual body apex "+str(apex))
 	_check(saw_pounce and fox.carried_item == Item.RABBIT and rabbit.health == 0 and rabbit.token == 0
 			and fox.animator.carried_visual != null and _coast._rabbit_quest_count == 0,
 			"T-32 fox pounces live rabbit into MouthSocket without leaving ground corpse or quest credit")

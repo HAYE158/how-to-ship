@@ -191,7 +191,7 @@ func _test_boss_cadence_crits_and_armor() -> void:
 	game.op.apply("op_crab")
 	await _frames(6)
 	game.tides.call_seal(Vector3(28.5, 0.07, 15.3))
-	for i in 90:
+	for i in 720:
 		if game.duel.kind == 1:
 			break
 		await physics_frame

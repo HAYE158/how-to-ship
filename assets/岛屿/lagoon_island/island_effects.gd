@@ -197,6 +197,11 @@ func collapse(model: Node3D, items: PackedInt32Array, big: bool, done := Callabl
 	var start := model.global_position
 	var push: Vector3 = (start-run.body.position).slide(Vector3.UP).normalized()
 	var finish := landing(start,push*(.36 if big else .96))
+	# A fox shot while airborne keeps its falling pose, but its pickup lands on the floor.
+	if big and items[0]==run.Items.Id.FOX_MEAT:
+		var ground: Dictionary = run.ray(start+Vector3.UP*.12,start-Vector3.UP*6.)
+		if ground and start.y-ground.position.y>.3:
+			finish = ground.position+Vector3.UP*.018
 	var copy := model.duplicate(0) as Node3D
 	add_child(copy)
 	copy.global_transform = model.global_transform
@@ -218,7 +223,7 @@ func collapse(model: Node3D, items: PackedInt32Array, big: bool, done := Callabl
 		for i in items.size():
 			var pos := finish
 			if i>0:
-				pos = landing(start,(-model.global_basis.z.slide(Vector3.UP).normalized()*.66+push.cross(Vector3.UP)*.42)*i)
+				pos = landing(finish if start.y-finish.y>1. else start,(-model.global_basis.z.slide(Vector3.UP).normalized()*.66+push.cross(Vector3.UP)*.42)*i)
 				if pos.distance_to(finish)<.53:
 					pos = landing(finish,push.cross(Vector3.UP)*.78*i)
 			var loot: Dictionary = run.bag.spawn(items[i],pos)

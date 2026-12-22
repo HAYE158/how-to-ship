@@ -198,12 +198,7 @@ func _targets(p: Vector3,q: Vector3,dir: Vector3,sweep: bool) -> bool:
 			if not sweep: return true
 	for den in run.life.dens:
 		if not den.guiding and den.who.is_visible_in_tree() and _touches(p,q,dir,den.who.position+Vector3.UP*.31,.35,sweep):
-			run._hit_wildlife({},den,-1,1)
-			touched = true
-			if not sweep: return true
-	for animal in run.animals:
-		if animal.model.is_visible_in_tree() and _touches(p,q,dir,animal.model.position+Vector3.UP*.31,.46,sweep):
-			run._hit_wildlife(animal,null,-1,3 if sweep else 1)
+			run._hit_wildlife(den,-1)
 			touched = true
 			if not sweep: return true
 	return touched

@@ -46,9 +46,12 @@ function Invoke-LagoonCheck {
         ($Name -eq 'explore' -and $report -notmatch 'EXPLORE-CHECK PASS') -or
         ($Name -eq 'voyage' -and $report -notmatch 'VOYAGE-CHECK PASS') -or
         ($Name -eq 'reef' -and $report -notmatch 'REEF-CHECK PASS') -or
+        ($Name -eq 'view' -and $report -notmatch 'VIEW-CHECK PASS') -or
         ($Name -eq 'survival' -and $report -notmatch 'SURVIVAL-CHECK PASS') -or
         ($Name -eq 'boat_op' -and $report -notmatch 'BOAT-OP-CHECK PASS') -or
         ($Name -eq 'boss_rework' -and $report -notmatch 'BOSS-REWORK-CHECK PASS') -or
+        ($Name -eq 'boss_moves' -and $report -notmatch 'BOSS-MOVES-CHECK PASS') -or
+        ($Name -eq 'crab_lifecycle' -and $report -notmatch 'CRAB-LIFECYCLE-CHECK PASS') -or
         ($Name -eq 'save_system' -and $report -notmatch 'SAVE-SYSTEM-CHECK PASS') -or
         ($Name -eq 'pistol_upgrade' -and $report -notmatch 'PISTOL-UPGRADE-CHECK PASS') -or
         ($Name -eq 'vitals' -and $report -notmatch 'VITALS-CHECK PASS') -or
@@ -58,6 +61,9 @@ function Invoke-LagoonCheck {
         ($Name -eq 'boss_preview' -and $report -notmatch 'BOSS-PREVIEW-CHECK PASS') -or
         ($Name -eq 'boss_contact' -and $report -notmatch 'BOSS-CONTACT-CHECK PASS') -or
         ($Name -eq 'rock_collision' -and $report -notmatch 'ROCK-COLLISION-CHECK PASS') -or
+        ($Name -eq 'grill' -and $report -notmatch 'GRILL-CHECK PASS') -or
+        ($Name -eq 'danger' -and $report -notmatch 'DANGER-CHECK PASS') -or
+        ($Name -eq 'camp_heat' -and $report -notmatch 'CAMP-HEAT-CHECK PASS') -or
         ($Name -eq 'roast' -and $report -notmatch 'ROAST-CHECK PASS') -or
         ($Name -eq 'cooking' -and $report -notmatch 'COOKING-CHECK PASS') -or
         ($Name -eq 'hut_landing' -and $report -notmatch 'HUT-LANDING-CHECK PASS') -or
@@ -80,14 +86,20 @@ Invoke-LagoonCheck -Name "forage" -Options @("--quit-after", "6000", "--script",
 Invoke-LagoonCheck -Name "explore" -Options @("--fixed-fps", "60", "--quit-after", "5400", "--script", "res://tools/lagoon/explore_check.gd", "--", "--verify-540p")
 Invoke-LagoonCheck -Name "voyage" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/voyage_check.gd", "--", "--verify-540p")
 Invoke-LagoonCheck -Name "reef" -Options @("--fixed-fps", "60", "--quit-after", "9500", "--script", "res://tools/lagoon/reef_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "view" -Options @("--headless", "--fixed-fps", "180", "--quit-after", "3600", "--script", "res://tools/lagoon/view_check.gd", "--", "--op", "--water-lab")
 Invoke-LagoonCheck -Name "survival" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "7200", "--script", "res://tools/lagoon/survival_check.gd", "--", "--op", "--water-lab")
 Invoke-LagoonCheck -Name "boat_op" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boat_op_check.gd")
-Invoke-LagoonCheck -Name "boss_rework" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_rework_check.gd")
+Invoke-LagoonCheck -Name "boss_rework" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/boss_rework_check.gd")
+Invoke-LagoonCheck -Name "boss_moves" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/boss_moves_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "crab_lifecycle" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/crab_lifecycle_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
 Invoke-LagoonCheck -Name "claw" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "3000", "--script", "res://tools/lagoon/claw_check.gd", "--", "--op", "--claw-lab")
 Invoke-LagoonCheck -Name "boss_preview" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "5000", "--script", "res://tools/lagoon/boss_preview_check.gd", "--", "--op", "--boss-lab")
 Invoke-LagoonCheck -Name "boss_contact" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_contact_check.gd")
 # The scatter has no instance buffer without a renderer; defaults to a small 540p window (add -Offscreen to hide).
 Invoke-LagoonCheck -Name "rock_collision" -Options @("--fixed-fps", "60", "--quit-after", "14000", "--script", "res://tools/lagoon/rock_collision_check.gd", "--", "--verify-540p")
+Invoke-LagoonCheck -Name "camp_heat" -Options @("--fixed-fps", "60", "--quit-after", "4300", "--script", "res://tools/lagoon/camp_heat_check.gd", "--", "--op", "--heat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "grill" -Options @("--fixed-fps", "60", "--quit-after", "4300", "--script", "res://tools/lagoon/grill_check.gd", "--", "--op", "--grill-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "danger" -Options @("--fixed-fps", "60", "--quit-after", "4300", "--script", "res://tools/lagoon/danger_check.gd", "--", "--op", "--danger-lab", "--verify-offscreen", "--verify-720p")
 Invoke-LagoonCheck -Name "roast" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/roast_check.gd")
 Invoke-LagoonCheck -Name "cooking" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9000", "--script", "res://tools/lagoon/cooking_check.gd")
 Invoke-LagoonCheck -Name "hut_landing" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/hut_landing_check.gd")

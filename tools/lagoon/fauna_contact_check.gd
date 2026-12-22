@@ -76,7 +76,7 @@ func _run() -> void:
 	fox.aggressor = 1
 	fox.attack_ready_at = 0
 	await _hold(fox,Vector3(.9,0,0),30)
-	_require(is_equal_approx(life.health,99.),"bite lands alone outside the touch radius")
+	_require(is_equal_approx(life.health,93.),"bite lands alone outside the touch radius")
 
 	# Back at camp a calm fox, a rabbit and a corpse are all harmless to touch.
 	fox.aggressor = 0

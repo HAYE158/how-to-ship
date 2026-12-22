@@ -45,11 +45,11 @@ func _run() -> void:
 	await _show("roast_hold")
 	await _frames(45)
 	_require(game.bag.held() == Items.Id.ROAST_BERRY and game.bag.slots[berry_slot] == Items.Id.ROAST_BERRY and game.camp.hold < 0., "hold completes and swaps in place")
-	_require(game.note == "烤好了 · " + game.bag.label(Items.Id.ROAST_BERRY), "done notice names the roasted item")
+	_require(game.note == "熟了 · " + game.bag.label(Items.Id.ROAST_BERRY), "done notice names the roasted item")
 	await _key_hold_state(KEY_E, false)
 	await _frames(3)
 
-	# 2. Roasted berry cannot be turned into fruit bait or re-roasted.
+	# 2. Roasted berry cannot be turned into fruit bait and a short reheat cannot advance the grade.
 	await _walk(Vector3(39.4, 1.69, -6.24), 2.02)
 	await _spot("bait")
 	_require(game.bag.held() == Items.Id.ROAST_BERRY and game.bag.current_bait() == 0, "fruit bait pot rejects cooked berry")
@@ -57,11 +57,11 @@ func _run() -> void:
 	await _frames(6)
 	await _slot(berry_slot)
 	await _aim_spot("cook")
-	_require(game.prompt == "篝火单烤", "cooked berry shows idle campfire prompt")
+	_require(game.prompt.contains("续烤"), "cooked berry can be heated further")
 	await _key_hold_state(KEY_E, true)
 	await _frames(30)
 	await _key_hold_state(KEY_E, false)
-	_require(game.camp.hold < 0. and game.bag.held() == Items.Id.ROAST_BERRY, "cooked berry cannot be re-roasted")
+	_require(game.camp.hold < 0. and game.bag.held() == Items.Id.ROAST_BERRY and game.bag.held_heat()==1, "short reheat preserves first grade")
 
 	# 3. Eat roasted berry: both satiety and health increase more than raw berry.
 	life.health = 60.

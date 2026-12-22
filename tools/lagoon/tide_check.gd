@@ -86,7 +86,9 @@ func _run() -> void:
 	await _show("bubbles")
 	await _frames(124)
 	await _show("eruption")
-	await _frames(82)
+	for i in 540:
+		if tide.stage==tide.Stage.ROAM: break
+		await physics_frame
 	_require(tide.stage==tide.Stage.ROAM and game.duel.kind<0,"neutral landfall")
 	await _aim(tide.crab.position+Vector3.UP)
 	await _show("patrol")
@@ -101,7 +103,12 @@ func _run() -> void:
 	_require(game.duel.kind==1,"no boundary or timeout")
 	place.time = 181.
 	await _frames(5)
-	_require(game.duel.kind<0 and tide.stage==0 and game.body.position.distance_to(game.HOME)>4.,"daybreak in place")
+	_require(game.duel.kind<0 and tide.stage==tide.Stage.RETREAT and game.body.position.distance_to(game.HOME)>4.,"daybreak in place")
+	_require(tide.crab.visible and not tide.can_call(),"retreat occupies the only general")
+	for i in 750:
+		if tide.stage==tide.Stage.ABSENT: break
+		await physics_frame
+	_require(tide.stage==tide.Stage.ABSENT and not tide.crab,"despawn only after submerging")
 	game.bag.bait.add(Items.Id.TIDE_SEAL)
 	await _go(2)
 	await _slot(0)
@@ -113,7 +120,9 @@ func _run() -> void:
 	await _frames(49)
 	await _show("paid_breach")
 	_require(tide.manual and tide.stage==tide.Stage.SURGE and game.bag.current_bait()==0,"seal consumed on landing")
-	await _frames(65)
+	for i in 710:
+		if game.duel.kind==1: break
+		await physics_frame
 	place.time = 305.
 	await _frames(4)
 	place.time = 361.

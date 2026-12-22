@@ -13,6 +13,7 @@ const SHARK_SHALLOW_REACH_SCALE := 0.58
 const SHARK_SHALLOW_DMG_SCALE := 0.5
 enum Phase { ARRIVAL, TRACK, TELL, STRIKE, OPEN, RECOVER, DEFEATED }
 var preview: Node3D
+var combat: Node3D
 var model_rest: Transform3D
 var run
 var art: Art
@@ -72,7 +73,7 @@ var wash: Array[MeshInstance3D] = []
 var fill: OmniLight3D
 
 
-func start_fight(owner_run, which: int) -> void:
+func start_fight(owner_run, which: int, rehearsal := false) -> void:
 	run = owner_run
 	art = run.art
 	kind = which
@@ -146,6 +147,10 @@ func start_fight(owner_run, which: int) -> void:
 	area.hide()
 	ring.hide()
 	_next(Phase.ARRIVAL,3.7 if kind==2 else 1.26,"海下巨影" if kind==2 else "领地警戒")
+	if kind<2 and not rehearsal:
+		combat = preload("boss_combat.gd").new()
+		add_child(combat)
+		combat.attach(run)
 	run.tone(157, .6)
 
 
@@ -191,6 +196,9 @@ func _next(p: Phase, length: float, label: String) -> void:
 
 
 func clear() -> void:
+	if combat:
+		combat.close()
+		combat = null
 	if preview:
 		preview.close()
 		preview = null
@@ -269,6 +277,9 @@ func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
 	if preview:
 		preview.counter(contact)
 		return contact
+	# Input may arrive after sunrise and before the next tide tick detaches the actor.
+	if kind==1 and not run.tides.manual and run.tides.stage==run.tides.Stage.FIGHT and not run.skiff.night:
+		return Vector3.INF
 	if kind==1 and phase!=Phase.OPEN:
 		last_hit_armored = true
 		run.sound.play_at("shell",contact,-4.,11.)
@@ -280,7 +291,13 @@ func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
 		run.tide_charge = 0.
 	if kind==0 and phase!=Phase.OPEN:
 		power *= .42
+	var before := hp
 	hp = maxf(0.,hp-power)
+	if combat:
+		if hp<=0.:
+			combat.cancel("击败")
+		else:
+			combat.threshold(before)
 	combo += 1
 	flash = .21
 	run.sound.play_at(["badger","crab","shark"][kind],contact,-3.,13.)
@@ -311,8 +328,7 @@ func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
 func _hurt_player(amount: float, push_dir: Vector3, heavy := true) -> bool:
 	var body: CharacterBody3D = run.body
 	hurt = 0.42 if heavy else 0.28
-	run.life.hurt()
-	run.life.health -= amount
+	run.lose_health(amount,&"boss",push_dir)
 	if push_dir.length_squared() > 0.01 and run.skiff.mode == 0:
 		var flat := push_dir.slide(Vector3.UP).normalized()
 		body.velocity += flat * (4.8 if heavy else 3.8)
@@ -357,61 +373,11 @@ func _check_land_body_contact() -> bool:
 		return false
 	var dist_xz := diff.slide(Vector3.UP).length()
 	var touch_r := 1.12 if kind == 0 else 1.78
-	if dist_xz <= touch_r:
+	if dist_xz <= touch_r and run.ray(actor.position+Vector3.UP*.7,body.position+Vector3.UP*.7).is_empty():
 		body_contact_cd = BODY_CONTACT_CD
 		var away := diff.slide(Vector3.UP).normalized() if dist_xz > 0.05 else -actor.basis.z.slide(Vector3.UP).normalized()
 		return _hurt_player(10.0 if kind == 0 else 12.0, away, false)
 	return false
-
-
-func _check_land_strike_contact(t: float) -> bool:
-	if strike_hit_player or strike_dodged or t < 0.16 or t > 0.88:
-		return false
-	var body: CharacterBody3D = run.body
-	var p_pos := body.position
-	var hit := false
-	var impact_point := lock
-	if kind == 0:
-		var dy := absf(p_pos.y - actor.position.y)
-		if spin:
-			if dy <= 1.85 and (p_pos - actor.position).slide(Vector3.UP).length() <= 3.35:
-				hit = true
-				impact_point = p_pos + Vector3.UP * 0.6
-		else:
-			var jaw := actor.position - actor.basis.z.slide(Vector3.UP).normalized() * 0.85
-			var dist_jaw := (p_pos - jaw).slide(Vector3.UP).length()
-			var dist_body := (p_pos - actor.position).slide(Vector3.UP).length()
-			if dy <= 1.7 and (dist_jaw <= 1.48 or dist_body <= 1.18):
-				hit = true
-				impact_point = jaw
-	elif kind == 1:
-		if absf(p_pos.y - actor.position.y) <= 2.15 and run.ray(actor.position + Vector3.UP, p_pos + Vector3.UP).is_empty():
-			var check_arms: Array[String] = []
-			if lead_claw <= 0:
-				check_arms.append("Port")
-			if lead_claw >= 0:
-				check_arms.append("Starboard")
-			for arm_name in check_arms:
-				var arm_node := actor.get_node(arm_name) as Node3D
-				var s_sign := -1.0 if arm_name == "Port" else 1.0
-				var tip := arm_node.to_global(Vector3(s_sign * 1.18, 0.32, -1.12))
-				if (p_pos - tip).slide(Vector3.UP).length() <= 1.85:
-					hit = true
-					impact_point = tip
-					break
-			if not hit and (p_pos - actor.position).slide(Vector3.UP).length() <= 1.82:
-				hit = true
-				impact_point = actor.position + Vector3.UP * 0.8
-	if not hit:
-		return false
-	if grace > 0.0:
-		_consume_dodge()
-		return false
-	strike_hit_player = true
-	dodged = true
-	body_contact_cd = BODY_CONTACT_CD
-	art.splash(self, impact_point, "f2c580" if kind == 0 else "88fff3", 4.5)
-	return _hurt_player(25.0 if kind == 0 else 28.0, (p_pos - actor.position).slide(Vector3.UP).normalized(), true)
 
 
 func _check_shark_contact(t: float) -> bool:
@@ -575,70 +541,28 @@ func tick(dt: float) -> void:
 	if kind!=1 and (remaining<=0. or (kind==0 and body.position.distance_to(origin)>11.8)):
 		run.withdraw()
 		return
+	if combat:
+		combat.tick(dt)
+		return
 	var t := clampf(clock/span,0.,1.)
-	var old := actor.position
-	var player := _flat_player(actor.position)
-	var dir := actor.position.direction_to(player)
-	var ground := origin.y
-	var radius := 3.35 if spin else (1.55 if kind==0 else (2.15 if kind==1 else (1.45 if active_head==1 else 2.15)))
+	# Land encounters returned above. The shark keeps its own deck-space targeting.
+	var dir := actor.position.direction_to(_flat_player(actor.position))
+	var radius := 1.45 if active_head==1 else 2.15
 	area.visible = phase==Phase.TELL or phase==Phase.STRIKE
-	ring.visible = phase==Phase.OPEN or (phase==Phase.ARRIVAL and kind==2)
+	ring.visible = phase==Phase.OPEN or phase==Phase.ARRIVAL
 	if phase==Phase.TRACK:
-		if kind<2:
-			var yaw_diff := _steer_yaw(player, 5.8 if kind==0 else 3.6, dt)
-			var dist := actor.position.distance_to(player)
-			var stop_dist := 3.15 if kind==0 else 4.75
-			var approach := maxf(0., dist - stop_dist)
-			var base_spd := (5.0 if dist > 5.0 else 4.0) if kind==0 else (4.4 if dist > 6.2 else 3.45)
-			var align := clampf(cos(yaw_diff), 0.25, 1.0)
-			var move_vec := dir * minf(approach, dt * base_spd * align)
-			# Subtle How-to-Fish lateral weaving while closing or holding range.
-			if dist < 6.4 and dist > 2.2:
-				var tangent := Vector3(-dir.z, 0.0, dir.x) * strafe_dir
-				move_vec += tangent * dt * (1.15 if kind == 0 else 1.25)
-			actor.position = run.tides.stride(actor.position,move_vec) if kind==1 else actor.position+move_vec
-			# Reactive early transition when badger is already in pounce range and aligned.
-			if kind==0 and clock>=0.78 and dist<=3.55 and absf(yaw_diff)<0.45:
-				clock = span
-				t = 1.0
-		else:
-			_shark_track(dt)
+		_shark_track(dt)
 	elif phase==Phase.TELL:
-		if kind<2:
-			# Track player for the first 62% of TELL, then lock firmly for clean sidestep/dodge counterplay.
-			if t < 0.62 and not spin:
-				_steer_yaw(player, 3.6 if kind==0 else 2.3, dt)
-				lock = lock.lerp(player, minf(1.0, dt * (4.5 if kind==0 else 3.2)))
-			else:
-				_steer_yaw(lock, 2.2, dt)
-		else:
-			_steer_yaw(lunge_target, 2.8 if shallow_lunge else 4.0, dt)
+		_steer_yaw(lunge_target,2.8 if shallow_lunge else 4.0,dt)
 	if area.visible:
 		area.position = lock
-		area.position.y = maxf(ground,run.floor_at(lock) if kind==1 else ground)+.14
+		area.position.y = origin.y+.14
 		area.scale = Vector3.ONE*radius*(1. if phase==Phase.STRIKE else 1.24-.24*t)
 	if ring.visible:
 		ring.position = actor.position
-		ring.position.y = maxf(ground,actor.position.y)+.13
-		ring.scale = Vector3.ONE*((1.6 if kind==0 else 2.74)+.15*sin(11.*clock))
-	if phase==Phase.STRIKE and kind<2:
-		if spin:
-			# Close slightly during spin so player must step outside spin radius or dodge.
-			var spin_goal := start.lerp(lock, minf(0.42, smoothstep(0.0, 0.55, t) * 0.42))
-			actor.position = spin_goal
-		else:
-			var lunge_dist := start.distance_to(lock)
-			var stop_short := 0.92 if kind == 0 else 1.92
-			var aim := start.lerp(lock - start.direction_to(lock) * minf(lunge_dist, stop_short), smoothstep(0., .58, t))
-			actor.position = run.tides.stride(actor.position,(aim-actor.position).slide(Vector3.UP).limit_length(dt*15.)) if kind==1 else aim
-	if phase==Phase.RECOVER and kind==0:
-		actor.position = start.lerp(origin,.52*smoothstep(0.,1.,t))
-		_steer_yaw(player, 4.2, dt)
-	if phase==Phase.RECOVER and kind==1:
-		_steer_yaw(player, 2.8, dt)
-	if kind==1:
-		ground = actor.position.y
-	actor.position.y = ground
+		ring.position.y = maxf(origin.y,actor.position.y)+.13
+		ring.scale = Vector3.ONE*(2.74+.15*sin(11.*clock))
+	actor.position.y = origin.y
 	var raise := 0.
 	if phase==Phase.TELL:
 		raise = smoothstep(0.,.74,t)
@@ -647,80 +571,26 @@ func tick(dt: float) -> void:
 	elif phase==Phase.OPEN:
 		raise = -.32*sin(PI*t)
 	actor.scale = Vector3.ONE*(1.+flash*.32)
-	if kind==0:
-		var v := old.distance_to(actor.position)/maxf(dt, 0.0001)
-		gait.step(dt,Motion.State.CHASE if v>.1 else Motion.State.IDLE,v,0.,run.elapsed,clampf(yaw_rate * 0.25, -1.0, 1.0))
-		actor.rotation.x = .092*raise
-		actor.rotation.z = lerpf(actor.rotation.z, clampf(-yaw_rate * 0.03, -0.12, 0.12), minf(1.0, dt * 8.0))
-		actor.position.y -= .1*raise
-		if spin and phase==Phase.STRIKE:
-			actor.rotation.y += dt*TAU*3.2
-	elif kind==1:
-		var port_arm := actor.get_node("Port") as Node3D
-		var star_arm := actor.get_node("Starboard") as Node3D
-		var port_mul := 1.0 if lead_claw <= 0 else 0.35
-		var star_mul := 1.0 if lead_claw >= 0 else 0.35
-		var pinch := (0.62 * sin(t * PI)) if phase == Phase.STRIKE else 0.0
-		var slam_dip := (-0.28 * sin(t * PI)) if phase == Phase.STRIKE else 0.0
-		port_arm.rotation.x = raise * 1.38 * port_mul + slam_dip * port_mul
-		star_arm.rotation.x = raise * 1.50 * star_mul + slam_dip * star_mul
-		port_arm.rotation.y = -pinch * port_mul
-		star_arm.rotation.y = pinch * star_mul
-		port_arm.position.y = 1.14 + .045 * sin(run.elapsed * 5.) - .12 * raise * port_mul
-		star_arm.position.y = 1.14 + .045 * cos(run.elapsed * 5.) - .12 * raise * star_mul
-		actor.rotation.z = lerpf(actor.rotation.z, clampf(-yaw_rate * 0.025, -0.09, 0.09), minf(1.0, dt * 7.0))
-	else:
-		_sea(t, raise, dt)
-	# True contact resolution (strictly deduplicated; passive body contact disabled in ARRIVAL/OPEN/DEFEATED).
-	if kind < 2:
-		if phase == Phase.STRIKE:
-			if _check_land_strike_contact(t):
-				return
-		elif _check_land_body_contact():
-			return
-	else:
-		if phase == Phase.STRIKE:
-			if _check_shark_contact(t):
-				return
-		if run.skiff.mode == 0 and body.position.y > 0.45 and body.position.z < 24.0:
-			run._finish()
-			run.notice("已登岸脱离三头鲨海域", 2.2)
-			return
-	fill.position = actor.position+dir*(2.32 if kind==0 else 3.6)+Vector3.UP*1.94
+	_sea(t,raise,dt)
+	if phase==Phase.STRIKE and _check_shark_contact(t):
+		return
+	if run.skiff.mode==0 and body.position.y>.45 and body.position.z<24.:
+		run._finish()
+		run.notice("已登岸脱离三头鲨海域",2.2)
+		return
+	fill.position = actor.position+dir*3.6+Vector3.UP*1.94
 	if t<1.:
 		return
 	match phase:
 		Phase.ARRIVAL, Phase.RECOVER:
-			strafe_dir = -strafe_dir if pattern % 2 == 1 else strafe_dir
-			_next(Phase.TRACK,1.15 if kind==0 else (1.24 if kind==1 else 1.56),"逼近" if kind!=2 else "巡弋")
+			strafe_dir = -strafe_dir if pattern%2==1 else strafe_dir
+			_next(Phase.TRACK,1.56,"巡弋")
 		Phase.TRACK:
-			if kind==1 and (actor.position.distance_to(body.position)>6.1 or absf(body.position.y-actor.position.y)>2.35):
-				_next(Phase.TRACK,.48,"追逐")
-				return
-			if kind==0:
-				spin = hp<=50.
-				lock = actor.position if spin else _flat_player(actor.position)
-				start = actor.position
-				_next(Phase.TELL,1.36 if spin else 1.12,"回旋" if spin else "扑咬")
-			elif kind==1:
-				spin = false
-				var local_p := actor.to_local(body.position)
-				if local_p.x < -0.95:
-					lead_claw = -1
-				elif local_p.x > 0.95:
-					lead_claw = 1
-				else:
-					lead_claw = 0
-				lock = _flat_player(actor.position)
-				start = actor.position
-				var crab_label := "左钳横扫" if lead_claw < 0 else ("右钳横扫" if lead_claw > 0 else "双钳重砸")
-				_next(Phase.TELL,1.12,crab_label)
-			else:
-				spin = false
-				_select_shark_attack()
-				var shark_base: String = ["左侧咬袭","激流冲刷","右侧重撞"][active_head]
-				var shark_label := shark_base + (" · 浅水" if shallow_lunge else "")
-				_next(Phase.TELL,1.12,shark_label)
+			spin = false
+			_select_shark_attack()
+			var shark_base: String = ["左侧咬袭","激流冲刷","右侧重撞"][active_head]
+			var shark_label := shark_base + (" · 浅水" if shallow_lunge else "")
+			_next(Phase.TELL,1.12,shark_label)
 			run.tone(228,.34)
 		Phase.TELL:
 			dodged = false
@@ -728,21 +598,16 @@ func tick(dt: float) -> void:
 			strike_hit_boat = false
 			strike_dodged = false
 			start = actor.position
-			if kind == 2:
-				_prepare_shark_strike()
-				_next(Phase.STRIKE, 0.54 if active_head != 1 else 0.62, text)
-			else:
-				_next(Phase.STRIKE, 0.48, text)
+			_prepare_shark_strike()
+			_next(Phase.STRIKE,.54 if active_head!=1 else .62,text)
 		Phase.STRIKE:
-			if kind == 2 and not strike_hit_boat and not strike_hit_player and not strike_dodged and not run.skiff.boat.sunk:
-				run.notice("避开激流" if active_head == 1 else "避开咬击", 0.95)
-			elif kind < 2 and not strike_hit_player and not strike_dodged:
-				art.splash(self, lock, "f2c580" if kind == 0 else "88fff3", 3.4)
-			_next(Phase.OPEN, 1.89 if kind == 0 else (1.73 if kind == 1 else 1.98), "破绽")
+			if not strike_hit_boat and not strike_hit_player and not strike_dodged and not run.skiff.boat.sunk:
+				run.notice("避开激流" if active_head==1 else "躲开咬击",.95)
+			_next(Phase.OPEN,1.98,"破绽")
 		Phase.OPEN:
 			pattern += 1
-			if kind == 2:
-				shark_orbit_dir = -shark_orbit_dir if pattern % 2 == 0 else shark_orbit_dir
+			if pattern%2==0:
+				shark_orbit_dir = -shark_orbit_dir
 			start = actor.position
 			_next(Phase.RECOVER,.75,"回撤")
 

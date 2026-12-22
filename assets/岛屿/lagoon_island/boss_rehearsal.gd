@@ -1,10 +1,5 @@
-extends Node3D
-## Work order 08A. One instance per detached OP encounter. Only the director
-## can finish a take, trigger the half transition or publish a predicted hit.
-const Summit := preload("boss_summit.gd")
-const Signals := preload("boss_signals.gd")
-const Badger := preload("boss_badger.gd")
-const General := preload("boss_general.gd")
+extends "boss_director.gd"
+## OP-only rehearsal. Predicted contacts never enter real damage or reward paths.
 const MOVES := {
 	"charge": ["B1–3   刨土连冲", "折返留刺 · 引它撞墙"],
 	"spike": ["B3       引撞毒刺", "预置一刺 · 练习侧移"],
@@ -21,32 +16,11 @@ const MOVES := {
 	"sea": ["T1–2   远海引潮", "用印来源 · 船侧无岸"],
 	"pool": ["K3–4   远海陨石", "浪窝受困 · 无沙"],
 }
-var run
-var duel
-var arena: Summit
-var cues: Signals
-var player
-var move_id := ""
-var take := 0
-var segment := 0
-var looping := true
-var finished := false
-var half := false
-var pending := false
-var status := ""
-var events: Array[Dictionary] = []
-var seen := {}
 var original_view := false
 var previous_light := -1.
-var elapsed := 0.
-var trace_clock := 0.
 var contacts := 0.
 var monitor: ColorRect
 var wide := false
-var impact_age := 0.
-var impact_gain := 0.
-var impact_side := 0.
-var impact_angles := Vector3.ZERO
 
 
 static func choices(crab: bool) -> Array:
@@ -124,65 +98,6 @@ func close() -> void:
 	hide()
 
 
-# One low, damped pitch impulse with a smaller, delayed roll. Apply the
-# difference each render frame so turning and firearm recoil stay intact.
-func impact(at: Vector3, strength: float) -> void:
-	stop_impact()
-	var delta: Vector3 = at-run.body.position
-	impact_gain = strength*(1.-smoothstep(3.,24.,delta.length()))
-	if impact_gain<=0.:
-		return
-	var side := delta.dot(run.cam.basis.x)
-	impact_side = (-1. if side<0. else 1.)*lerpf(.42,1.,smoothstep(0.,4.,absf(side)))
-	impact_age = 0.
-	set_process(true)
-
-
-func stop_impact() -> void:
-	set_process(false)
-	if impact_angles!=Vector3.ZERO:
-		run.cam.rotation -= impact_angles
-		run.cam.rotation.x = clampf(run.cam.rotation.x,-1.5,1.5)
-		impact_angles = Vector3.ZERO
-	impact_gain = 0.
-
-
-func _process(dt: float) -> void:
-	if run.busy():
-		return
-	impact_age += dt
-	var t := impact_age
-	if t>=.72:
-		stop_impact()
-		return
-	# Ramp up from zero velocity over the first few frames, then ring down.
-	var phase := t-.025*(1.-exp(-t/.025))
-	var gain := impact_gain*exp(-5.6*phase)*(1.-smoothstep(.46,.72,t))
-	var pitch := -deg_to_rad(3.35)*sin(TAU*3.6*phase)*gain
-	var roll := deg_to_rad(.85)*impact_side*sin(TAU*2.8*phase)*gain
-	var base: Vector3 = run.cam.rotation-impact_angles
-	base.x = clampf(base.x,-1.5,1.5)
-	impact_angles = Vector3(clampf(base.x+pitch,-1.5,1.5)-base.x,0.,roll)
-	run.cam.rotation = base+impact_angles
-
-
-func stage(phase: int, seconds: float, title: String) -> void:
-	duel._next(phase,seconds,title)
-	segment += 1
-	duel.ring.visible = phase == duel.Phase.OPEN
-	record("分段",title)
-
-
-func record(event: String, detail: String, at := Vector3.INF) -> void:
-	var item := {"encounter":get_instance_id(), "move":move_id, "take":take, "segment":segment,
-		"at":elapsed, "event":event, "detail":detail, "position":duel.actor.position if not at.is_finite() else at,
-		"lock":duel.lock, "heading":-duel.actor.basis.z.normalized()}
-	if events.size() >= 160:
-		events.pop_front()
-	events.append(item)
-	run.island_event.emit(&"boss_preview",item)
-
-
 func predict(tag: String, at: Vector3, once := true) -> void:
 	var key := "%d/%s" % [segment,tag]
 	if once and seen.has(key):
@@ -191,17 +106,6 @@ func predict(tag: String, at: Vector3, once := true) -> void:
 	var dodge: bool = duel.grace > 0. or run.burst > 0.
 	status = ("闪避 · " if dodge else "预计命中 · ") + tag
 	record("闪避" if dodge else "预计命中",tag,at)
-
-
-func swept(a: Vector3, b: Vector3, width: float, tag: String) -> void:
-	var foot: Vector3 = run.body.position
-	if absf(foot.y-b.y) < 2.1 and duel._dist_point_to_segment_xz(foot,a,b) <= width:
-		predict(tag,b)
-
-
-func in_disc(at: Vector3, r: float, foot: Vector3) -> bool:
-	var v := foot-at
-	return absf(v.y)<=2.1 and v.slide(Vector3.UP).length_squared()<=r*r and run.ray(at+Vector3.UP*.74,foot+Vector3.UP*.74).is_empty()
 
 
 func counter(point: Vector3) -> void:

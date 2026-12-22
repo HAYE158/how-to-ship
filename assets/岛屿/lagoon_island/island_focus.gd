@@ -75,6 +75,8 @@ func offer(node: Node3D, at: Vector3, reach: float, radius: float, kind: String,
 		var hit = part.get_aabb().intersects_ray(local*eye,local.basis*dir)
 		if hit!=null:
 			score = minf(score,eye.distance_to(part.to_global(hit)))
+	if kind=="camp" and data.has("piece") and score>=10.:
+		return
 	if current==node:
 		score -= .002
 	if score<best:
@@ -93,7 +95,7 @@ func scan() -> void:
 		return
 	for drop in bag.drops:
 		if not drop.air:
-			offer(drop.node,drop.node.position+Vector3.UP*.15,3.05,.59,"drop",drop,"拾取"+bag.label(drop.item))
+			offer(drop.node,drop.node.position+Vector3.UP*.15,3.05,.59,"drop",drop,"拾取"+(bag.Heat.label(drop.item,drop.heat) if drop.heat else bag.label(drop.item)))
 	for f in ang.creatures:
 		if f.hp<=0 and not f.get("falling",false):
 			offer(f.node,f.node.position+Vector3.UP*.2,3.05,.55,"fish",f,"拾取"+bag.label(f.item))
@@ -110,13 +112,27 @@ func scan() -> void:
 			if run.data.key==run.State.Key.HELD and entry.key in ["build","cook"]:
 				label = "使用营地钥匙"
 			elif entry.key=="cook":
-				if run.camp.roastable():
-					label = "按住烤熟"
-				elif run.camp.cooking_v2():
-					label = "篝火单烤"
+				if run.camp.cooking_v2():
+					label = run.camp.roast_prompt()
 			elif entry.key=="mixed" and run.camp.cooking_v2():
-				label = run.camp.cooking.grill_prompt()
+				var cook = run.camp.cooking
+				var grill = run.camp.grill_display
+				entry = entry.duplicate()
+				entry.revision = cook.stage_revision
+				entry.slot = grill.aim_slot(run.cam)
+				label = cook.grill_prompt()
+				radius = .72
+				for i in grill.pieces.size():
+					var item: Node3D = grill.pieces[i]
+					var pick: Dictionary = entry.duplicate()
+					pick.piece = i
+					var hint: String = "取回 · "+cook.Heat.label(cook.staged_items[i],cook.stage_heat(i))
+					if cook.is_cooking():
+						hint += "（熄火 · %.1f 秒）"%cook.cook_remaining()
+					offer(item,item.global_position+Vector3.UP*.08,entry.reach,.31,"camp",pick,hint)
 			elif entry.key.begins_with("order") and run.camp.cooking_v2():
+				entry = entry.duplicate()
+				entry.uid = run.camp.cooking.order_at(int(entry.key.right(1))).get("uid",0)
 				label = run.camp.cooking.ticket_prompt(int(entry.key.right(1)))
 			offer(entry.get("visual",entry.node),entry.node.to_global(entry.offset),entry.reach,radius,"camp",entry,label)
 		for group: Array in [run.life.sites, run.life.finds]:
@@ -165,7 +181,15 @@ func use() -> bool:
 	clear()
 	if choice.kind in ["chest", "boat"]:
 		return false
-	if not is_instance_valid(choice.node) or not choice.node.is_visible_in_tree() or choice.node.is_queued_for_deletion() or not run.in_sight(choice.point,choice.reach,choice.radius):
+	if not is_instance_valid(choice.node) or not choice.node.is_visible_in_tree() or choice.node.is_queued_for_deletion():
+		return true
+	if choice.kind=="fruit":
+		var dist: Vector3 = obj.base-run.body.position
+		var reach: float = 2.1 if obj.loose or obj.special else run.life.REACH
+		if absf(dist.y)>1.44 or dist.slide(Vector3.UP).length_squared()>reach*reach:
+			return true
+		choice.point = choice.node.global_position
+	if not run.in_sight(choice.point,choice.reach,choice.radius):
 		return true
 	match choice.kind:
 		"drop":

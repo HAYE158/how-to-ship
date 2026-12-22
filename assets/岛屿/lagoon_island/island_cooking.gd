@@ -1,6 +1,7 @@
 extends RefCounted
-## Work Order 07 §06: level-1 grill order board, category-ratio staging,
-## 10-second unattended cooking, clothesline 1.5x delivery, and save persistence.
+## Three physical grill slots. Tickets settle finished meals independently.
+
+
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Features := preload("island_features.gd")
 const I := Items.Id
@@ -37,7 +38,6 @@ const RECIPES := {
 		"variants": [
 			{"fruit": 1, "meat": 2},
 			{"fruit": 2, "meat": 1},
-			{"fruit": 1, "meat": 1},
 		],
 	},
 	I.MEAL_FRUIT_SEAFOOD: {
@@ -47,7 +47,6 @@ const RECIPES := {
 		"variants": [
 			{"fruit": 1, "seafood": 2},
 			{"fruit": 2, "seafood": 1},
-			{"fruit": 2, "seafood": 2},
 		],
 	},
 	I.MEAL_FRUIT_FEAST: {
@@ -55,7 +54,6 @@ const RECIPES := {
 		"name": "水果大餐",
 		"base_price": 18,
 		"variants": [
-			{"fruit": 2},
 			{"fruit": 3},
 		],
 	},
@@ -64,12 +62,15 @@ const RECIPES := {
 		"name": "肉类烧烤",
 		"base_price": 30,
 		"variants": [
-			{"meat": 2},
 			{"meat": 3},
 		],
 	},
+	I.MEAL_SEA_FEAST: {"base_price": 30, "variants": [{"seafood": 3}]},
+	I.MEAL_SURF_TURF: {"base_price": 32, "variants": [{"seafood": 1, "meat": 2}, {"seafood": 2, "meat": 1}]},
+	I.MEAL_ISLAND: {"base_price": 32, "variants": [{"fruit": 1, "meat": 1, "seafood": 1}]},
 }
 const RECIPE_IDS := [
+	I.MEAL_SEA_FEAST, I.MEAL_SURF_TURF, I.MEAL_ISLAND,
 	I.MEAL_FRUIT_SEAFOOD,
 	I.MEAL_FRUIT_BBQ,
 	I.MEAL_FRUIT_FEAST,
@@ -84,13 +85,37 @@ var next_uid := 1
 var orders: Array[Dictionary] = [{}, {}]
 var refill_timers: Array[float] = [0.0, 0.0]
 var selected_uid := 0
+const Heat := preload("island_heat.gd")
 var staged_items: Array[int] = []
+var staged_heat: Array[int] = []
+var staged_slots: Array[int] = []
+var staged_uid: Array[int] = []
+var pending: Array[Dictionary] = []
+const SERVE_SECONDS := .85
+# Only the visual lock is transient. Contents have already changed ownership.
+var serving := 0.
+var batch_heat := 0
+var stage_revision := 0
+
+
 var cooking_meal_id := 0
 var cook_elapsed := 0.0
 var ready_meal_id := 0
 # Immutable from the final ingredient through pickup, even if the ticket is replaced.
 var batch_need := {}
 var _quote_cursor := -1
+
+
+func stage_heat(index: int) -> int:
+	return Heat.level(staged_items[index],staged_heat[index] if index<staged_heat.size() else 0)
+
+
+func clear_ingredients() -> void:
+	staged_items.clear()
+	staged_heat.clear()
+	staged_slots.clear()
+	staged_uid.clear()
+	stage_revision += 1
 
 
 func setup(host, camp_node) -> void:
@@ -108,11 +133,14 @@ func reset_state(fill_if_unlocked := true) -> void:
 	orders = [{}, {}]
 	refill_timers = [0.0, 0.0]
 	selected_uid = 0
-	staged_items.clear()
+	pending.clear()
+	serving = 0.
+	clear_ingredients()
 	cooking_meal_id = 0
 	cook_elapsed = 0.0
 	ready_meal_id = 0
 	batch_need = {}
+	batch_heat = 0
 	if fill_if_unlocked and run != null and run.state.level() >= 1:
 		ensure_orders(false)
 
@@ -189,7 +217,7 @@ func target_order() -> Dictionary:
 func staged_counts() -> Dictionary:
 	var counts := {"fruit": 0, "meat": 0, "seafood": 0}
 	for id: int in staged_items:
-		var cat := String(Items.ingredient_category(id))
+		var cat := String(Heat.category(id))
 		if counts.has(cat):
 			counts[cat] = int(counts[cat]) + 1
 	return counts
@@ -201,6 +229,11 @@ func missing_for(order: Dictionary) -> Dictionary:
 		return out
 	var need: Dictionary = order.get("need", {})
 	var have := staged_counts()
+	if legacy(order):
+		have.clear()
+		for piece in order.get("old",[]):
+			var key := String(Heat.category(int(piece[0])))
+			have[key] = int(have.get(key,0))+1
 	for cat: String in CATEGORY_ORDER:
 		var req := int(need.get(cat, 0))
 		var rem := req - int(have.get(cat, 0))
@@ -215,6 +248,10 @@ func total_required(order: Dictionary) -> int:
 	for cat: String in CATEGORY_ORDER:
 		total += int(need.get(cat, 0))
 	return total
+
+
+func legacy(order: Dictionary) -> bool:
+	return not order.is_empty() and total_required(order)!=3
 
 
 func _make_order(meal_id: int, need: Dictionary) -> Dictionary:
@@ -247,19 +284,19 @@ func spawn_order(slot_idx: int, forced_meal_id := 0, forced_need := {}, commit :
 	var other: Dictionary = orders[1 - slot_idx]
 	var meal_id := forced_meal_id
 	var chosen_need: Dictionary = forced_need.duplicate(true)
-	if meal_id <= 0 or not RECIPES.has(meal_id):
-		meal_id = RECIPE_IDS[rng.randi() % RECIPE_IDS.size()]
 	if chosen_need.is_empty():
-		var variants: Array = RECIPES[meal_id].variants
-		var candidates: Array[Dictionary] = []
-		for v: Dictionary in variants:
-			var probe := {"meal_id": meal_id, "need": v}
-			if not _same_spec(probe, other):
-				candidates.append(v)
+		var candidates: Array = []
+		for id in RECIPE_IDS:
+			if forced_meal_id>0 and forced_meal_id!=id:
+				continue
+			for v in RECIPES[id].variants:
+				if not _same_spec({"meal_id":id,"need":v},other):
+					candidates.append([id,v])
 		if candidates.is_empty():
-			chosen_need = (variants[0] as Dictionary).duplicate(true)
-		else:
-			chosen_need = candidates[rng.randi() % candidates.size()].duplicate(true)
+			return {}
+		var choice: Array = candidates[rng.randi()%candidates.size()]
+		meal_id = choice[0]
+		chosen_need = choice[1]
 	var created := _make_order(meal_id, chosen_need)
 	orders[slot_idx] = created
 	refill_timers[slot_idx] = 0.0
@@ -290,6 +327,7 @@ func tick(dt: float) -> void:
 		return
 	if run.page in ["pause", "saves", "slot_detail", "slot_confirm"]:
 		return
+	serving = maxf(0.,serving-dt)
 	var dirty := false
 	for i in MAX_ORDERS:
 		if orders[i].is_empty():
@@ -304,19 +342,10 @@ func tick(dt: float) -> void:
 	if cooking_meal_id > 0:
 		cook_elapsed += dt
 		if cook_elapsed >= COOK_SECONDS:
-			ready_meal_id = cooking_meal_id
-			cooking_meal_id = 0
-			cook_elapsed = 0.0
-			staged_items.clear()
+			_finish()
 			dirty = true
-			for uid in run.bag.claw_rack.duplicate():
-				if not run.bag.return_claw(uid,false):
-					break
-			run.tone(860, 0.24)
-			run.notice("烤架大餐完成 · %s（前往烤架取菜）" % run.bag.label(ready_meal_id), 2.8)
-			run.island_event.emit(&"grill_ready", {"meal_id": ready_meal_id})
 	if dirty:
-		sync_to_state(true)
+		_commit_transfer()
 		if camp != null:
 			camp.refresh_cooking_visuals()
 		if run.page == "grill":
@@ -329,76 +358,134 @@ func tick(dt: float) -> void:
 func select_order(slot_idx: int, notify := true) -> bool:
 	var order := order_at(slot_idx)
 	if order.is_empty():
-		if notify:
-			run.notice("该订单位正在补单（约 %d 秒）" % ceili(refill_timers[slot_idx]))
 		return false
-	if cooking_meal_id > 0:
-		if notify:
-			run.notice("烤架正在烤制 %s，完成后可切换" % run.bag.label(cooking_meal_id))
-		return false
-	if ready_meal_id > 0:
-		if notify:
-			run.notice("请先取走烤架上的 %s" % run.bag.label(ready_meal_id))
-		return false
-	if int(order.uid) == selected_uid:
-		if notify:
-			var miss := missing_for(order)
-			run.notice("当前订单 · %s（还缺 %s）" % [run.bag.label(int(order.meal_id)), format_need(miss)])
-		return true
-	if not staged_items.is_empty():
-		_refund_staging()
 	selected_uid = int(order.uid)
-	_commit_transfer()
-	if camp != null:
-		camp.refresh_cooking_visuals()
+	sync_to_state(true)
+	camp.refresh_cooking_visuals()
 	if notify:
 		run.notice("选定订单 · %s（%s · 交单 %d 点）" % [run.bag.label(int(order.meal_id)), format_need(order.need), int(order.order_price)])
 	return true
 
 
-func stage_held_ingredient() -> bool:
-	ensure_orders(false)
-	if ready_meal_id > 0:
-		return claim_ready_meal()
-	if cooking_meal_id > 0:
-		run.notice("烤制中 · %s（剩余 %.1f 秒）" % [run.bag.label(cooking_meal_id), cook_remaining()])
+static func equipment(id: int) -> bool:
+	return id==I.ROD or (id>0 and id<Items.KEYS.size() and Items.is_display_weapon(Items.KEYS[id]))
+
+
+func owns_equipment(id: int) -> bool:
+	if staged_items.has(id):
+		return true
+	for row in pending:
+		if int(row.id)==id:
+			return true
+	return false
+
+
+static func meal_for(need: Dictionary) -> int:
+	for id in RECIPE_IDS:
+		for variant in RECIPES[id].variants:
+			if need==variant:
+				return id
+	return I.MEAL_ODD
+
+
+func nearest_free(x: float) -> int:
+	var result := -1
+	for i in 3:
+		if not staged_slots.has(i) and (result<0 or absf(x-i)<absf(x-result)):
+			result = i
+	return result
+
+
+func stage_held_ingredient(slot := -1) -> bool:
+	if is_ready() or is_cooking() or serving>0. or staged_items.size()>=3:
 		return false
-	var order := target_order()
-	if order.is_empty():
-		run.notice("当前暂无订单，请稍候补单")
+	if slot<0:
+		slot = nearest_free(0.)
+	if slot<0 or slot>=3 or staged_slots.has(slot):
 		return false
-	var held: int = run.bag.held()
-	var cat := String(Items.ingredient_category(held))
-	var miss := missing_for(order)
-	if cat.is_empty():
-		run.notice("需要生食材 · 还缺 %s" % format_need(miss))
+	var id: int = run.bag.held()
+	if Heat.category(id)=="" and not equipment(id):
+		run.notice("可放果、肉、海鲜或装备 · 空手查看订单")
 		return false
-	var need: Dictionary = order.need
-	if int(need.get(cat, 0)) <= 0:
-		run.notice("%s 不需要%s · 还缺 %s" % [run.bag.label(int(order.meal_id)), CATEGORY_LABELS[cat], format_need(miss)])
-		return false
-	if int(miss.get(cat, 0)) <= 0:
-		run.notice("该单%s已放够 · 还缺 %s" % [CATEGORY_LABELS[cat], format_need(miss)])
-		return false
-	var taken: int = run.bag.take()
-	if taken <= 0:
-		return false
-	staged_items.append(taken)
-	var after_miss := missing_for(order)
-	if after_miss.is_empty():
-		batch_need = order.need.duplicate()
-		cooking_meal_id = int(order.meal_id)
-		cook_elapsed = 0.0
-		staged_items.clear()
-		run.tone(720, 0.22)
-		run.notice("开始烤制 · %s（10 秒，可自由离开）" % run.bag.label(cooking_meal_id), 2.4)
-		run.island_event.emit(&"grill_started", {"meal_id": cooking_meal_id, "order_uid": int(order.uid)})
+	if id==I.PISTOL:
+		run.sidearm.cancel_reload()
+		run.sidearm.set_ads(false)
+	var uid: int = run.bag.held_claw()
+	var grade: int = run.bag.held_heat()
+	run.bag.take()
+	staged_items.append(id)
+	staged_heat.append(grade)
+	staged_slots.append(slot)
+	staged_uid.append(uid)
+	stage_revision += 1
+	if staged_items.size()==3:
+		var need := staged_counts()
+		for key in CATEGORY_ORDER:
+			if need[key]==0:
+				need.erase(key)
+		_ignite(meal_for(need),need,staged_heat)
 	else:
-		run.tone(660, 0.14)
-		run.notice("已放入 %s · 还缺 %s" % [run.bag.label(taken), format_need(after_miss)], 2.0)
+		run.tone(660,.14)
+		run.notice("已放入 %s · %d / 3" % [Heat.label(id,grade),staged_items.size()])
 	_commit_transfer()
-	if camp != null:
-		camp.refresh_cooking_visuals()
+	camp.refresh_cooking_visuals()
+	return true
+
+
+func _ignite(id: int, need: Dictionary, grades: Array) -> void:
+	batch_need = need.duplicate()
+	batch_heat = 0
+	for grade in grades:
+		if grade>=3 and id!=I.MEAL_ODD:
+			batch_heat = maxi(batch_heat,grade)
+	cooking_meal_id = id
+	cook_elapsed = 0.
+	run.tone(720,.22)
+	run.notice("开始烤制 · %s（10 秒，可自由离开）"%batch_label())
+	run.island_event.emit(&"grill_started", {"meal_id":id,"order_uid":selected_uid})
+
+
+func batch_label() -> String:
+	if cooking_meal_id==I.MEAL_ODD and batch_need.is_empty():
+		return "全是装备 · 不出餐"
+	return Heat.label(cooking_meal_id,batch_heat)
+
+
+func _finish() -> void:
+	var only_gear := cooking_meal_id==I.MEAL_ODD and batch_need.is_empty()
+	serving = SERVE_SECONDS
+	if camp.grill_display:
+		camp.grill_display.finish(only_gear)
+	for i in staged_items.size():
+		var id := staged_items[i]
+		if equipment(id) and (not run.bag.can_receive(id) or not run.bag.insert_item(id,{},staged_uid[i])):
+			pending.append({"id":id,"uid":staged_uid[i]})
+	ready_meal_id = 0 if only_gear else cooking_meal_id
+	cooking_meal_id = 0
+	cook_elapsed = 0.
+	clear_ingredients()
+	for uid in run.bag.claw_rack.duplicate():
+		if not run.bag.return_claw(uid,false):
+			break
+	run.tone(860,.24)
+	var message := "只有黑烟 · 没有成品" if only_gear else "装盘 · "+Heat.label(ready_meal_id,batch_heat)
+	if not pending.is_empty():
+		message += " · 空手打开订单板领回装备"
+	run.notice(message,2.8)
+	if is_ready():
+		run.island_event.emit(&"grill_ready", {"meal_id":ready_meal_id})
+
+
+func reclaim() -> bool:
+	if pending.is_empty():
+		return false
+	var piece := pending.front() as Dictionary
+	if not run.bag.insert_item(int(piece.id),{},int(piece.uid)):
+		return false
+	pending.pop_front()
+	stage_revision += 1
+	_commit_transfer()
+	camp.refresh_cooking_visuals()
 	return true
 
 
@@ -408,79 +495,114 @@ func _commit_transfer() -> void:
 	run.bag.sync(true)
 
 
-func _refund_staging() -> void:
-	var origin: Vector3 = camp.grill_world_pos() + Vector3.UP * 0.2 if camp != null else run.body.position
-	for id: int in staged_items:
-		if not run.bag.can_receive(id) or not run.bag.insert_item(id):
-			run.bag.spawn(id, origin)
-	staged_items.clear()
+func _stop() -> void:
+	cooking_meal_id = 0
+	cook_elapsed = 0.
+	batch_need.clear()
+	batch_heat = 0
+	stage_revision += 1
+	_commit_transfer()
+	camp.refresh_cooking_visuals()
+
+
+func take_ingredient(index: int, revision: int) -> bool:
+	if revision!=stage_revision or index<0 or index>=staged_items.size() or is_ready() or serving>0.:
+		return false
+	var id := staged_items[index]
+	var grade := stage_heat(index)
+	if not run.bag.insert_item(id,{},staged_uid[index],grade):
+		return false
+	for values in [staged_items,staged_heat,staged_slots,staged_uid]:
+		values.remove_at(index)
+	_stop()
+	run.notice("取回 · "+Heat.label(id,grade))
+	return true
 
 
 func cancel_staging(silent := false) -> bool:
-	if cooking_meal_id > 0:
-		if not silent:
-			run.notice("烤制已开始，无法退回食材")
-		return false
 	if staged_items.is_empty():
-		if not silent:
-			run.notice("烤架上还没有放入食材")
 		return false
-	_refund_staging()
-	_commit_transfer()
-	if camp != null:
-		camp.refresh_cooking_visuals()
+	if run.bag.slots.count(0)+int(run.bag.overflow==0)<staged_items.size():
+		if not silent:
+			run.notice("空间不足 · 请先腾出 %d 个位置"%staged_items.size())
+		return false
+	for i in staged_items.size():
+		run.bag.insert_item(staged_items[i],{},staged_uid[i],stage_heat(i))
+	clear_ingredients()
+	_stop()
 	if not silent:
-		run.tone(480, 0.14)
-		run.notice("已取消备料，食材已退回")
+		run.notice("已整架退回")
 	return true
 
 
 func claim_ready_meal() -> bool:
-	if ready_meal_id <= 0:
+	if ready_meal_id <= 0 or serving>0.:
 		return false
 	if not run.bag.can_receive(ready_meal_id):
 		run.notice("物品栏和双手已满，成品暂留烤架上", 2.4)
 		run.life.blocked = 0.44
 		return false
 	var meal_id := ready_meal_id
-	if not run.bag.insert_item(meal_id, batch_need):
+	var meal_name := Heat.label(meal_id,batch_heat)
+	if not run.bag.insert_item(meal_id,batch_need,0,batch_heat):
 		return false
 	ready_meal_id = 0
 	batch_need = {}
+	batch_heat = 0
+	stage_revision += 1
 	_commit_transfer()
 	if camp != null:
 		camp.refresh_cooking_visuals()
 	run.tone(820, 0.22)
-	run.notice("已取出 · %s（夹单绳交付 1.5 倍 / 抛给白耳朵原价 / 左键食用）" % run.bag.label(meal_id), 2.8)
+	run.notice("奇妙的便当 · 当心微毒" if meal_id==I.MEAL_ODD else "已取出 · %s（交单 1.5 倍 / 兔子教练原价 / 左键吃）"%meal_name,2.8)
 	run.island_event.emit(&"grill_claimed", {"meal_id": meal_id})
 	return true
 
 
-func interact_grill() -> void:
-	if run.bag.held_claw():
-		run.bag.store_claw()
+func interact_grill(index := -1, revision := -1, slot := -1) -> void:
+	if serving>0. or (revision>=0 and revision!=stage_revision):
 		return
-	ensure_orders(false)
-	if ready_meal_id > 0:
+	if index>=0:
+		take_ingredient(index,revision)
+	elif is_ready():
 		claim_ready_meal()
-		return
-	if cooking_meal_id > 0:
+	elif not run.bag.held() or is_cooking():
 		run.menu("grill")
+	else:
+		stage_held_ingredient(slot)
+
+
+# Old two/four-portion orders keep their own deposits until ignition.
+func _stage_old(order: Dictionary, id: int) -> void:
+	var cat := String(Heat.category(id))
+	if not missing_for(order).has(cat):
+		run.notice("旧单还缺 "+format_need(missing_for(order)))
 		return
-	var held: int = run.bag.held()
-	if held == 0:
-		run.menu("grill")
+	var old: Array = order.get("old",[])
+	var last := old.size()+1==total_required(order)
+	if last and (not staged_items.is_empty() or is_cooking() or is_ready() or serving>0.):
+		run.notice("请先清空烤架再放最后一件")
 		return
-	var order := target_order()
-	var cat := String(Items.ingredient_category(held))
-	if not order.is_empty() and not cat.is_empty():
-		stage_held_ingredient()
-		return
-	if not order.is_empty():
-		var miss := missing_for(order)
-		run.notice("需要生食材 · 还缺 %s（空手按 E 开订单板）" % format_need(miss), 2.4)
-		return
-	run.menu("grill")
+	var grade: int = run.bag.held_heat()
+	old.append([run.bag.take(),grade])
+	order.old = old
+	selected_uid = int(order.uid)
+	if last:
+		_ignite(int(order.meal_id),order.need,old.map(func(piece): return int(piece[1])))
+		order.erase("old")
+	else:
+		run.notice("旧单还缺 "+format_need(missing_for(order)))
+	_commit_transfer()
+	camp.refresh_cooking_visuals()
+
+
+func _refund_old(order: Dictionary) -> void:
+	for row in order.get("old",[]):
+		var id := int(row[0])
+		var grade := int(row[1])
+		if not run.bag.can_receive(id) or not run.bag.insert_item(id,{},0,grade):
+			run.bag.spawn(id,camp.grill_world_pos()+Vector3.UP*1.3,Vector3.ZERO,{},0,grade)
+	order.erase("old")
 
 
 func interact_ticket(slot_idx: int) -> void:
@@ -490,6 +612,9 @@ func interact_ticket(slot_idx: int) -> void:
 		run.notice("夹单绳正在补单（剩余 %d 秒）" % ceili(refill_timers[slot_idx]))
 		return
 	var held: int = run.bag.held()
+	if legacy(order) and Heat.category(held)!="":
+		_stage_old(order,held)
+		return
 	if held == int(order.meal_id):
 		deliver_to_ticket(slot_idx)
 		return
@@ -527,11 +652,10 @@ func deliver_to_ticket(slot_idx: int) -> bool:
 	var uid := int(order.uid)
 	run.data.points += gain
 	run.data.earned += gain
+	_refund_old(order)
 	orders[slot_idx] = {}
 	refill_timers[slot_idx] = REFILL_SECONDS
 	if selected_uid == uid:
-		if not staged_items.is_empty():
-			_refund_staging()
 		selected_uid = 0
 		target_order()
 	_commit_transfer()
@@ -549,8 +673,7 @@ func cancel_order(slot_idx: int) -> bool:
 	if order.is_empty():
 		return false
 	var uid := int(order.uid)
-	if uid == selected_uid and not staged_items.is_empty():
-		_refund_staging()
+	_refund_old(order)
 	orders[slot_idx] = {}
 	refill_timers[slot_idx] = REFILL_SECONDS
 	if selected_uid == uid:
@@ -573,26 +696,20 @@ func next_guide_feast_quote() -> String:
 
 
 func grill_prompt() -> String:
-	if run.bag.held_claw():
-		return "架边暂挂 · 蟹钳 #%d"%run.bag.held_claw()
-	if not run.bag.claw_rack.is_empty() and not run.bag.held() and not is_ready():
-		return "烤架 · 取回蟹钳 / 查看订单"
-	ensure_orders(false)
-	if ready_meal_id > 0:
-		return "取出烤架成品 · %s" % run.bag.label(ready_meal_id)
-	if cooking_meal_id > 0:
-		return "烤制中 · %s (%.1fs)" % [run.bag.label(cooking_meal_id), cook_remaining()]
-	var order := target_order()
-	if order.is_empty():
-		return "烤架 · 等待补单"
+	if is_ready():
+		return ("装盘中 · " if serving>0. else "取出成品 · ")+Heat.label(ready_meal_id,batch_heat)
+	if serving>0.:
+		return "装备弹回中"
+	if is_cooking():
+		return "烤制中 · %s (%.1fs)"%[batch_label(),cook_remaining()]
 	var held: int = run.bag.held()
-	var cat := String(Items.ingredient_category(held))
-	var miss := missing_for(order)
-	if not cat.is_empty() and int(miss.get(cat, 0)) > 0:
-		return "投入%s · 缺 %s" % [run.bag.label(held), format_need(miss, true)]
-	if not staged_items.is_empty():
-		return "烤架备料 · 缺 %s" % format_need(miss, true)
-	return "烤架订单 · %s" % run.bag.label(int(order.meal_id))
+	if held and Heat.category(held)=="" and not equipment(held):
+		if Items.is_feast(held):
+			return "对准纸牌交单 · 左键食用"
+		return "可投入食材或装备 · 空手看订单"
+	if held:
+		return "上架 · %s（%d / 3）"%[run.bag.held_label(),staged_items.size()]
+	return "烤架订单 · 领回装备" if pending or run.bag.claw_rack else "烤架订单 · 自由料理"
 
 
 func ticket_prompt(slot_idx: int) -> String:
@@ -605,25 +722,18 @@ func ticket_prompt(slot_idx: int) -> String:
 		if not _matches_portions(order):
 			return "份数不符 · 手持 %s / 订单 %s" % [format_need(run.bag.held_need(), true), format_need(order.need, true)]
 		return "交付订单 · %s (+%d点)" % [meal_name, int(order.order_price)]
+	if legacy(order):
+		return "旧单 · 对纸牌投料 · 缺 "+format_need(missing_for(order),true)
 	var mark := "★ " if int(order.uid) == selected_uid else ""
 	return "%s%s (%s·%d点)" % [mark, meal_name, format_need(order.need, true), int(order.order_price)]
 
 
 func menu_subtitle() -> String:
-	if ready_meal_id > 0:
-		return "成品已烤好：%s · 按 E 取出后可对夹单绳交单（1.5倍）或抛给白耳朵（原价）" % run.bag.label(ready_meal_id)
-	if cooking_meal_id > 0:
-		return "正在烤制 %s · 剩余 %.1f 秒（烤制已开始不可退料，可先离开）" % [run.bag.label(cooking_meal_id), cook_remaining()]
-	var order := target_order()
-	if order.is_empty():
-		return "夹单绳补单中 · 最多同时挂 2 张订单"
-	var staged_txt := "无"
-	if not staged_items.is_empty():
-		var names: Array[String] = []
-		for id: int in staged_items:
-			names.append(run.bag.label(id))
-		staged_txt = "、".join(names)
-	return "当前备料：%s（已投：%s / 还缺：%s）" % [run.bag.label(int(order.meal_id)), staged_txt, format_need(missing_for(order))]
+	if is_ready():
+		return "成品 · "+Heat.label(ready_meal_id,batch_heat)
+	if is_cooking():
+		return "正在烤制 %s · 剩余 %.1f 秒"%[batch_label(),cook_remaining()]
+	return "自由料理 · 放满三格自动点火 · 瞄准单件按 E 取回 · 空手按 E 看订单"
 
 
 func menu_choices() -> Array:
@@ -632,23 +742,29 @@ func menu_choices() -> Array:
 	for uid in run.bag.claw_rack:
 		rows.append(["取回洞窟蟹钳 #%d"%uid,"架边暂存","grill_claw_%d"%uid])
 	if ready_meal_id > 0:
-		rows.append(["取出成品 · %s" % run.bag.label(ready_meal_id), "交单 %d 点 / 白耳朵 %d 点" % [order_price_for(ready_meal_id), base_price_for(ready_meal_id)], "grill_claim"])
+		rows.append(["取出成品 · %s" % Heat.label(ready_meal_id,batch_heat), "微毒 · 不接单" if ready_meal_id==I.MEAL_ODD else "交单 %d 点 / 兔子教练 %d 点" % [order_price_for(ready_meal_id), base_price_for(ready_meal_id)], "grill_claim"])
 	elif cooking_meal_id > 0:
-		rows.append(["烤制进行中 · %s" % run.bag.label(cooking_meal_id), "剩余 %.1f 秒（不可退料）" % cook_remaining(), "info"])
+		rows.append(["烤制进行中 · %s" % batch_label(), "剩余 %.1f 秒" % cook_remaining(), "info"])
 	for i in MAX_ORDERS:
 		var order := orders[i]
 		if order.is_empty():
 			rows.append(["订单槽 %d · 补单冷却中" % (i + 1), "剩余 %d 秒" % ceili(refill_timers[i]), "info"])
 		else:
 			var is_sel := int(order.uid) == selected_uid
-			var prefix := "★ " if is_sel else ""
+			var prefix := ("★ " if is_sel else "")+("旧单 · " if legacy(order) else "")
 			var meal_name: String = run.bag.label(int(order.meal_id))
 			rows.append([
 				"%s订单 #%d · %s" % [prefix, int(order.uid), meal_name],
 				"%s · 交单 %d 点" % [format_need(order.need, true), int(order.order_price)],
 				"grill_select_%d" % i,
 			])
-	if not staged_items.is_empty() and cooking_meal_id == 0:
+	if not pending.is_empty():
+		var first: Dictionary = pending.front()
+		var serial := " #%d"%first.uid if first.uid else ""
+		rows.append(["领回 · "+run.bag.label(int(first.id))+serial,"架边待领 %d 件"%pending.size(),"grill_reclaim"])
+	if not staged_items.is_empty():
+		for i in staged_items.size():
+			rows.append(["取回 · "+Heat.label(staged_items[i],stage_heat(i)),"保留其余食材","grill_piece_%d_%d"%[stage_revision,i]])
 		rows.append(["取消备料并退回食材", "退回 %d 件已投食材" % staged_items.size(), "grill_cancel_stage"])
 	for i in MAX_ORDERS:
 		if not orders[i].is_empty():
@@ -658,6 +774,15 @@ func menu_choices() -> Array:
 
 
 func apply_menu(cmd: String) -> bool:
+	if cmd=="grill_reclaim":
+		reclaim()
+		run._close()
+		return true
+	if cmd.begins_with("grill_piece_"):
+		var key := cmd.split("_")
+		if key.size()==4 and take_ingredient(int(key[3]),int(key[2])):
+			run._close()
+		return true
 	if cmd.begins_with("grill_claw_"):
 		var uid := int(cmd.trim_prefix("grill_claw_"))
 		run._close()
@@ -694,6 +819,7 @@ func serialize() -> Dictionary:
 		else:
 			clean_orders.append({
 				"uid": int(o.uid),
+				"old": o.get("old",[]).duplicate(true),
 				"meal_id": int(o.meal_id),
 				"need": (o.need as Dictionary).duplicate(true),
 				"base_price": int(o.base_price),
@@ -705,6 +831,11 @@ func serialize() -> Dictionary:
 		"refill_timers": [refill_timers[0], refill_timers[1]],
 		"selected_uid": selected_uid,
 		"staged_items": Array(staged_items),
+		"staged_heat": range(staged_items.size()).map(stage_heat),
+		"staged_slots": Array(staged_slots),
+		"staged_uid": Array(staged_uid),
+		"pending": pending.duplicate(true),
+		"batch_heat": batch_heat,
 		"cooking_meal_id": cooking_meal_id,
 		"cook_elapsed": cook_elapsed,
 		"ready_meal_id": ready_meal_id,
@@ -737,7 +868,7 @@ func deserialize(raw: Dictionary) -> void:
 					next_uid = maxi(next_uid, uid + 1)
 					var base := int(entry.get("base_price", base_price_for(meal_id)))
 					var op := int(entry.get("order_price", roundi(float(base) * ORDER_MULTIPLIER)))
-					orders[i] = {"uid": uid, "meal_id": meal_id, "need": need, "base_price": base, "order_price": op}
+					orders[i] = {"uid": uid, "meal_id": meal_id, "need": need, "base_price": base, "order_price": op,"old":entry.get("old",[]).duplicate(true)}
 	var raw_timers = raw.get("refill_timers", [])
 	if raw_timers is Array:
 		for i in mini(MAX_ORDERS, raw_timers.size()):
@@ -749,14 +880,30 @@ func deserialize(raw: Dictionary) -> void:
 			var id := int(raw_id)
 			if id > 0 and id < Items.KEYS.size():
 				staged_items.append(id)
+				var grades: Array = raw.get("staged_heat",[])
+				var i := staged_heat.size()
+				staged_heat.append(Heat.level(id,int(grades[i]) if i<grades.size() else 0))
+				staged_slots.append(int(raw.staged_slots[i]) if raw.has("staged_slots") else i)
+				staged_uid.append(int(raw.staged_uid[i]) if raw.has("staged_uid") else 0)
+	for row in raw.get("pending",[]):
+		pending.append({"id":int(row.id),"uid":int(row.uid)})
+	if not raw.has("staged_slots") and not staged_items.is_empty():
+		var order := target_order()
+		if legacy(order):
+			for i in staged_items.size():
+				order.old.append([staged_items[i],stage_heat(i)])
+			clear_ingredients()
 	var cm := int(raw.get("cooking_meal_id", 0))
-	if RECIPES.has(cm):
+	if RECIPES.has(cm) or cm==I.MEAL_ODD:
 		cooking_meal_id = cm
 		cook_elapsed = clampf(float(raw.get("cook_elapsed", 0.0)), 0.0, COOK_SECONDS)
 	var rm := int(raw.get("ready_meal_id", 0))
-	if RECIPES.has(rm) and cooking_meal_id == 0:
+	if (RECIPES.has(rm) or rm==I.MEAL_ODD) and cooking_meal_id == 0:
 		ready_meal_id = rm
 	if is_cooking() or is_ready():
+		batch_heat = Heat.level(maxi(cooking_meal_id,ready_meal_id),int(raw.get("batch_heat",0)))
+		if is_ready():
+			clear_ingredients()
 		var raw_need = raw.get("batch_need", {})
 		if raw_need is Dictionary:
 			for cat: String in CATEGORY_ORDER:

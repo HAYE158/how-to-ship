@@ -1,12 +1,12 @@
 extends Node3D
-## Local exploration camera and input adapter. Fishing and encounters own their cameras.
+## F5 input and follow camera. Keep orbit rotation and translation on the same render frame.
 const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const BUTTONS := {
 	JOY_BUTTON_A:KEY_E, JOY_BUTTON_B:KEY_Q, JOY_BUTTON_Y:KEY_M,
 	JOY_BUTTON_LEFT_SHOULDER:KEY_CTRL,
 	JOY_BUTTON_DPAD_UP:KEY_UP, JOY_BUTTON_DPAD_DOWN:KEY_DOWN,
 	JOY_BUTTON_DPAD_LEFT:KEY_H, JOY_BUTTON_DPAD_RIGHT:KEY_Z,
-	JOY_BUTTON_START:KEY_ESCAPE, JOY_BUTTON_BACK:KEY_TAB, JOY_BUTTON_RIGHT_STICK:KEY_SPACE
+	JOY_BUTTON_START:KEY_ESCAPE, JOY_BUTTON_BACK:KEY_V, JOY_BUTTON_RIGHT_STICK:KEY_SPACE
 }
 const AXES := ["move_left","move_right","move_forward","move_back"]
 var run
@@ -19,9 +19,10 @@ var seated := 0.
 var aboard := 0.
 var arm_length := 0.
 var last_mode := -1
+var anchor_mode := -1
 var transition := Vector3.ZERO
 var arm_query := PhysicsShapeQueryParameters3D.new()
-var pose := &""
+var enabled_interpolation := false
 var pad := false
 var axis_bindings := {}
 var pad_id := 0
@@ -32,6 +33,16 @@ var occluders: Array[Node] = []
 func setup(controller) -> void:
 	run = controller
 	avatar = run.body.avatar
+	# The F5 world contains render-driven effects and a manual camera. Opt
+	# only the moving canoe and its rider into physics interpolation.
+	if not get_tree().physics_interpolation:
+		run.map.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		get_tree().physics_interpolation = true
+		enabled_interpolation = true
+	run.cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	run.skiff.boat.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
+	# Compose the final orbit after the frame's input and impact rotation.
+	process_priority = 50
 	var shape := SphereShape3D.new()
 	shape.radius = .17
 	arm_query.shape = shape
@@ -57,6 +68,8 @@ func _bind(action: String, event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	if enabled_interpolation:
+		get_tree().physics_interpolation = false
 	for action in axis_bindings:
 		InputMap.action_erase_event(action,axis_bindings[action])
 
@@ -84,6 +97,8 @@ func adapt_event(event: InputEvent) -> InputEvent:
 		return click
 	if b in BUTTONS:
 		var mapped: int = BUTTONS[b]
+		if b==JOY_BUTTON_BACK and run.map.voyage.book.visible:
+			mapped = KEY_TAB
 		if run.page=="" and not run.map.voyage.book.visible:
 			match b:
 				JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT:
@@ -99,12 +114,16 @@ func adapt_event(event: InputEvent) -> InputEvent:
 	return event
 
 
-func _vehicle() -> bool:
-	return run.skiff.mode!=0 or run.ride
+func _mode() -> int:
+	return 3 if run.ride else run.skiff.mode
+
+
+func _driving() -> bool:
+	return run.skiff.mode==2 or run.ride
 
 
 func toggle() -> void:
-	if _vehicle():
+	if _driving():
 		vehicle_third = not vehicle_third
 	else:
 		third = not third
@@ -141,8 +160,11 @@ func _follow(dt: float, external: bool, rowing: bool, speed: float) -> void:
 	var body: Player = run.body
 	seated = move_toward(seated,1. if rowing else 0.,dt*5.)
 	pull = move_toward(pull,1. if external else 0.,dt*3.6)
-	aboard = move_toward(aboard,1. if _vehicle() else 0.,dt*3.6)
+	aboard = move_toward(aboard,1. if run.skiff.mode!=0 or run.ride else 0.,dt*3.6)
 	var pivot := eye()
+	if run.skiff.mode!=0:
+		# Stay attached to the rendered rider instead of the next physics pose.
+		pivot += body.get_global_transform_interpolated().origin-body.global_position
 	var mix_view := smoothstep(0.,1.,pull)
 	var stride := minf(speed/3.85,1.) if not rowing and body.is_on_floor() else 0.
 	pivot.y += .026*stride*sin(run.map.elapsed*11.)*(1.-mix_view)
@@ -152,7 +174,7 @@ func _follow(dt: float, external: bool, rowing: bool, speed: float) -> void:
 	var arm := (camera.basis.z*distance + shoulder_offset(camera.basis.x))*mix_view
 	# Boarding and taking a seat move the character instantly. Start the new
 	# arm at the actual previous view, then follow the moving deck without lag.
-	var mode: int = 3 if run.ride else run.skiff.mode
+	var mode := _mode()
 	if last_mode!=mode:
 		transition = Vector3.ZERO
 		if last_mode>=0 and camera.position.distance_to(pivot+arm)<9.:
@@ -173,8 +195,20 @@ func _follow(dt: float, external: bool, rowing: bool, speed: float) -> void:
 	# Obstructions shorten immediately, but clearing a rock never snaps outward.
 	arm_length = minf(allowed,arm_length+dt*18.)
 	camera.position = pivot+arm.normalized()*arm_length
-	if (external or not body.first_person) and (camera.position-pivot).dot(camera.basis.z)<.86:
-		avatar.hide()
+	avatar.visible = body.first_person or (camera.position-pivot).dot(camera.basis.z)>=.86
+
+
+func _process(dt: float) -> void:
+	if not run or run.busy() or run.map.voyage.book.visible or run.map.voyage.focus>=0:
+		return
+	# A seat command can arrive between simulation ticks. Wait for the new
+	# rider anchor so the transition isn't calculated from the previous seat.
+	if anchor_mode!=_mode():
+		return
+	if pad and look.length()>.18:
+		turn(look.limit_length()*Vector2(2.55,1.84)*dt)
+	var speed := Vector2(run.body.velocity.x,run.body.velocity.z).length()
+	_follow(dt,vehicle_third if _driving() else third,run.skiff.mode==2,speed)
 
 
 func _physics_process(dt: float) -> void:
@@ -183,7 +217,7 @@ func _physics_process(dt: float) -> void:
 	var body: Player = run.body
 	var camera: Camera3D = run.cam
 	var rowing: bool = run.skiff.mode==2
-	var external := vehicle_third if _vehicle() else third
+	var external := vehicle_third if _driving() else third
 	var focus: bool = run.map.voyage.focus>=0
 	if focus or run.rest>=0:
 		external = false
@@ -191,7 +225,6 @@ func _physics_process(dt: float) -> void:
 	if show_body==body.first_person:
 		body.first_person = not show_body
 		body.apply_view_mode()
-	avatar.show()
 	if run.life.hand:
 		run.life.hand.visible = body.first_person and not rowing
 	if rowing:
@@ -204,6 +237,12 @@ func _physics_process(dt: float) -> void:
 		body._rowing_pose.set_stroke(boat.rowing_motion())
 	else:
 		body.set_rowing(null)
+	if anchor_mode!=_mode():
+		anchor_mode = _mode()
+		body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON if run.skiff.mode!=0 else Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+		# The camera already eases the seat change. Never interpolate the same
+		# displacement a second time over one physics tick.
+		body.reset_physics_interpolation()
 	if run.page!="" or run.bag.panel.visible or run.map.voyage.book.visible:
 		return
 	if run.rest>=0:
@@ -221,8 +260,6 @@ func _physics_process(dt: float) -> void:
 		pull = 0.
 		arm_length = 0.
 		return
-	if pad and look.length()>.18:
-		turn(look.limit_length()*Vector2(2.55,1.84)*dt)
 	var speed := Vector2(body.velocity.x,body.velocity.z).length()
 	if not rowing:
 		var facing := camera.rotation.y
@@ -232,7 +269,6 @@ func _physics_process(dt: float) -> void:
 		body.pitch_pivot.rotation.x = camera.rotation.x
 		body._update_locomotion_animation(speed,body.velocity.y,body.is_on_floor() or run.camp.on_crown or (run.skiff.mode==1 and run.skiff.boat.is_over_deck(body.position)))
 		avatar.rotation.y = lerp_angle(avatar.rotation.y,facing,1.-exp(-dt*14.))
-	_follow(dt,external,rowing,speed)
 	var fade := 0.
 	if external and camera.rotation.x<-.41:
 		for den in run.life.dens:

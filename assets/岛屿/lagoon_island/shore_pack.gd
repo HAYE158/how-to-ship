@@ -6,12 +6,12 @@ const I := Items.Id
 const Bait := preload("res://scripts/prototype/shore_bait.gd")
 const Bar := preload("res://scripts/prototype/shore_hotbar.gd")
 const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
+const Cooking := preload("island_cooking.gd")
 const PRICE := {
 	I.SCALLOP_SHELL:2,I.JELLYFISH:4,I.FOX_MEAT:8,I.CRAB:6,I.LOBSTER:6,I.SEA_BOX:10,I.LAND_BOX:12,I.RABBIT:8,I.SQUIRREL:8,I.BADGER_MEAT:8,
 	I.BERRY:1,I.COCONUT:3,I.TREE_FRUIT:2,I.FISH_DEEP_GRAY:10,I.FISH_DEEP_CYAN:14,I.FISH_DEEP_VIOLET:18,I.FISH_DEEP_GOLD:24,I.MOONFIN:16,I.FISH_SILVER:9,I.FISH_BLUE:12,I.FISH_RED:17,I.FISH_GOLD:23,
 	I.GOOD_CRAB:10,I.ORDINARY_CRAB:6,I.ROAST_BERRY:3,I.ROAST_COCONUT:5,I.ROAST_TREE_FRUIT:4,
 	I.ROAST_RABBIT:11,I.ROAST_SQUIRREL:11,I.ROAST_FOX_MEAT:11,I.ROAST_BADGER_MEAT:12,I.ROAST_LOBSTER:10,I.ROAST_FISH:14,
-	I.MEAL_FRUIT_BBQ:26,I.MEAL_FRUIT_SEAFOOD:28,I.MEAL_FRUIT_FEAST:18,I.MEAL_MEAT_BBQ:30,
 }
 const LAND := [I.FOX_MEAT,I.RABBIT,I.SQUIRREL,I.BADGER_MEAT]
 var run
@@ -27,6 +27,9 @@ var selected_id := -1
 var overflow := 0
 # Slots 0..3 plus the extra hand at -1. String keys round-trip through JSON.
 var meal_needs := {}
+const Heat := preload("island_heat.gd")
+var heat := {}
+var selected_heat := -1
 # Serial 0 means no weapon. Ground drops and the grill own their serials exclusively.
 var claw_serial := 0
 var saved_claw_slot := -1
@@ -71,6 +74,7 @@ func reload_from_state(should_commit := false) -> void:
 	previous_slot = -1
 	selected_id = -1
 	meal_needs.clear()
+	heat.clear()
 	claw_serial = 0
 	saved_claw_slot = -1
 	claws.clear()
@@ -80,6 +84,7 @@ func reload_from_state(should_commit := false) -> void:
 	bait.counts.fill(0)
 	bait.active = -1
 	var inv: Dictionary = run.state.inventory
+	run.sidearm.mag = int(inv.get("pistol_mag",run.sidearm.config.mag_size))
 	if inv.has("slots"):
 		slots.assign(inv.slots.map(func(id): return int(id)))
 		bait.items = PackedInt32Array(inv.bait)
@@ -94,6 +99,8 @@ func reload_from_state(should_commit := false) -> void:
 			saved_claw_slot = int(claws.find_key(equipped))
 		for uid in inv.get("claw_rack",[]):
 			claw_rack.append(int(uid))
+		for key in inv.get("heat",{}):
+			heat[key] = int(inv.heat[key])
 		var saved_needs = inv.get("meal_needs", {})
 		if saved_needs is Dictionary:
 			for i in range(-1, slots.size()):
@@ -102,7 +109,7 @@ func reload_from_state(should_commit := false) -> void:
 					_set_need(i, need)
 		for raw: Array in inv.get("dropped", []):
 			var need: Dictionary = raw[4] if raw.size() > 4 and raw[4] is Dictionary else {}
-			spawn(int(raw[0]), Vector3(raw[1], raw[2], raw[3]), Vector3.ZERO, need, int(raw[5]) if raw.size()>5 else 0)
+			spawn(int(raw[0]), Vector3(raw[1], raw[2], raw[3]), Vector3.ZERO, need, int(raw[5]) if raw.size()>5 else 0, int(raw[6]) if raw.size()>6 else 0)
 	else:
 		var d: Dictionary = run.data
 		if d.pole:
@@ -124,6 +131,8 @@ func sync(commit := true) -> void:
 	if overflow and slots.has(0):
 		var free := slots.find(0)
 		slots[free] = overflow
+		_set_heat(free,heat_at(-1))
+		heat.erase("-1")
 		if overflow==I.TIDE_CLAW:
 			claws[str(free)] = claws["-1"]
 			claws.erase("-1")
@@ -135,22 +144,35 @@ func sync(commit := true) -> void:
 	for drop in drops:
 		var p: Vector3 = drop.node.position
 		var row := [drop.item,p.x,p.y,p.z]
-		if drop.item==I.TIDE_CLAW:
+		if drop.heat>0:
+			row.append_array([drop.need,0,drop.heat])
+		elif drop.item==I.TIDE_CLAW:
 			row.append({})
 			row.append(drop.uid)
 		elif not drop.need.is_empty():
 			row.append(drop.need)
 		world.append(row)
 	run.state.inventory = {"slots":slots,"bait":Array(bait.items),"counts":Array(bait.counts),"active":bait.active,"dropped":world,"overflow":overflow,"meal_needs":meal_needs.duplicate(true)}
+	for i in range(-1,slots.size()):
+		_set_heat(i,heat_at(i))
+	run.state.inventory.heat = heat.duplicate()
 	run.state.inventory.claws = claws.duplicate()
 	run.state.inventory.held_claw = held_claw()
 	run.state.inventory.claw_serial = claw_serial
 	run.state.inventory.claw_rack = claw_rack.duplicate()
+	if run.sidearm:
+		run.state.inventory.pistol_mag = run.sidearm.mag
 	_sync_slot_snapshot()
 	recent = str(slots)
 	if panel.visible:
 		panel.update_inventory(PackedInt32Array(slots),life.selected,bait.items,bait.counts,bait.active)
-		panel.show_notice(label(held()) if held() else "空手")
+		for i in slots.size():
+			var cell = panel._quickbar._slots[i]
+			var grade := heat_at(i)
+			cell.icon.modulate = Heat.TINT[grade] if grade else Items.fish_tint(slots[i])
+			cell.quantity.text = Heat.SHORT[grade] if grade else ""
+			cell.tooltip_text = Heat.label(slots[i],grade)
+		panel.show_notice(held_label() if held() else "空手")
 	if commit:
 		run.state.commit()
 
@@ -253,6 +275,25 @@ func return_claw(uid: int, commit := true) -> bool:
 	return true
 
 
+func heat_at(index: int) -> int:
+	return Heat.level(overflow if index<0 else slots[index],int(heat.get(str(index),0)))
+
+
+func held_heat() -> int:
+	return heat_at(_held_slot())
+
+
+func held_label() -> String:
+	return Heat.label(held(),held_heat()) if held_heat() else label(held())
+
+
+func _set_heat(index: int, degree: int) -> void:
+	if degree>0:
+		heat[str(index)] = degree
+	else:
+		heat.erase(str(index))
+
+
 func held_need() -> Dictionary:
 	return meal_needs.get(str(_held_slot()), {})
 
@@ -271,7 +312,8 @@ func select_slot(index: int) -> void:
 		if not p.is_finite():
 			run.notice("附近无空地")
 			return
-		spawn(overflow, p, Vector3.ZERO, meal_needs.get("-1", {}), claws.get("-1",0))
+		spawn(overflow, p, Vector3.ZERO, meal_needs.get("-1", {}), claws.get("-1",0),heat_at(-1))
+		heat.erase("-1")
 		claws.erase("-1")
 		meal_needs.erase("-1")
 		overflow = 0
@@ -280,15 +322,15 @@ func select_slot(index: int) -> void:
 	sync()
 
 
-func receive(id: int, need := {}, uid := 0) -> bool:
-	if not insert_item(id, need, uid):
+func receive(id: int, need := {}, uid := 0, degree := 0) -> bool:
+	if not insert_item(id, need, uid, degree):
 		return false
 	sync()
 	return true
 
 
 ## For transfers that must commit the source and bag together. Caller finishes with sync().
-func insert_item(id: int, need := {}, uid := 0) -> bool:
+func insert_item(id: int, need := {}, uid := 0, degree := 0) -> bool:
 	var index := slots.find(0)
 	if id==I.TIDE_CLAW:
 		if uid<=0 or not can_receive(id) or claws.values().has(uid):
@@ -297,6 +339,7 @@ func insert_item(id: int, need := {}, uid := 0) -> bool:
 	if index<0:
 		if Items.can_hold_extra(id,overflow):
 			overflow = id
+			_set_heat(-1,Heat.level(id,degree))
 			_set_need(-1, need)
 			life.equip(-1)
 		else:
@@ -306,6 +349,7 @@ func insert_item(id: int, need := {}, uid := 0) -> bool:
 	else:
 		var was_empty := held()==0
 		slots[index] = id
+		_set_heat(index,Heat.level(id,degree))
 		_set_need(index, need)
 		if was_empty:
 			life.equip(index)
@@ -315,6 +359,7 @@ func insert_item(id: int, need := {}, uid := 0) -> bool:
 func take() -> int:
 	var id := held()
 	var index := _held_slot()
+	heat.erase(str(index))
 	claws.erase(str(index))
 	meal_needs.erase(str(index))
 	if index < 0:
@@ -326,7 +371,8 @@ func take() -> int:
 
 
 ## Replace the held item in place (campfire roast); the hand model follows.
-func swap_held(id: int) -> void:
+func swap_held(id: int, degree := 0) -> void:
+	_set_heat(_held_slot(),Heat.level(id,degree))
 	meal_needs.erase(str(_held_slot()))
 	# Same rule as held(): the hand extra wins unless a forced encounter selected a slot.
 	if overflow and not (run.duel.kind>=0 and life.selected>=0):
@@ -372,6 +418,9 @@ func _swap(a: Vector2i,b: Vector2i,expected: Vector2i) -> void:
 		bait.swap(a.y,b.y)
 	else:
 		if a.x == 0 and b.x == 0:
+			var prior_heat := heat_at(a.y)
+			_set_heat(a.y,heat_at(b.y))
+			_set_heat(b.y,prior_heat)
 			var uid_a: int = claws.get(str(a.y),0)
 			var uid_b: int = claws.get(str(b.y),0)
 			claws.erase(str(a.y))
@@ -438,6 +487,8 @@ func cook(mixed := false) -> void:
 
 
 func value(id: int) -> int:
+	if Items.is_feast(id):
+		return Cooking.base_price_for(id)
 	return 28 if id==I.MIX_BOX else PRICE.get(id,0)
 
 
@@ -463,7 +514,7 @@ func spaced(at: Vector3, ignore: Node3D = null, dry := false) -> Vector3:
 	return at
 
 
-func spawn(id: int, pos: Vector3, v := Vector3.ZERO, need := {}, uid := 0) -> Dictionary:
+func spawn(id: int, pos: Vector3, v := Vector3.ZERO, need := {}, uid := 0, degree := 0) -> Dictionary:
 	if id==I.TIDE_CLAW and uid<=0:
 		return {}
 	var model: Node3D = run.art.item(self,id,.44)
@@ -472,6 +523,8 @@ func spawn(id: int, pos: Vector3, v := Vector3.ZERO, need := {}, uid := 0) -> Di
 	Items.tint_cooked(child_root,id)
 	if id in [I.GOOD_CRAB, I.ORDINARY_CRAB]:
 		CrabAppearance.set_doneness(CrabAppearance.apply_to(child_root), 1.0, 1.0 if id == I.ORDINARY_CRAB else 0.0)
+	degree = Heat.level(id,degree)
+	Heat.style(child_root,id,degree)
 	var bounds := Items.model_bounds(model,model)
 	model.scale *= clampf(.65/maxf(bounds.get_longest_axis_size(),.01),.12,1.15)
 	if id in [I.RABBIT,I.SQUIRREL,I.ROAST_RABBIT,I.ROAST_SQUIRREL]:
@@ -480,9 +533,13 @@ func spawn(id: int, pos: Vector3, v := Vector3.ZERO, need := {}, uid := 0) -> Di
 		var lying := Items.model_bounds(model,model)
 		child.position -= Vector3(lying.get_center().x,lying.position.y,lying.get_center().z)
 	model.position = pos if v.length_squared()>0. else spaced(pos,null,id==I.TIDE_CLAW)
-	var drop := {"node":model,"uid":uid,"item":id,"need":need.duplicate(),"v":v,"air":v.length_squared()>0.,"time":0.}
+	var drop := {"node":model,"uid":uid,"item":id,"heat":degree,"need":need.duplicate(),"v":v,"air":v.length_squared()>0.,"time":0.}
 	drops.append(drop)
 	return drop
+
+
+func missing_equipment(id: int) -> bool:
+	return not carries(id) and not run.camp.cooking.owns_equipment(id)
 
 
 func recall() -> void:
@@ -494,7 +551,7 @@ func recall() -> void:
 	if run.data.sidearm:
 		owned.append(I.PISTOL)
 	for id in owned:
-		if carries(id):
+		if not missing_equipment(id):
 			continue
 		if not can_receive(id):
 			run.notice("请先放下手中物品")
@@ -523,9 +580,9 @@ func pick(drop: Dictionary) -> void:
 		return
 	drops.erase(drop)
 	drop.node.queue_free()
-	receive(id, drop.need, drop.uid)
+	receive(id, drop.need, drop.uid, drop.heat)
 	run.tone(826)
-	run.notice(label(id)+"  ·  已拾取",.85)
+	run.notice(Heat.label(id,drop.heat)+"  ·  已拾取",.85)
 
 
 func _origin() -> Vector3:
@@ -556,8 +613,9 @@ func release() -> void:
 		return
 	var need := held_need()
 	var uid := held_claw()
+	var grade := held_heat()
 	var id := take()
-	spawn(id, p, velocity, need, uid)
+	spawn(id, p, velocity, need, uid, grade)
 	sync()
 
 
@@ -627,9 +685,14 @@ func tick(dt: float) -> void:
 	var id := held()
 	if run.skiff.mode==2 or (life.hand and avatar.first_person):
 		id = 0
-	if id!=selected_id:
+	var grade := held_heat() if id else 0
+	if id!=selected_id or grade!=selected_heat:
 		selected_id = id
+		selected_heat = grade
 		avatar.show_held_item(Items.KEYS[id],true)
+		if grade>0:
+			Heat.style(avatar._hand_item,id,grade)
+			Heat.style(avatar._view_item,id,grade)
 	if _slots_changed():
 		sync()
 	if throwing>=0.:

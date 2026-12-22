@@ -183,23 +183,10 @@ func _path(den: Den) -> void:
 		den.path.clear()
 
 
-func _part_branches(site: Site, dt: float) -> void:
-	var near := player.position.distance_to(site.base)
-	if near>2.65 and not site.parted:
-		return
-	var weight := 1.-smoothstep(.54,1.85,near)
-	site.parted = weight>0.
-	for fruit in site.fruits:
-		var home: Vector3 = fruit.get_meta("branch_origin")
-		var radial := (home-site.base).slide(Vector3.UP)
-		var sign_side := -1. if radial.dot(cam.basis.x)<0. else 1.
-		var gap := maxf(0.,.78-absf(radial.dot(cam.basis.x)))
-		var shifted := home+weight*(cam.basis.x*sign_side*gap-Vector3.UP*.14)
-		fruit.position = fruit.position.lerp(shifted,1.-exp(-dt*9.))
-		if fruit.position.distance_squared_to(home)>.00001:
-			site.parted = true
-		elif not weight:
-			fruit.position = home
+# Only the hedge shader parts around the walker. The fruit stays on its
+# original socket so the prompt, pickup and pistol target agree.
+func _part_branches(site: Site, _dt: float) -> void:
+	site.parted = player.position.distance_squared_to(site.base)<1.85*1.85
 
 
 func _shelter(den: Den,dt: float) -> void:
@@ -310,9 +297,13 @@ func collect(site: Site = null, picked: MeshInstance3D = null) -> bool:
 		_aim()
 	if target==null or eating>=0.:
 		return false
+	if not target.available or target.fruits.is_empty():
+		return false
+	var removed: MeshInstance3D = picked if picked!=null else target.fruits.back()
+	if not is_instance_valid(removed) or removed.is_queued_for_deletion() or not target.fruits.has(removed):
+		return false
 	if not receive(target.item):
 		return false
-	var removed: MeshInstance3D = picked if picked else target.fruits.back()
 	target.fruits.erase(removed)
 	removed.queue_free()
 	if target.fruits.is_empty():
@@ -377,6 +368,8 @@ func equip(index: int) -> void:
 		return
 	hand = Items.scene_for(id).instantiate()
 	Items.tint_cooked(hand, id)
+	if journey:
+		journey.bag.Heat.style(hand,id,journey.bag.held_heat())
 	cam.add_child(hand)
 	if hand is GeometryInstance3D:
 		hand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -473,6 +466,10 @@ func _feed(delta: float) -> void:
 		hunger = minf(100.,hunger+float(stats.satiety))
 		health = minf(100.,health+float(stats.health))
 		if journey:
+			if id==Items.Id.MEAL_ODD:
+				journey.food.consume_odd()
+			else:
+				journey.food.consume(journey.bag.held_heat())
 			journey.bag.take()
 			# The food and its immediate effects belong to the same snapshot.
 			journey.capture_live_state()
@@ -604,8 +601,13 @@ func _paint() -> void:
 		if slots[i]!=0:
 			var id := slots[i]
 			var icon: Texture2D = Bar.FISH_ICON if Items.fish_tier(id)>0 else (Bar.BAIT_ICON if Items.is_shop_bait(id) else Bar.ICONS.get(id))
+			var grade: int = journey.bag.heat_at(i) if journey else 0
 			if icon:
-				hud.draw_texture_rect(icon,Rect2(p-Vector2(25,25),Vector2(54,54)),false,Items.fish_tint(id))
+				var color: Color = journey.bag.Heat.TINT[grade] if grade else Items.fish_tint(id)
+				hud.draw_texture_rect(icon,Rect2(p-Vector2(25,25),Vector2(54,54)),false,color)
+			if grade:
+				for step in 4:
+					hud.draw_circle(p+Vector2(-15.+step*10.,22.),3.5,Color("ffbb57") if step<grade else Color("112224"))
 		hud.draw_string(font,p+Vector2(-26,-14),str(i+1),HORIZONTAL_ALIGNMENT_LEFT,-1,14,cream)
 		if picked:
 			hud.draw_circle(p+Vector2(0,31),2.8,accent)

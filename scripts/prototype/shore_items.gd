@@ -13,6 +13,7 @@ enum Id {
 	ROAST_FOX_MEAT, ROAST_BADGER_MEAT, ROAST_LOBSTER, ROAST_FISH,
 	MEAL_FRUIT_BBQ, MEAL_FRUIT_SEAFOOD, MEAL_FRUIT_FEAST, MEAL_MEAT_BBQ,
 	TIDE_CLAW,
+	MEAL_SEA_FEAST, MEAL_SURF_TURF, MEAL_ISLAND, MEAL_ODD,
 }
 
 const SLOT_COUNT := 8
@@ -37,6 +38,7 @@ const KEYS: Array[StringName] = [
 	&"roast_fox_meat", &"roast_badger_meat", &"roast_lobster", &"roast_fish",
 	&"meal_fruit_bbq", &"meal_fruit_seafood", &"meal_fruit_feast", &"meal_meat_bbq",
 	&"tide_claw",
+	&"meal_sea_feast", &"meal_surf_turf", &"meal_island", &"meal_odd",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
@@ -49,8 +51,13 @@ const LABELS := [
 	"烤浆果", "烤椰子", "烤蜜金果", "烤野兔", "烤松鼠", "烤狐肉", "烤蜜獾肉", "烤龙虾", "烤鱼",
 	"水果烧烤大餐", "水果海鲜大餐", "水果大餐", "肉类烧烤",
 	"洞窟蟹钳",
+	"海鲜大餐", "海鲜烤肉大餐", "海陆水果大餐", "奇妙的便当",
 ]
 const FOOD := {
+	Id.MEAL_SEA_FEAST: {"satiety": 65, "health": 35},
+	Id.MEAL_SURF_TURF: {"satiety": 70, "health": 38},
+	Id.MEAL_ISLAND: {"satiety": 70, "health": 38},
+	Id.MEAL_ODD: {"satiety": 10, "health": 0},
 	# 生肉与生虾蟹（工单 07 §07：仅直接恢复饱食度，不直接加血）
 	Id.CRAB: {"satiety": 10, "health": 0},
 	Id.LOBSTER: {"satiety": 12, "health": 0},
@@ -122,6 +129,10 @@ const FIREARM_SCENES: Dictionary[StringName, PackedScene] = {
 	&"sniper": preload("res://assets/道具/sniper.tscn"),
 }
 const PICKUP_SCENES: Dictionary[int, PackedScene] = {
+	Id.MEAL_SEA_FEAST: preload("res://assets/岛屿/lagoon_island/meal_sea_feast.scn"),
+	Id.MEAL_SURF_TURF: preload("res://assets/岛屿/lagoon_island/meal_surf_turf.scn"),
+	Id.MEAL_ISLAND: preload("res://assets/岛屿/lagoon_island/meal_island.scn"),
+	Id.MEAL_ODD: preload("res://assets/岛屿/lagoon_island/meal_odd.scn"),
 	Id.TIDE_SEAL: preload("res://assets/岛屿/lagoon_island/tide_seal.scn"),
 	Id.SEA_BOX: preload("res://assets/岛屿/lagoon_island/bento_0.scn"),
 	Id.LAND_BOX: preload("res://assets/岛屿/lagoon_island/bento_1.scn"),
@@ -172,7 +183,7 @@ static func is_cooked(item: int) -> bool:
 
 
 static func is_feast(item: int) -> bool:
-	return item >= Id.MEAL_FRUIT_BBQ and item <= Id.MEAL_MEAT_BBQ
+	return (item >= Id.MEAL_FRUIT_BBQ and item <= Id.MEAL_MEAT_BBQ) or item in [Id.MEAL_SEA_FEAST, Id.MEAL_SURF_TURF, Id.MEAL_ISLAND]
 
 
 static func ingredient_category(item: int) -> StringName:

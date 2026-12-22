@@ -3,7 +3,7 @@ extends RefCounted
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const Item := Items.Id
 
-enum State { IDLE, WANDER, FLEE, CHASE, STALK, POUNCE, CARRY }
+enum State { IDLE, WANDER, FLEE, CHASE, STALK, POUNCE, CARRY, BITE }
 
 ## 停步收步落定时长（秒），严格落在 L-21/L-22 规定的 0.15–0.25s 区间内。
 const SETTLE_DURATION := 0.20
@@ -219,7 +219,7 @@ func step(delta: float, state: int, speed: float, pounce_progress := 0.0, clock_
 		Item.FOX_MEAT:
 			_animate_fox(delta, active, state, rate_scale, pounce_progress, clock_sec, align_factor)
 		Item.BADGER_MEAT:
-			_animate_badger(delta, active, state, rate_scale, clock_sec)
+			_animate_badger(delta, active, state, rate_scale, clock_sec, pounce_progress)
 		Item.JELLYFISH:
 			_animate_jellyfish(clock_sec)
 		_:
@@ -387,7 +387,6 @@ func _animate_fox(delta: float, active: bool, state: int, rate_scale: float,
 	var root_rot := _rest_rot[species_root]
 	if state == State.POUNCE:
 		var p := clampf(pounce_progress, 0.0, 1.0)
-		var jump_y := 0.0
 		var pitch := 0.0
 		var body_drop := 0.0
 		var fl_angle := 0.0
@@ -402,12 +401,13 @@ func _animate_fox(delta: float, active: bool, state: int, rate_scale: float,
 			tail_pitch = 0.28 * w
 		else:
 			var t := (p - 0.24) / 0.76
-			jump_y = 4.0 * t * (1.0 - t) * 0.62
-			pitch = lerpf(0.46, -0.68, smoothstep(0.08, 0.88, t))
+			var kick := smoothstep(0.,.11,t)
+			pitch = lerpf(-.18,lerpf(.54,-.63,smoothstep(.12,.82,t)),kick)*(1.-smoothstep(.9,1.,t))
+			body_drop = -.12*(1.-kick)
 			fl_angle = lerpf(0.55, 0.78, t)
 			hl_angle = lerpf(-0.72, -0.45, t)
 			tail_pitch = lerpf(-0.18, 0.35, t)
-		species_root.position = root_pos + Vector3(0.0, jump_y, 0.0)
+		species_root.position = root_pos
 		species_root.rotation = root_rot + Vector3(pitch, 0.0, 0.0)
 		if _body != null:
 			_body.position = _rest_pos[_body] + Vector3(0.0, body_drop, 0.0)
@@ -421,7 +421,8 @@ func _animate_fox(delta: float, active: bool, state: int, rate_scale: float,
 	var amp := lerpf(0.48, 0.62, run_blend) * stride * lerpf(0.72, 1.0, align_factor)
 	var diag_a := sin(phase) * amp
 	var diag_b := sin(phase + PI) * amp
-	var crouch_drop := -0.11 * stalk_blend
+	var bite := sin(PI*clampf(pounce_progress,0.,1.)) if state==State.BITE else 0.
+	var crouch_drop := -0.11 * stalk_blend-.08*bite
 	var idle_look := sin(clock_sec * 1.2 + seed) * 0.10 * (1.0 - minf(stride, 1.0)) * (1.0 - stalk_blend)
 	var turn_roll := turn_blend * MAX_TURN_ROLL * (1.0 - stalk_blend * 0.6)
 	var body_preturn := turn_blend * 0.12 * (1.0 - stalk_blend * 0.4)
@@ -429,7 +430,7 @@ func _animate_fox(delta: float, active: bool, state: int, rate_scale: float,
 	species_root.rotation = root_rot + Vector3(0.0, idle_look, turn_roll)
 	if _body != null:
 		var bob := absf(cos(phase)) * 0.024 * stride + sin(clock_sec * 2.4 + seed) * 0.006
-		_body.position = _rest_pos[_body] + Vector3(0.0, bob + crouch_drop, 0.0)
+		_body.position = _rest_pos[_body] + Vector3(0.0, bob + crouch_drop, -.18*bite)
 		_body.rotation = _rest_rot[_body] + Vector3(
 			-0.09 * stalk_blend + sin(phase * 2.0) * 0.028 * stride,
 			body_preturn,
@@ -464,7 +465,7 @@ func _set_fox_legs(fl: float, fr: float, hl: float, hr: float, hip_drop: float) 
 ## L-22 蜜獾专属步态：
 ## - 普通蜜獾（BADGER_HEAVY_TROT）：低重心沉重对角小跑、肩部起伏、头部前探与预转。
 ## - Boss 蜜獾（BADGER_BOSS）：更低沉的冲锋前倾、双频重踏重量感与更大肩背幅度。
-func _animate_badger(delta: float, active: bool, state: int, rate_scale: float, clock_sec: float) -> void:
+func _animate_badger(delta: float, active: bool, state: int, rate_scale: float, clock_sec: float, progress: float) -> void:
 	var base_omega := (6.8 if is_boss else 8.4) * rate_scale
 	_advance_cyclic_phase(delta, active, base_omega)
 
@@ -477,34 +478,42 @@ func _animate_badger(delta: float, active: bool, state: int, rate_scale: float, 
 	var lift_a := maxf(0.0, cos(phase)) * (0.028 if is_boss else 0.022) * minf(stride, 1.2)
 	var lift_b := maxf(0.0, cos(phase + PI)) * (0.028 if is_boss else 0.022) * minf(stride, 1.2)
 
+	# Territorial badgers brace, push off with the hind legs, then reach
+	# with the forelegs first. Vertical travel belongs to the physics body.
+	var leap := state == State.POUNCE and not is_boss
+	var brace := sin(PI * minf(progress / .24, 1.0)) if leap else 0.0
+	var air := clampf((progress - .24) / .76, 0.0, 1.0) if leap else 0.0
+	var reach := sin(PI * air)
+	var front := .32 * brace - .68 * reach
+	var hind := -.38 * brace + .47 * sin(TAU * air)
 	var fl_hip: Node3D = _badger_hips.get(&"FrontLeftHip")
 	var fr_hip: Node3D = _badger_hips.get(&"FrontRightHip")
 	var hl_hip: Node3D = _badger_hips.get(&"HindLeftHip")
 	var hr_hip: Node3D = _badger_hips.get(&"HindRightHip")
 	if fl_hip != null:
-		fl_hip.rotation = _rest_rot[fl_hip] + Vector3(swing_a, 0.0, 0.0)
+		fl_hip.rotation = _rest_rot[fl_hip] + Vector3(swing_a + front, 0.0, 0.0)
 		fl_hip.position = _rest_pos[fl_hip] + Vector3(0.0, lift_a, 0.0)
 	if hr_hip != null:
-		hr_hip.rotation = _rest_rot[hr_hip] + Vector3(swing_a * 0.92, 0.0, 0.0)
+		hr_hip.rotation = _rest_rot[hr_hip] + Vector3(swing_a * 0.92 + hind, 0.0, 0.0)
 		hr_hip.position = _rest_pos[hr_hip] + Vector3(0.0, lift_a * 0.85, 0.0)
 	if fr_hip != null:
-		fr_hip.rotation = _rest_rot[fr_hip] + Vector3(swing_b, 0.0, 0.0)
+		fr_hip.rotation = _rest_rot[fr_hip] + Vector3(swing_b + front, 0.0, 0.0)
 		fr_hip.position = _rest_pos[fr_hip] + Vector3(0.0, lift_b, 0.0)
 	if hl_hip != null:
-		hl_hip.rotation = _rest_rot[hl_hip] + Vector3(swing_b * 0.92, 0.0, 0.0)
+		hl_hip.rotation = _rest_rot[hl_hip] + Vector3(swing_b * 0.92 + hind, 0.0, 0.0)
 		hl_hip.position = _rest_pos[hl_hip] + Vector3(0.0, lift_b * 0.85, 0.0)
 
 	# 躯干重量感：重踏沉降 + 冲锋前倾（-X 俯仰压低 -Z 车头/头部）+ 转身内侧 roll（≤ 0.12 rad）
 	var stomp := pow(absf(sin(phase)), 1.55) * minf(stride, 1.25)
 	var breathe := sin(clock_sec * (1.85 if is_boss else 2.45) + seed) * (0.010 if is_boss else 0.006)
 	var crouch := (-0.036 if is_boss else -0.018) * charge_weight
-	var body_drop := crouch - stomp * (0.026 if is_boss else 0.016) + breathe
+	var body_drop := crouch - .059 * brace - .022 * stalk_blend - stomp * (0.026 if is_boss else 0.016) + breathe
 	var sway_roll := sin(phase) * (0.055 if is_boss else 0.042) * minf(stride, 1.2)
 	var turn_roll := clampf(turn_blend * (0.085 if is_boss else 0.105), -0.115, 0.115)
 	var charge_pitch := (-0.14 if is_boss else -0.065) * charge_weight - stomp * (0.045 if is_boss else 0.022)
 
 	species_root.position = _rest_pos[species_root]
-	species_root.rotation = _rest_rot[species_root] + Vector3(0.0, 0.0, clampf(turn_roll + sway_roll * 0.35, -0.12, 0.12))
+	species_root.rotation = _rest_rot[species_root] + Vector3(.16 * sin(TAU * air), 0.0, clampf(turn_roll + sway_roll * 0.35, -0.12, 0.12))
 
 	if _badger_body != null:
 		_badger_body.position = _rest_pos[_badger_body] + Vector3(0.0, body_drop, 0.0)
@@ -517,7 +526,7 @@ func _animate_badger(delta: float, active: bool, state: int, rate_scale: float, 
 		var idle_factor := clampf(1.0 - stride, 0.0, 1.0)
 		var idle_look := sin(clock_sec * (0.95 if is_boss else 1.25) + seed) * (0.08 if is_boss else 0.13) * idle_factor
 		var head_yaw := clampf(idle_look + turn_blend * (0.14 if is_boss else HEAD_PRETURN_YAW), -0.22, 0.22)
-		var head_pitch := (-0.12 if is_boss else -0.07) * charge_weight + sin(phase * 2.0) * 0.025 * stride + breathe * 1.8
+		var head_pitch := .14 * stalk_blend - .16 * brace + (-0.12 if is_boss else -0.07) * charge_weight + sin(phase * 2.0) * 0.025 * stride + breathe * 1.8
 		_badger_head.position = _rest_pos[_badger_head] + Vector3(0.0, body_drop * 1.1, -0.024 * charge_weight)
 		_badger_head.rotation = _rest_rot[_badger_head] + Vector3(head_pitch, head_yaw, -turn_roll * 0.35)
 	if _badger_tail != null:

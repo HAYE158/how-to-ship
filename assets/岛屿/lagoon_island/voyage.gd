@@ -142,7 +142,7 @@ func action(event: InputEvent) -> bool:
 	if key==KEY_N:
 		book.toggle()
 		return true
-	if key==KEY_V and _at_ledge():
+	if key==(KEY_TAB if life.journey else KEY_V) and _at_ledge():
 		focus = (focus+1)%4
 		if focus==3:
 			_end_focus()

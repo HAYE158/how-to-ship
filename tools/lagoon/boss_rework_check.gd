@@ -1,6 +1,6 @@
 extends "res://tools/lagoon/island_check.gd"
-## Work Order 07 Batch 2 verification (§02 钳将军与夺命三头鲨):
-## 1. Crab Boss 3-stage water breach (dome swell -> staggered displaced plumes -> aftermath ripples) for natural & paid summon
+## 07 encounter contracts with the 08 F moves and passage timings.
+## 1. Bubble field, separate spray layers, return to water and traversal for both sources.
 ## 2. Badger & Crab true collision/contact damage, body contact (OFF in OPEN), sidestep miss without Ctrl dodge, strict deduplication
 ## 3. Three-Headed Shark live orbit/stalk, boat hull bites (-25/-10/-30), opposite-deck safety, steered bite miss (0 dmg),
 ##    shallow-water shortened lunge & half damage, lethal bite sinking mid-fight + swim exit + pier resummon + retry
@@ -34,60 +34,40 @@ func _test_crab_breach_natural_and_paid() -> void:
 	var place = game.map.trails
 	await _go(4)
 	place.time = 125.0
-	# Wait until late WARNING where water dome swells before breach.
-	var saw_warning_dome := false
-	for i in 320:
-		if tide.stage == tide.Stage.WARNING and tide.dome.visible and tide.scatter > 0.3 and tide.shake > 0.0:
-			saw_warning_dome = true
+	for i in 330:
+		if tide.stage==tide.Stage.WARNING and tide.age>3.4:
 			break
 		await physics_frame
-	_require(saw_warning_dome, "natural crab breach shows swelling water dome during pre-breach")
-
-	# Wait into mid-SURGE and verify spouts are staggered (not synchronous uniform cones).
-	for i in 120:
-		if tide.stage == tide.Stage.SURGE and tide.age >= 0.32:
+	_require(tide.stage==tide.Stage.WARNING and tide.scatter>.3 and tide.shake>0. and not tide.crab.visible,"night signal before breach")
+	_require(tide.passage.player.splash.boiling.multimesh.visible_instance_count>0,"natural air bubbles surface")
+	for i in 140:
+		if tide.stage==tide.Stage.SURGE and tide.age>=.32:
 			break
 		await physics_frame
-	_require(tide.stage == tide.Stage.SURGE, "natural crab enters SURGE")
-	var vis_heights: Array[float] = []
-	var vis_radii: Array[float] = []
-	for spout: Node3D in tide.spouts:
-		if spout.visible:
-			vis_heights.append(spout.position.y)
-			vis_radii.append(Vector2(spout.position.x, spout.position.z).length())
-	vis_heights.sort()
-	vis_radii.sort()
-	_require(
-		vis_heights.size() >= 6 and (vis_heights.back() - vis_heights.front()) > 0.45 and vis_radii.front() > 1.1,
-		"natural breach spouts are staggered and displaced outward around shell"
-	)
-
-	# Transition to ROAM must keep lingering aftermath ripples before fading out cleanly.
-	for i in 90:
-		if tide.stage == tide.Stage.ROAM:
+	var jet = tide.passage.player.splash
+	_require(jet.droplets.visible and jet.sheets.size()==4 and jet.sheets[1].visible and jet.sheets[2].visible and jet.sheets[3].visible,"layered surge with spray")
+	_require(jet.sheets[1].material_override!=jet.sheets[2].material_override and not jet.boiling.visible,"independent plume layers replace bubbles")
+	for i in 150:
+		if tide.passage.player.mode=="wash" and tide.passage.clock>.2:
 			break
 		await physics_frame
-	_require(tide.stage == tide.Stage.ROAM and tide.aftermath > 0.8 and tide.plume.visible, "natural breach leaves aftermath ripples after SURGE")
-	await _frames(95)
-	_require(tide.aftermath <= 0.001 and not tide.plume.visible, "breach aftermath fades cleanly")
-
-	# Paid Tide Seal summon via OP preset 2.
+	_require(tide.crab.position.y<tide.start.y and jet.droplets.visible and not jet.sheets[1].visible,"return wave follows breach at original position")
+	for i in 400:
+		if tide.stage==tide.Stage.ROAM: break
+		await physics_frame
+	_require(tide.stage==tide.Stage.ROAM and game.duel.kind<0 and not tide.plume.visible,"neutral landing clears spray")
 	game.op.apply("op_crab")
 	await _frames(8)
-	var called: bool = tide.call_seal(Vector3(28.5, 0.07, 15.3))
-	_require(called and tide.stage == tide.Stage.SURGE, "paid tide seal triggers SURGE")
-	await _frames(24)
-	var paid_heights: Array[float] = []
-	for spout: Node3D in tide.spouts:
-		if spout.visible:
-			paid_heights.append(spout.position.y)
-	paid_heights.sort()
-	_require(paid_heights.size() >= 5 and (paid_heights.back() - paid_heights.front()) > 0.35, "paid breach uses staggered water plumes")
-	for i in 90:
-		if tide.stage == tide.Stage.FIGHT:
-			break
+	var called: bool = tide.call_seal(Vector3(28.5,.07,15.3))
+	_require(called and tide.stage==tide.Stage.SURGE and tide.manual,"paid seal begins surge")
+	await _frames(108)
+	_require(tide.passage.player.splash.boiling.multimesh.visible_instance_count>0,"paid breach starts with bubbles")
+	await _frames(72)
+	_require(tide.passage.player.splash.droplets.visible and tide.passage.player.splash.sheets[1].visible,"paid breach uses same water column")
+	for i in 620:
+		if tide.stage==tide.Stage.FIGHT: break
 		await physics_frame
-	_require(tide.stage == tide.Stage.FIGHT and game.duel.kind == 1 and tide.aftermath > 0.6, "paid breach hands off to Crab fight with lingering ripples")
+	_require(tide.stage==tide.Stage.FIGHT and game.duel.kind==1 and not tide.passage,"paid landing hands off once")
 	game._finish()
 	await _frames(4)
 
@@ -141,91 +121,32 @@ func _test_land_boss_contact_and_agility() -> void:
 	await _frames(24)
 	_require(is_equal_approx(game.life.health, 100.0), "badger body contact is disabled during OPEN")
 
-	# True strike contact: standing in trajectory hits EXACTLY ONCE (25, never double-hit).
-	game.life.health = 100.0
-	duel.body_contact_cd = 0.0
-	duel.spin = false
-	duel.actor.position = duel.MOUNTAIN
-	game.body.position = duel.MOUNTAIN + Vector3(0.0, 0.0, 2.8)
-	duel.lock = game.body.position
-	duel.start = duel.actor.position
-	duel._next(duel.Phase.TELL, 0.25, "扑咬")
-	_require(await _advance_to_phase(duel.Phase.OPEN, 120), "badger completes direct pounce strike")
-	_require(is_equal_approx(game.life.health, 75.0), "badger direct pounce deals exact 25 once (no double-hit)")
-
-	# Sidestep miss WITHOUT Ctrl dodge: stepping 3.4m out of locked trajectory takes 0 damage.
-	game.life.health = 100.0
-	duel.body_contact_cd = 0.0
-	duel.grace = 0.0
-	duel.spin = false
-	duel.actor.position = duel.MOUNTAIN
-	game.body.position = duel.MOUNTAIN + Vector3(0.0, 0.0, 2.8)
-	duel.lock = game.body.position
-	duel.start = duel.actor.position
-	duel._next(duel.Phase.TELL, 0.40, "扑咬")
-	# Wait until TELL passes 70% (trajectory committed), then sidestep without dodge.
-	await _frames(18)
-	game.body.position = duel.MOUNTAIN + Vector3(3.6, 0.0, 2.8)
-	_require(await _advance_to_phase(duel.Phase.OPEN, 120), "badger completes sidestepped pounce")
-	_require(is_equal_approx(game.life.health, 100.0), "sidestepping out of badger trajectory avoids damage without Ctrl")
+	# Exercise the live chain. A miss ends the leg in a skid, not a fabricated OPEN.
+	for evade in [false,true]:
+		game.op.apply("op_live_badger")
+		var badger = duel.combat.player
+		for i in 260:
+			await physics_frame
+			if badger.mode=="tell" and duel.clock>duel.span*.81: break
+		_require(badger.mode=="tell" and badger.line!=null,"badger commits its heading")
+		if evade: game.body.position.z+=3.6
+		for i in 120:
+			await physics_frame
+			if badger.mode in ["stun","skid"]: break
+		_require(is_equal_approx(game.life.health,100. if evade else 75.),"badger sidestep without Ctrl" if evade else "direct charge deals 25 once")
+	# The crab now locks a landing disc instead of a left/right sweep.
+	for evade in [false,true]:
+		game.op.apply("op_live_crab")
+		var general = duel.combat.player
+		_require(await _advance_to_phase(duel.Phase.TELL,180),"crab approaches and prepares")
+		await _frames(31)
+		var at: Vector3 = general.point
+		_require(general.armed and general.warning.visible and general.shade.visible,"meteor shadow and radius use the lock")
+		if evade: game.body.position.x+=3.6
+		_require(await _advance_to_phase(duel.Phase.OPEN,170) and general.point==at,"crab settles on fixed spot")
+		_require(is_equal_approx(game.life.health,100. if evade else 72.),"crab sidestep without Ctrl" if evade else "direct meteor deals 28 once")
 	game._finish()
 	await _frames(4)
-
-	# --- Crab (kind == 1): side-reactive claw + direct hit once + sidestep miss ---
-	game.op.apply("op_crab")
-	await _frames(6)
-	game.tides.call_seal(Vector3(28.5, 0.07, 15.3))
-	for i in 90:
-		if game.duel.kind == 1:
-			break
-		await physics_frame
-	_require(game.duel.kind == 1, "crab fight ready for contact check")
-	duel = game.duel
-	_require(await _advance_to_phase(duel.Phase.TRACK, 160), "crab enters TRACK")
-	# Place player on Crab's port side and verify Crab selects left claw swipe.
-	var crab_pos: Vector3 = duel.actor.position
-	var port_spot: Vector3 = duel.actor.to_global(Vector3(-2.4, 0.0, -3.2))
-	port_spot.y = maxf(crab_pos.y, game.floor_at(port_spot))
-	game.body.position = port_spot
-	duel.clock = duel.span - 0.02
-	_require(await _advance_to_phase(duel.Phase.TELL, 40), "crab transitions TRACK -> TELL")
-	_require(duel.lead_claw == -1 and duel.text.contains("左钳"), "crab adapts claw choice to player flank side")
-
-	# Direct Crab slam hit on flat beach: exact 28 damage once.
-	var beach_crab: Vector3 = duel.BEACH
-	beach_crab.y = maxf(0.0, game.floor_at(beach_crab))
-	duel.actor.position = beach_crab
-	duel.actor.rotation.y = 0.0
-	game.life.health = 100.0
-	duel.body_contact_cd = 0.0
-	duel.grace = 0.0
-	duel.lead_claw = 0
-	var front_spot: Vector3 = beach_crab + Vector3(0.0, 0.0, -3.1)
-	front_spot.y = maxf(0.0, game.floor_at(front_spot))
-	game.body.position = front_spot
-	duel.lock = front_spot
-	duel.start = duel.actor.position
-	duel._next(duel.Phase.TELL, 0.25, "双钳重砸")
-	_require(await _advance_to_phase(duel.Phase.OPEN, 120), "crab finishes direct slam")
-	_require(is_equal_approx(game.life.health, 72.0), "crab direct slam deals exact 28 once (no double-hit)")
-
-	# Sidestep Crab slam without Ctrl dodge: 0 damage.
-	duel.actor.position = beach_crab
-	duel.actor.rotation.y = 0.0
-	game.life.health = 100.0
-	duel.body_contact_cd = 0.0
-	duel.grace = 0.0
-	duel.lead_claw = 0
-	game.body.position = front_spot
-	duel.lock = front_spot
-	duel.start = duel.actor.position
-	duel._next(duel.Phase.TELL, 0.40, "双钳重砸")
-	await _frames(18)
-	var side_safe: Vector3 = beach_crab + Vector3(4.8, 0.0, -3.1)
-	side_safe.y = maxf(0.0, game.floor_at(side_safe))
-	game.body.position = side_safe
-	_require(await _advance_to_phase(duel.Phase.OPEN, 120), "crab finishes sidestepped slam")
-	_require(is_equal_approx(game.life.health, 100.0), "sidestepping crab slam avoids damage without Ctrl")
 
 	# Re-summoned Crab Boss after unlocking boat must still allow boarding, water-climb, rowing, and disembark!
 	game._finish()
@@ -234,7 +155,7 @@ func _test_land_boss_contact_and_agility() -> void:
 	await _frames(6)
 	_require(game.data.boat and game.skiff.mode == game.skiff.Mode.SHORE, "boat unlocked before crab re-summon")
 	game.tides.call_seal(Vector3(28.5, 0.07, 15.3))
-	for i in 90:
+	for i in 720:
 		if game.duel.kind == 1:
 			break
 		await physics_frame

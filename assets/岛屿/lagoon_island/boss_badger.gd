@@ -1,5 +1,5 @@
 extends RefCounted
-## Physical distances here are rehearsal defaults only, independent of the 07 fight.
+## One physical path for practice and live play. The director resolves hits.
 const UP := Vector3.UP
 const GOAL := 3
 const SPEED := 12.8
@@ -31,12 +31,14 @@ func start(owner, id: String) -> void:
 	fx = show.cues
 	actor = d.actor
 	form = actor.get_child(0).get_node("Form")
-	actor.position = d.MOUNTAIN - Vector3.RIGHT*3.9
+	if id!="live":
+		actor.position = d.MOUNTAIN - Vector3.RIGHT*3.9
 	direct = id=="wall"
 	if id in ["wall","bare","ball"]:
 		heading = (show.arena.targets[0]-d.MOUNTAIN).normalized()
 		actor.position = d.MOUNTAIN - heading*3.9
-	actor.rotation.y = atan2(-heading.x,-heading.z)
+	if id!="live":
+		actor.rotation.y = atan2(-heading.x,-heading.z)
 	for i in 11:
 		var quill: Node3D = show.run.art.anchor(fx)
 		show.run.art.shape(quill,UP*.32,Vector3(.17,.72,.17),"382637",2)
@@ -54,6 +56,16 @@ func start(owner, id: String) -> void:
 	if id == "ball":
 		_drop(d.MOUNTAIN+Vector3(1.,0,3.3),true)
 	rolling = show.half
+	if id!="live":
+		_tell()
+
+
+func begin_chain() -> void:
+	legs = 0
+	bumps = 0
+	spin = 0.
+	free_travel = 20.
+	rolling = show.half
 	_tell()
 
 
@@ -64,18 +76,18 @@ func _tell() -> void:
 
 
 func transition() -> void:
-	rolling = true
-	legs = 0
-	bumps = 0
-	spin = 0.
-	free_travel = 20.
 	if is_instance_valid(line):
-		line.hide()
-	_tell()
+		line.queue_free()
+		line = null
+	begin_chain()
 
 
 func _drop(pos: Vector3, planted: bool) -> void:
 	sequence += 1
+	if spikes.size()>=12:
+		var oldest: Dictionary = spikes.pop_front()
+		oldest.node.hide()
+		oldest.node.queue_free()
 	var root: Node3D = show.run.art.anchor(fx,pos)
 	var art = show.run.art
 	var tip: Node3D = art.anchor(root)
@@ -141,7 +153,7 @@ func _sweep(travel: Vector3) -> Dictionary:
 	var front: float = 0. if rolling else show.arena.NOSE
 	var reach := 1.12 if rolling else .79
 	for s in spikes:
-		if not s.armed:
+		if not s.active or not s.armed:
 			continue
 		var delta: Vector3 = (s.node.position-actor.position).slide(UP)
 		var along := delta.dot(heading)
@@ -167,6 +179,8 @@ func _run(dt: float) -> void:
 		free_travel += step_len
 		spin -= step_len
 		show.swept(a,actor.position,1.12 if rolling else .98,"弹球" if rolling else "冲锋")
+		if show.finished:
+			return
 		if hit.is_empty():
 			break
 		var thorn := hit.has("spike")
@@ -196,25 +210,27 @@ func _run(dt: float) -> void:
 	var rel: Vector3 = actor.position-d.MOUNTAIN
 	if rolling:
 		# A gap has no impact. Bank toward an opposite outcrop and roll on.
-		if rel.length()>7.4 and heading.dot(rel)>0. and show.arena.sweep(actor.position,heading*3.,true).is_empty():
+		if (rel.length()>7.4 and heading.dot(rel)>0. and show.arena.sweep(actor.position,heading*3.,true).is_empty()) or d.clock>=d.span:
 			var next: Vector3 = show.arena.targets[0]
 			for goal: Vector3 in show.arena.targets:
 				if goal.distance_squared_to(actor.position)>next.distance_squared_to(actor.position):
 					next = goal
 			heading = actor.position.direction_to(next)
+			d.clock = 0.
 			show.record("转向","缺口")
 		actor.rotation.y = atan2(-heading.x,-heading.z)
-	elif (legs==1 and not direct and d.clock>.84) or rel.length()>9.1 or d.clock>=d.span:
+	elif (legs==1 and not direct and d.clock>.84) or (rel.length()>9.1 and heading.dot(rel)>0.) or d.clock>=d.span:
 		mode = "skid"
 		_drop(actor.position-heading*2.46,false)
 		show.stage(d.Phase.RECOVER,.65,"急停留刺")
 		show.run.sound.play_at("thump",actor.position)
 
 
-func _pose(dt: float, t: float) -> void:
+func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 	var gait = d.gait
 	var moving := mode=="run"
-	gait.step(dt,gait.State.CHASE if moving else gait.State.IDLE,SPEED if moving else 0.,0.,show.elapsed)
+	var speed := SPEED if moving else approach_speed
+	gait.step(dt,gait.State.CHASE if speed>.1 else gait.State.IDLE,speed,0.,show.elapsed)
 	var curl := 0.
 	if rolling:
 		curl = smoothstep(.1,.87,t) if mode=="tell" else (1. if moving else 1.-smoothstep(0.,.23,t))
@@ -290,6 +306,8 @@ func step(dt: float,t: float) -> void:
 				actor.rotation.z = smoothstep(0.,.77,t)*1.53
 			if t>=1.:
 				show.finish()
+	if show.finished:
+		return
 	if mode!="down":
 		_poison(dt)
 	_pose(dt,clampf(d.clock/d.span,0.,1.))

@@ -5,7 +5,8 @@ const Features := preload("island_features.gd")
 ## Ticket 07 §08: species that attack the player also hurt on touch while they are hunting the player.
 ## Bosses keep their own body contact.
 ## Test values, pending playtest.
-const AGGRESSIVE := [Item.FOX_MEAT]
+const AGGRESSIVE := [Item.FOX_MEAT,Item.BADGER_MEAT]
+var elites := preload("island_elites.gd").new()
 const CONTACT_RADIUS := .85
 const CONTACT_HEIGHT := .9
 const CONTACT_DAMAGE := 5.
@@ -22,6 +23,9 @@ var camera_roll := 0.
 var shells := 0
 var jellies := 0
 var now_ms := 0
+var _clock := 0.
+var practice_fox: Site
+var practice_until := 0
 
 
 func setup(controller) -> void:
@@ -41,7 +45,15 @@ func _attacked(species: String, _id: int, at: Vector3, amount: int) -> void:
 			if dist<best:
 				attacker = site.root.position
 				best = dist
-	host.damage(amount,attacker.direction_to(at))
+	var power := amount
+	var source := &"animal"
+	if species=="狐狸":
+		power = 12 if amount==FOX_LANDING else 7
+		source = &"fox_pounce" if amount==FOX_LANDING else &"fox_bite"
+	elif species=="野外蜜獾":
+		power = 11 if amount==FOX_LANDING else 8
+		source = &"wild_badger"
+	host.damage(power,attacker.direction_to(at),source)
 
 
 func _surface_at(pos: Vector2) -> Dictionary:
@@ -90,11 +102,20 @@ func _grass(center: Vector2) -> void:
 
 
 func _pick_spawn_point(site: Site) -> bool:
-	if site.generation>0 and super._pick_spawn_point(site):
+	if site.generation>0 and site.item!=Item.BADGER_MEAT and super._pick_spawn_point(site):
 		return true
 	site.root.global_position = site.initial_transform.origin
 	snap_facing(site,_rng.randf_range(-PI,PI))
 	return true
+
+
+func _probe_land_step(site: Site, position: Vector3, direction: Vector3, step_dist: float, look_dist: float, margin: float) -> Dictionary:
+	var result := super._probe_land_step(site,position,direction,step_dist,look_dist,margin)
+	if result.ok and elites.keys.has(site):
+		var next: Vector3 = result.pos
+		if absf(next.y-site.home.y)>1.3 or next.y<host.angling.water_level(next)+.08:
+			return {"ok":false}
+	return result
 
 
 func _shore() -> void:
@@ -183,13 +204,14 @@ func _status(dt: float) -> void:
 		poison = maxf(0.,poison-dt)
 		if poison_beat<=.00001:
 			poison_beat += 1.
-			host.damage(2.)
+			host.damage(2.,Vector3.ZERO,&"jellyfish")
 	if stun>0. or camera_roll!=0.:
 		camera_roll = -.23*sin(PI*pow(stun/.8,1.35))
 		host.cam.rotation.z = camera_roll
 
 
 func clear_status() -> void:
+	host.food.clear()
 	stun = 0.
 	poison = 0.
 	camera_roll = 0.
@@ -217,23 +239,81 @@ func engaged() -> bool:
 	return false
 
 
+func reset_pursuit() -> void:
+	practice_fox = null
+	practice_until = 0
+	elites.clear()
+	for site in _sites:
+		if site.health<=0 or not (site.aggressor or site.pounce_until or site.slide_until or site.snap_until):
+			continue
+		_end_leap(site)
+		site.aggressor = 0
+		site.slide_until = 0
+		site.snap_until = 0
+		site.next_leap = 0
+		site.root.position = site.home
+		site.move_speed = 0.
+		site.speed = 0.
+		site.attack_ready_at = now_ms+800
+
+
+func player_landing(site: Site, target: Vector3) -> Vector3:
+	# Centre the animal just short of the player. Its head reaches the target
+	# without placing the torso inside the player capsule.
+	return target + _flat_direction(target,site.root.global_position)*.76
+
+
+func _begin_leap(site: Site, aim: Vector3, now: int, target: int, prey := -1, rise := FOX_RISE) -> bool:
+	var feet := player_landing(site,aim) if target>0 else aim
+	return super._begin_leap(site,feet,now,target,prey,rise)
+
+
+func _advance_leap(site: Site, now: int, dt: float, actors: Dictionary) -> bool:
+	var landed := now>=site.pounce_until
+	var changed := super._advance_leap(site,now,dt,actors)
+	if landed and site.root.is_visible_in_tree():
+		var feet := site.root.global_position
+		host.effects.dust(feet,.54,.27,6,.32)
+		host.sound.play_at("thump",feet,-11.,9.)
+	return changed
+
+
+func _spawn_site(site: Site, now: int) -> void:
+	super._spawn_site(site,now)
+	if site.health>0 and site.brace_body.collision_layer==0:
+		_set_body_bounds(site,site.living_bounds)
+
+
 func advance(dt: float) -> void:
-	now_ms = int(host.elapsed*1000.)
+	if not (host.page in ["pause","saves","slot_detail","slot_confirm"] or host.page.begins_with("op")):
+		_clock += dt
+	now_ms = roundi(_clock*1000.)
 	if not ready_island:
 		for center: Vector2 in PACKS:
 			_grass(center)
 		_shore()
 		ready_island = true
+	if host.page in ["pause","saves","slot_detail","slot_confirm"] or host.page.begins_with("op"):
+		return
 	var player: Vector3 = host.body.position
-	var actors := {1:[player]} if host.revival<=0. else {}
+	if host.state.level() and elites.dens.is_empty():
+		host._wildlife()
+	var actors := {1:[player]} if host.revival<=0. and not host.skiff.mode and not host.ride and host.rest<0 and not host.duel.preview else {}
 	for site in _sites:
+		if elites.keys.has(site):
+			elites.tick(site,dt,player,actors)
+			continue
 		var near := site.root.position.distance_squared_to(player)<46.*46.
 		site.root.visible = near
 		if site.respawn_at>=0 and now_ms>=site.respawn_at:
 			_spawn_site(site,now_ms)
 		elif site.health>0:
-			if near:
-				_contact(site,player,now_ms)
+			if site==practice_fox and now_ms<practice_until:
+				site.motion = Motion.STALK
+				continue
+			if near or site.pounce_until>0 or site.aggressor!=0:
+				if actors and site.habitat.contains(player) and not _near_camp(player):
+					_contact(site,player,now_ms)
 				_tick_animal(site,now_ms,dt,actors)
 			else:
 				site.move_speed = 0.
@@ -245,7 +325,7 @@ func advance(dt: float) -> void:
 func _contact(site: Site, player: Vector3, now: int) -> void:
 	# Only an animal that is hunting the player hurts on touch. One cooldown covers both its bite and the bump,
 	# and the bump is resolved first so a single touch never costs two hits.
-	if not Features.FAUNA_CONTACT or not AGGRESSIVE.has(site.item) or site.aggressor==0:
+	if not Features.FAUNA_CONTACT or not AGGRESSIVE.has(site.item) or site.aggressor==0 or site.pounce_until>0:
 		return
 	if host.revival>0. or host.burst>0. or host.skiff.mode!=0 or host.ride or host.rest>=0:
 		return
@@ -255,7 +335,7 @@ func _contact(site: Site, player: Vector3, now: int) -> void:
 	if not _move_path_clear(at,player,.08):
 		return
 	site.attack_ready_at = now+CONTACT_COOLDOWN_MS
-	host.damage(CONTACT_DAMAGE,at.direction_to(player))
+	host.damage(CONTACT_DAMAGE,at.direction_to(player),&"contact")
 	host.sound.play_at(site.item,at+Vector3.UP*.25)
 	host.art.splash(self,player,"ffca54",1.5)
 
@@ -277,13 +357,16 @@ func take() -> void:
 
 func tag_animal(index: int) -> void:
 	var site := _sites[index]
-	damage(index,6 if site.item==Item.FOX_MEAT else 10,1)
+	damage(index,1 if elites.keys.has(site) else (6 if site.item==Item.FOX_MEAT else 10),1)
 	_visuals()
 
 
 func damage(index: int, amount: int, attacker := 0) -> bool:
 	var site := _sites[index]
+	var before := site.health
 	var applied := super.damage(index,amount,attacker)
+	if applied and elites.keys.has(site):
+		elites.hit(site,before)
 	if applied:
 		host.sound.play_at(site.item,site.root.position+Vector3.UP*.25)
 	return applied
@@ -291,7 +374,9 @@ func damage(index: int, amount: int, attacker := 0) -> bool:
 
 func _spawn_loot(site: Site, loot: PackedInt32Array) -> void:
 	# Keep rabbit corpses in the wildlife registry so a prowling fox can find them.
-	if site.item==Item.RABBIT:
+	if elites.keys.has(site):
+		elites.defeated(site)
+	elif site.item==Item.RABBIT:
 		host.effects.collapse(site.model,loot,false,func(at: Vector3):
 			site.root.position = at
 			_place_corpse(site,loot))

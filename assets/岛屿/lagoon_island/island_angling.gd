@@ -552,7 +552,7 @@ func _hazard(f: Dictionary) -> void:
 		f.marks[0].scale = Vector3(r/.92,1.,r/.92)
 		var dist := Vector2(here.x-fish.position.x,here.z-fish.position.z).length()
 		if t>.85 and absf(dist-r)<.27 and here.y-fish.position.y<.57 and not f.hit:
-			run.damage(9.)
+			run.damage(9.,Vector3.ZERO,&"catch")
 			f.hit = true
 	else:
 		for i in 3:
@@ -562,7 +562,7 @@ func _hazard(f: Dictionary) -> void:
 				run.art.splash(self,p,"88fff3",6.2)
 				f.marks[i].hide()
 				if here.distance_to(p)<.85 and not f.hit:
-					run.damage(13.)
+					run.damage(13.,Vector3.ZERO,&"catch")
 					f.hit = true
 	if t>2.06:
 		_clear_marks(f)

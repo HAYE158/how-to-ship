@@ -27,7 +27,7 @@ func _run() -> void:
 	for site in game.fauna._sites:
 		if site.root.visible and site.health>0:
 			count += 1
-	while Time.get_ticks_usec()-begin<8000000:
+	while Time.get_ticks_usec()-begin<14000000:
 		await process_frame
 		var now := Time.get_ticks_usec()
 		times.append((now-last)*.001)

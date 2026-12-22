@@ -1,13 +1,13 @@
 extends SceneTree
 ## Work Order 09 B/C verification: 6 Direction A fragments + 2 preserved legacy logbook pages,
 ## 4 silent visual props, low-tide plate, shootable hanging envelope, NPC cross-reactions,
-## sea-chart red-ink marks, and SCHEMA_VERSION 8 -> 9 migration without duplicate rewards.
+## sea-chart red-ink marks, and SCHEMA_VERSION 8 -> 10 migration without duplicate rewards.
 const State := preload("res://assets/岛屿/lagoon_island/island_state.gd")
 const Lore := preload("res://assets/岛屿/lagoon_island/island_lore.gd")
 const ChartMeta := preload("res://assets/岛屿/lagoon_island/island_chart_meta.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const OUT_DIR := "res://.checks/lagoon/"
-const TMP_SAVE := "user://lore_check_v9.json"
+const TMP_SAVE := "user://lore_check_v12.json"
 var world: Node3D
 var game
 var ok := true
@@ -58,7 +58,7 @@ func _run() -> void:
 	game.test = true
 	await _frames(8)
 
-	_require(State.SCHEMA_VERSION == 9, "save schema bumped to v9")
+	_require(State.SCHEMA_VERSION == 12, "save schema bumped to v12")
 	_require(game.lore.items.size() == 6 and game.lore.decor_nodes.size() == 4, "6 fragments and 4 silent props built")
 	_require(game.lore.discovered_chart_marks().is_empty(), "undiscovered fragments show zero chart marks")
 
@@ -166,7 +166,7 @@ func _run() -> void:
 	# Cold reload check + synthetic v8 migration check (zero duplicate rewards).
 	var reloaded := State.new()
 	reloaded.load_save(TMP_SAVE, "")
-	_require(not reloaded.write_locked and reloaded.schema_version == 9 and reloaded.lore.size() == 8 and reloaded.data.points == pts_before + 12, "v9 reload preserves lore and exact points")
+	_require(not reloaded.write_locked and reloaded.schema_version == State.SCHEMA_VERSION and reloaded.lore.size() == 8 and reloaded.data.points == pts_before + 12, "v12 reload preserves lore and exact points")
 
 	var v8_payload := {
 		"schema_version": 8,
@@ -183,10 +183,51 @@ func _run() -> void:
 	migrated.commit()
 	var after_mig := State.new()
 	after_mig.load_save(TMP_SAVE, "")
-	_require(after_mig.schema_version == 9 and after_mig.lore == ["camp_bill"], "migrated v8 upgrades to v9 with lore persisted")
+	_require(after_mig.schema_version == State.SCHEMA_VERSION and after_mig.lore == ["camp_bill"], "migrated v8 upgrades to v12 with lore persisted")
 
+	_test_split_v9(v8_payload)
 	_cleanup_tmp()
 	world.queue_free()
 	await _frames(4)
 	print("LORE-CHECK ", "PASS" if ok else "REJECT")
 	quit(0 if ok else 1)
+
+
+# Work orders 08 and 09 both shipped v9 snapshots with different optional fields.
+func _test_split_v9(base: Dictionary) -> void:
+	var fruit := Items.Id.ROAST_BERRY
+	var inv := {"slots":[fruit,0,0,0],"bait":[0,0,0,0,0,0],"counts":[0,0,0,0,0,0],
+		"active":-1,"heat":{"0":4},"dropped":[[fruit,4.,1.,9.,{},0,3]]}
+	var grill := {"staged_items":[fruit],"staged_heat":[3]}
+	var effect := {"beat":.5,"remaining":3.25,"nausea":2.}
+	for from_camp in [true,false]:
+		var old := base.duplicate(true)
+		old.schema_version = 9
+		var side := "camp" if from_camp else "logbook"
+		if from_camp:
+			old.inventory = inv
+			old.cooking = grill
+			old.food_effects = effect
+		else:
+			old.lore = ["camp_bill","voyage_1"]
+		_cleanup_tmp()
+		State.Store.atomic_write_json(TMP_SAVE,old)
+		var loaded := State.new()
+		loaded.load_save(TMP_SAVE,"")
+		_require(not loaded.write_locked and not loaded.using_backup and loaded.schema_version==9,"read v9 "+side)
+		if from_camp:
+			_require(loaded.lore.is_empty() and loaded.inventory.heat["0"]==4 and loaded.food_effects.nausea==2.,"camp v9 keeps food")
+			loaded.add_lore("camp_bill")
+			loaded.add_lore("voyage_1")
+		else:
+			_require(loaded.food_effects.is_empty() and loaded.lore.size()==2,"logbook v9 defaults to no poison")
+			loaded.inventory = inv
+			loaded.cooking = grill
+			loaded.food_effects = effect
+		_require(loaded.commit(),"upgrade v9 "+side)
+		var reopened := State.new()
+		reopened.load_save(TMP_SAVE,"")
+		_require(not reopened.using_backup and reopened.schema_version==State.SCHEMA_VERSION and reopened.lore==["camp_bill","voyage_1"]
+			and not reopened.add_lore("camp_bill") and reopened.data.points==14,"preserve pages and points "+side)
+		_require(reopened.inventory.heat["0"]==4 and reopened.inventory.dropped[0][6]==3 and reopened.cooking.staged_heat[0]==3
+			and reopened.food_effects.remaining==3.25 and reopened.food_effects.nausea==2.,"preserve heat and effects "+side)

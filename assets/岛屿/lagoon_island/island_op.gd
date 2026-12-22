@@ -9,12 +9,32 @@ const HUNGER_STEPS := [100.0, 51.0, 50.0, 49.0, 25.0]
 const DEEP_START := Vector3(16.0, 0.16, 61.0)
 const Rehearsal := preload("boss_rehearsal.gd")
 const TIME_STAGES := [[10.0, "白昼"], [44.0, "阵雨"], [105.0, "黄昏"], [126.0, "星夜"]]
+const COMBAT := {
+	"op_live_badger":"山巅蜜獾 · 小刀",
+	"op_live_ball":"疯狂弹球 · 空场",
+	"op_live_crab":"钳将军 · 岸战",
+	"op_live_seal":"借海落印 · 半血",
+	"op_live_night":"自然夜潮 · 黎明",
+	"op_live_sea":"远海引潮 · 船侧",
+}
+const DANGER := {
+	"op_fox_jump":"狐狸跃扑",
+	"op_fox_bite":"狐狸近咬",
+	"op_elite":"洞内领地",
+	"op_ridge":"山地巡查",
+	"op_wound":"受击与低生命",
+	"op_sick":"低生命与反胃",
+}
 const PRESET_LABELS := {
 	"op_boat": "栈桥试船与钓鱼",
 	"op_crab": "夜岸钳将军",
 	"op_shark": "深海三头鲨",
 	"op_cabin": "小屋吊装前",
 	"op_grill": "烤架双单食材",
+	"op_heat": "篝火续烤",
+	"op_plate": "焦食入餐",
+	"op_free_grill": "三格自由料理",
+	"op_gear_grill": "装备混烤",
 	"op_campfire": "篝火与枕木休息",
 	"op_lore": "树冠信封（手枪）",
 	"op_badger_fight": "山巅蜜獾实战",
@@ -47,7 +67,7 @@ func _preset_label() -> String:
 		var id := last_preset.trim_prefix("op_play_")
 		if Rehearsal.MOVES.has(id):
 			return "演出 · " + str(Rehearsal.MOVES[id][0])
-	return str(PRESET_LABELS.get(last_preset, last_preset))
+	return COMBAT.get(last_preset,DANGER.get(last_preset,PRESET_LABELS.get(last_preset,last_preset)))
 
 
 func _time_label() -> String:
@@ -63,10 +83,11 @@ func _time_label() -> String:
 
 func menu_choices() -> Array:
 	return [
-		["营地与养成", "篝火/枕木 · 吊装 · 烤架 · 碎片", "op_grp_camp"],
+		["营地与养成", "续烤 · 订单 · 休息 · 吊装 · 碎片", "op_grp_camp"],
 		["钓鱼与水域", "栈桥试船 · 洞湖蟹钳 · 环视 · 自救", "op_grp_water"],
 		["实战 Boss", "蜜獾 · 钳将军 · 三头鲨", "op_grp_boss"],
 		["双 Boss 演出 · 08", "选招 / 循环 / 走位测试", "op_studio"],
+		["岛上威胁 · 08", "狐狸 / 野外蜜獾 / 受击反馈", "op_grp_danger"],
 		["状态与船只工具", "生命 / 饱食 / 昼夜 / 咬船 / 沉船", "op_grp_tools"],
 		["快捷 · 栈桥试船钓鱼", "满耐久木舟 + 竿 / 刀 / 枪 / 蟹", "op_boat"],
 		["快捷 · 烤架双单食材", "1 级烤架 · 同名异配 + 食材", "op_grill"],
@@ -77,9 +98,13 @@ func menu_choices() -> Array:
 
 func camp_choices() -> Array:
 	return [
-		["0 级营地 · 小屋吊装前", "持钥匙 · 对准地基按 E 空投", "op_cabin"],
-		["1 级营地 · 烤架双单", "同名异配双单 + 海陆食材", "op_grill"],
+		["起点 4 · 0 级营地 · 小屋吊装前", "持钥匙 · 对准地基按 E 空投", "op_cabin"],
+		["起点 5 · 1 级营地 · 烤架双单", "同名异配双单 + 海陆食材", "op_grill"],
 		["篝火与枕木休息", "残血 60 + 生食材 · 测坐下与单烤", "op_campfire"],
+		["起点 9 · 篝火续烤", "生果 / 熟透 / 微焦 / 焦透", "op_heat"],
+		["起点 10 · 焦食入餐", "两果一肉 · 取料重做", "op_plate"],
+		["三格自由料理", "果肉鲜各一 · 换料再烤", "op_free_grill"],
+		["装备混烤", "鱼竿 / 手枪 / 刀 / 果", "op_gear_grill"],
 		["树冠信封 · 手枪击落", "林间树径 + 手枪 · 抬头瞄信封", "op_lore"],
 		["返回 OP 主菜单", "", "op_main"],
 	]
@@ -87,21 +112,44 @@ func camp_choices() -> Array:
 
 func water_choices() -> Array:
 	return [
-		["栈桥 · 船已解锁与岸钓", "满耐久木舟 + 竿 / 刀 / 枪 / 蟹", "op_boat"],
-		["洞湖 · 洞窟蟹钳 (E1)", "三枚潮汐之印 · 直面洞湖", "op_claw"],
-		["深海 · 船上环视与维修", "70 耐久甲板 · Tab / E 掌舵", "op_water"],
-		["船侧 · 零体力落水自救", "空格蹬船 / E 爬回甲板", "op_rescue"],
+		["起点 1 · 栈桥 · 船已解锁与岸钓", "满耐久木舟 + 竿 / 刀 / 枪 / 蟹", "op_boat"],
+		["起点 6 · 洞湖 · 洞窟蟹钳 (E1)", "三枚潮汐之印 · 直面洞湖", "op_claw"],
+		["起点 7 · 深海 · 船上环视与维修", "70 耐久 · V 视角 / E 掌舵", "op_water"],
+		["起点 8 · 船侧 · 零体力落水自救", "空格蹬船 / E 爬回甲板", "op_rescue"],
 		["返回 OP 主菜单", "", "op_main"],
 	]
 
 
+func combat_choices() -> Array:
+	var notes := ["连冲引撞 · 晕后近身","无余刺 · 三次撞击","手枪 · 卡沙时反击","五米外避开 · 接水刃","登岸后打一下 · 反斜杠天亮","甲板手枪 · 跨昼夜"]
+	var rows := []
+	for id in COMBAT:
+		rows.append([COMBAT[id],notes[rows.size()],id])
+	rows.append(["返回 OP 主菜单","","op_main"])
+	return rows
+
+
 func boss_choices() -> Array:
 	return [
+		["战斗调校 · 08 F", "小刀 / 手枪 / 半血 / 潮汐", "op_grp_combat"],
 		["山巅 · 蜜獾实战前", "平台入口 · 棒球棍 / 小刀 / 满血", "op_badger_fight"],
-		["夜岸 · 钳将军出场前", "潮汐之印已装饵 + 正式竿 / 手枪", "op_crab"],
-		["深海 · 三头鲨开战前", "深海甲板 · 空钩抛竿引鲨", "op_shark"],
+		["起点 2 · 夜岸 · 钳将军出场前", "潮汐之印已装饵 + 正式竿 / 手枪", "op_crab"],
+		["起点 3 · 深海 · 三头鲨开战前", "深海甲板 · 空钩抛竿引鲨", "op_shark"],
 		["双 Boss 演出 · 08", "单招循环与走位演练", "op_studio"],
 		["返回 OP 主菜单", "", "op_main"],
+	]
+
+
+func danger_choices() -> Array:
+	return [
+		["狐狸跃扑","瞄准后起跳 · 横移躲开","op_fox_jump"],
+		["狐狸近咬","试贴身与咬击间隔","op_fox_bite"],
+		["洞内领地","沿岸向前 · 警告后再靠近","op_elite"],
+		["山地巡查","洞外坡地 · 刀 / 枪","op_ridge"],
+		["受击与低生命","先受一次伤 · 降到 19","op_wound"],
+		["低生命与反胃","焦透果实 · V 切视角","op_sick"],
+		["切换生命临界值","51 / 50 / 49 / 21 / 20 / 19","op_threshold"],
+		["返回 OP 主菜单","","op_main"],
 	]
 
 
@@ -121,7 +169,22 @@ func tools_choices() -> Array:
 
 func apply(cmd: String) -> bool:
 	enable()
-	if cmd in ["op_main", "op_studio", "op_badger", "op_general", "op_grp_camp", "op_grp_water", "op_grp_boss", "op_grp_tools"]:
+	if cmd in COMBAT:
+		_preset_combat(cmd)
+		return true
+	if cmd in DANGER:
+		_preset_danger(cmd)
+		return true
+	if cmd=="op_threshold":
+		var levels := [51,50,49,21,20,19]
+		var current := levels.find(roundi(run.life.health))
+		run.life.health = levels[(current+1)%levels.size()]
+		run.life.hunger = 45.
+		run.feedback.reset()
+		run._close()
+		run.notice("OP · 生命 %d · 不触发受击"%run.life.health)
+		return true
+	if cmd in ["op_grp_combat","op_grp_danger","op_main", "op_studio", "op_badger", "op_general", "op_grp_camp", "op_grp_water", "op_grp_boss", "op_grp_tools"]:
 		run.menu("op" if cmd=="op_main" else cmd)
 		return true
 	if cmd.begins_with("op_play_"):
@@ -130,6 +193,9 @@ func apply(cmd: String) -> bool:
 			_rehearse(id)
 			return true
 	match cmd:
+		"op_heat","op_plate","op_free_grill","op_gear_grill":
+			_preset_heat(cmd)
+			return true
 		"op_water", "op_rescue":
 			_preset_water(cmd)
 			return true
@@ -202,7 +268,7 @@ func _set_camp_level(lv: int) -> void:
 	run.key_model.visible = false
 	run.token.visible = false
 	run.data.receipt = false
-	if lv >= 1 and run.animals.is_empty():
+	if lv >= 1:
 		run._wildlife()
 
 
@@ -210,6 +276,141 @@ func _set_hotbar(ids: Array, equip_idx := 0) -> void:
 	run.bag.slots.assign(ids)
 	run.bag.sync()
 	run.life.equip(equip_idx)
+
+
+func _preset_combat(cmd: String) -> void:
+	_clear_runtime()
+	last_preset = cmd
+	var badger := cmd in ["op_live_badger","op_live_ball"]
+	var sea := cmd=="op_live_sea"
+	_set_camp_level(0 if badger else 1)
+	run.data.melee = 0
+	run.data.pole = true
+	run.data.dash = true
+	run.data.sidearm = not badger
+	run.data.boat = sea
+	_set_hotbar([I.FIELD_KNIFE,0 if badger else I.PISTOL,I.BERRY,I.ROD],0 if badger else 1)
+	run.camp.refresh()
+	run.travel(3 if badger else 4)
+	run.life.equip(0 if badger else 1)
+	var at: Vector3 = run.Duel.MOUNTAIN+Vector3(5.7,0,0) if badger else Vector3(39.,0.,-1.45)
+	var target: Vector3 = run.Duel.MOUNTAIN if badger else Vector3(42.4,0,3.5)
+	if cmd=="op_live_night":
+		run.map.trails.time = 125.
+		run.map.trails._update_day()
+		run.state.last_night = -1
+		target = run.tides.LAKE
+	elif sea:
+		run.skiff.boat.set_saved_pose(DEEP_START,PI)
+		run.skiff.board_onto_deck(run.skiff.boat.boarding.global_position)
+		target = Vector3(24.,.13,62.)
+		run.tides.call_seal(target)
+	elif not badger:
+		run.tides.manual = true
+		run.tides.stage = run.tides.Stage.FIGHT
+		run.tides.crab = run.art.crab(run.tides,true)
+		target.y = run.floor_at(target)
+		run.tides.crab.position = target
+	if not sea:
+		at.y = run.floor_at(at)+.045
+		run.body.position = at
+	run.cam.position = run.controls.eye()
+	run.cam.look_at(target+Vector3.UP*(2.1 if sea or cmd=="op_live_night" else 1.05))
+	if not sea and cmd!="op_live_night":
+		if badger:
+			run.tides.idle_badger.position = target
+		run._begin(0 if badger else 1)
+		if cmd in ["op_live_ball","op_live_seal"]:
+			var d = run.duel
+			var before: float = d.hp
+			d.hp *= .5
+			d.combat.threshold(before)
+	if cmd=="op_live_night":
+		run.notice("上岸后攻击挑衅   /   反斜杠切黎明   /   J 重开",5.)
+	else:
+		run.notice("实战 · J 重开   /   [ ] 换场   /   Ctrl 闪避",3.)
+
+
+func combat_input(key: int) -> bool:
+	if not active or last_preset not in COMBAT:
+		return false
+	if key==KEY_J:
+		return apply(last_preset)
+	if key in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT]:
+		var ids := COMBAT.keys()
+		return apply(ids[posmod(ids.find(last_preset)+(1 if key==KEY_BRACKETRIGHT else -1),ids.size())])
+	if key==KEY_BACKSLASH:
+		run.map.trails.time = 181.
+		run.map.trails._update_day()
+		return true
+	return false
+
+
+func _preset_danger(cmd: String) -> void:
+	_clear_runtime()
+	last_preset = cmd
+	run.travel(0)
+	run.life.hunger = 42.
+	if cmd in ["op_wound","op_sick"]:
+		run.life.health = 29.
+		if cmd=="op_wound":
+			run.damage(10.,Vector3.ZERO,&"practice")
+			run.notice("生命 19  ·  Esc 可减弱受击闪烁",3.)
+		else:
+			# Keep the border visible after the berry restores its normal health.
+			run.life.health = 19.-float(run.Items.FOOD[I.ROAST_BERRY].health)
+			run.bag.heat = {"0":4}
+			_set_hotbar([I.ROAST_BERRY,0,0,0])
+			run.notice("左键吃下焦透浆果  ·  观察反胃和低血叠加",3.)
+		run.feedback.tick(0.)
+		return
+	_set_camp_level(1)
+	run.data.pole = true
+	run.data.melee = 0
+	run.data.sidearm = true
+	run.data.rod = true
+	_set_hotbar([I.FIELD_KNIFE,I.PISTOL,I.ROD,0],1)
+	run.camp.refresh()
+	var f = run.fauna
+	var site
+	var stand: Vector3
+	if cmd in ["op_fox_jump","op_fox_bite"]:
+		for animal in f._sites:
+			if animal.item==I.FOX_MEAT and animal.initial_transform.origin.x>60.:
+				site = animal
+				break
+		if not site:
+			return
+		f._spawn_site(site,f.now_ms)
+		site.home = site.initial_transform.origin
+		site.root.position = site.home
+		site.aggressor = 1
+		site.attack_ready_at = f.now_ms+1300
+		site.next_leap = site.attack_ready_at
+		f.practice_fox = site
+		f.practice_until = site.attack_ready_at
+		var jump := cmd=="op_fox_jump"
+		for i in 24:
+			var toward := Vector3.FORWARD.rotated(Vector3.UP,i*PI/12.)
+			stand = site.home+toward*(4.65 if jump else 1.)
+			stand.y = run.floor_at(stand)
+			if absf(stand.y-site.home.y)<.45 and f._plan_leap(site,f.player_landing(site,stand),f.FOX_RISE):
+				break
+		f.snap_facing(site,f._heading_of(f._flat_direction(site.home,stand)))
+		run.notice("留意落影  ·  横移让狐狸扑空" if jump else "近身追咬  ·  Ctrl 闪避",3.)
+	else:
+		var key := "west" if cmd=="op_elite" else "west_ridge"
+		if not f.elites.dens.has(key):
+			return
+		site = f.elites.dens[key].site
+		stand = site.home+(Vector3(-.88,0,-4.8) if cmd=="op_elite" else Vector3(-4.8,0,0))
+		stand.y = run.floor_at(stand)
+		f.snap_facing(site,f._heading_of(f._flat_direction(site.home,stand)))
+		run.notice("领地边缘  ·  前进试探，后退脱战",3.)
+	site.root.show()
+	run.body.position = stand+Vector3.UP*.04
+	run.cam.position = run.controls.eye()
+	run.cam.look_at(site.root.position+Vector3.UP*(1.3 if cmd=="op_fox_jump" else .39))
 
 
 func _preset_boat() -> void:
@@ -315,7 +516,7 @@ func _preset_water(cmd: String) -> void:
 		run.notice("零体力  ·  空格蹬船  /  E 爬回甲板",3.)
 	else:
 		run.cam.look_at(Vector3(3.,-5.,29.))
-		run.notice("Tab 切视角  ·  E 就座  ·  离开甲板试蹬水",3.)
+		run.notice("V 切视角  ·  E 就座  ·  离开甲板试蹬水",3.)
 
 
 func _preset_cabin() -> void:
@@ -459,6 +660,41 @@ func _cycle_time() -> void:
 		run.menu(run.page, run.index)
 
 
+func _preset_heat(cmd: String) -> void:
+	_preset_grill()
+	last_preset = cmd
+	var bag = run.bag
+	if cmd in ["op_free_grill","op_gear_grill"]:
+		var cooking = run.camp.cooking
+		cooking.reset_state(false)
+		cooking.spawn_order(0,I.MEAL_ISLAND,{"fruit":1,"meat":1,"seafood":1})
+		cooking.spawn_order(1,I.MEAL_SURF_TURF,{"meat":1,"seafood":2})
+		if cmd=="op_free_grill":
+			_set_hotbar([I.BERRY,I.RABBIT,I.CRAB,I.LOBSTER])
+			run.notice("1、2、3 海陆水果大餐 · 抽走果换 4 做海鲜烤肉",4.)
+		else:
+			_set_hotbar([I.ROD,I.PISTOL,I.FIELD_KNIFE,I.BERRY])
+			run.notice("1、2、3 全装备退回 · 换一件为 4 试做奇妙的便当",4.)
+		run.camp.refresh()
+		run.cam.look_at(run.camp.grill_node.to_global(Vector3(0,1.01,.26)))
+	elif cmd=="op_heat":
+		run.travel(0)
+		bag.heat = {"1":2,"2":3,"3":4}
+		_set_hotbar([I.BERRY,I.ROAST_BERRY,I.ROAST_BERRY,I.ROAST_BERRY])
+		run.cam.look_at(run.FIRE+Vector3.UP*.51)
+		run.notice("松开再烤   ·   3 微焦   /   4 焦透",3.5)
+	else:
+		var cooking = run.camp.cooking
+		cooking.reset_state(false)
+		cooking.spawn_order(0,I.MEAL_FRUIT_BBQ,{"fruit":2,"meat":1})
+		cooking.spawn_order(1,I.MEAL_FRUIT_BBQ,{"fruit":1,"meat":2})
+		bag.heat = {"0":4,"3":1}
+		_set_hotbar([I.ROAST_BERRY,I.BERRY,I.RABBIT,I.ROAST_BERRY])
+		run.camp.refresh()
+		run.cam.look_at(run.camp.grill_node.to_global(Vector3(0,1.01,.26)))
+		run.notice("首单两果一肉  ·  1 焦透 / 4 正常熟果，另加 2 和 3",3.5)
+
+
 func _rehearse(id: String) -> void:
 	_clear_runtime()
 	last_preset = "op_play_" + id
@@ -501,7 +737,7 @@ func _rehearse(id: String) -> void:
 		run.tides.manual = sea
 	else:
 		run.tides.idle_badger.position = run.Duel.MOUNTAIN
-	run._begin(1 if crab else 0)
+	run._begin(1 if crab else 0,true)
 	run.duel.preview = Rehearsal.new()
 	run.duel.add_child(run.duel.preview)
 	run.duel.preview.setup(run,id)

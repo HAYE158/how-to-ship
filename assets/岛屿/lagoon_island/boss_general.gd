@@ -26,6 +26,7 @@ var feet: Array[Node3D] = []
 var mode := ""
 var origin := Vector3.ZERO
 var dir := Vector3.FORWARD
+var bank := BANK
 var water := SEA
 var far := false
 var paid := false
@@ -47,15 +48,12 @@ var roll: Node3D
 var opening: MeshInstance3D
 
 
-func start(owner, id: String) -> void:
+func bind(owner) -> void:
 	show = owner
 	d = show.duel
 	actor = d.actor
 	fx = show.cues
 	art = show.run.art
-	far = id in ["sea","pool"]
-	paid = far
-	water = FAR if far else SEA
 	for side in [-1,1]:
 		arms.append(actor.get_node("Port" if side==-1 else "Starboard"))
 		eyes.append(actor.get_node("Eye%d" % side))
@@ -63,8 +61,23 @@ func start(owner, id: String) -> void:
 			feet.append(actor.get_node("Leg%d_%d" % [side,j]))
 	silt.shader = preload("boss_silt.gdshader")
 	silt.set_shader_parameter("grain",fx.GRAIN)
+
+
+func start(owner, id: String) -> void:
+	bind(owner)
+	far = id in ["sea","pool"]
+	paid = far
+	water = FAR if far else SEA
+	actor.position = water if far else fx.ground(bank)
+	begin_move(id)
+
+
+func begin_move(id: String) -> void:
 	_clean()
-	actor.position = water if far else fx.ground(BANK)
+	lifted = false
+	cooldown = 0.
+	actor.rotation.z = 0.
+	actor.rotation.x = 0.
 	origin = actor.position
 	dir = actor.position.direction_to(d._flat_player(actor.position))
 	_face(dir)
@@ -72,7 +85,7 @@ func start(owner, id: String) -> void:
 	match id:
 		"rise","sea":
 			actor.position = water-UP*2.85
-			dir = (BANK-water).slide(UP).normalized() if not far else Vector3.BACK
+			dir = (bank-water).slide(UP).normalized() if not far else Vector3.BACK
 			_face(dir)
 			actor.hide()
 			_go("tide",d.Phase.ARRIVAL,2.63,"气泡涌动")
@@ -162,7 +175,8 @@ func _cancel(reason: String) -> void:
 	show.pending = false
 	show.record("取消",reason)
 	show.status = reason
-	d.ring.hide()
+	if d.ring:
+		d.ring.hide()
 	lifted = mode in ["falling","jump"]
 
 
@@ -179,7 +193,8 @@ func dawn() -> void:
 		show.finish()
 		return
 	_cancel("天亮 · 无害归海")
-	show.run.map.voyage.preview = 6.
+	if show==show.run.duel.preview:
+		show.run.map.voyage.preview = 6.
 	origin = actor.position
 	_go("land" if lifted else "ebb",d.Phase.ARRIVAL,.61 if lifted else 3.98,"无害回落" if lifted else "天亮归海")
 
@@ -236,10 +251,12 @@ func _tides(t: float) -> void:
 			if t>=1.:
 				_go("wade",d.Phase.ARRIVAL,3.79,"横行水面" if far else "涉水登岸")
 		"wade","ebb":
-			var end := (water+Vector3(0,0,4.2) if far else BANK) if mode=="wade" else water
+			var end := bank if mode=="wade" else water
+			if far and mode=="wade" and bank==BANK:
+				end = water+Vector3(0,0,4.2)
 			var from := water if mode=="wade" else origin
-			var q := from.lerp(end,smoothstep(0.,1.,t))
-			var walk := (end-from).slide(UP).normalized()
+			var q: Vector3 = show.route_point(from,end,smoothstep(0.,1.,t))
+			var walk := (q-actor.position).slide(UP).normalized()
 			if walk.length_squared()>.1:
 				var yaw := atan2(-walk.x,-walk.z)+1.16
 				actor.rotation.y = lerp_angle(actor.rotation.y,yaw,.081)
@@ -331,6 +348,8 @@ func _tell(t: float) -> void:
 			projectile.rotation.z = .21*sin(t*PI*6.)
 			if t>=1.:
 				warning.hide()
+				if _muzzle_blocked(1.54):
+					return
 				dir = projectile.position.direction_to(point)
 				_go("shot",d.Phase.STRIKE,1.39,"弹射")
 				show.run.sound.play_at("shell",projectile.position)
@@ -339,9 +358,26 @@ func _tell(t: float) -> void:
 			if t>=1.:
 				projectile = _pin(fx.water(true))
 				projectile.position = fx.ground(origin+dir*1.84)
+				if _muzzle_blocked(.56):
+					return
 				projectile.rotation.y = actor.rotation.y
 				show.run.sound.play_at("crack",projectile.position)
 				_go("blade",d.Phase.STRIKE,1.37,"水刃前推")
+
+
+# The animation releases the projectile in front of the claws. Include that
+# first stretch in the obstruction test, before the flying segment starts.
+func _muzzle_blocked(height: float) -> bool:
+	var tip := projectile.position
+	if mode=="cut":
+		tip += UP*height
+	var hit: Dictionary = show.run.ray(origin+UP*height,tip)
+	if hit.is_empty():
+		return false
+	fx.grains(hit.position,.42,3.41,true)
+	show.record("阻挡",mode,hit.position)
+	_recover()
+	return true
 
 
 func _attack(dt: float,t: float) -> void:
@@ -356,6 +392,8 @@ func _attack(dt: float,t: float) -> void:
 			_pose(.51,.19,.14,1.)
 			actor.rotation.z = .21*sin(t*PI)
 			show.swept(before,after,1.31,"横行")
+			if show.finished:
+				return
 			if cooldown<=0.:
 				cooldown = .11
 				fx.grains(after-dir*.6,.86,3.28,after.y<.15,71)
@@ -384,6 +422,8 @@ func _attack(dt: float,t: float) -> void:
 			projectile.position = b
 			if show.run.ray(a+offset,show.run.body.position+UP*.93).is_empty():
 				show.swept(a,b,1.69 if blade else .61,"水刃" if blade else "鱼弹")
+				if show.finished:
+					return
 			if t>=1. or hit:
 				fx.grains(b,.42,3.41,true)
 				_recover()
@@ -479,7 +519,7 @@ func _prepare_deposit(seal: bool,t: float) -> void:
 		opening = _pin(fx.boundary(point,3.12))
 		opening.material_override.albedo_color = Color("77ffec")
 		opening.hide()
-	if point.y<=.15:
+	if far or point.y<=.15:
 		return
 	if not seal and not splash and t>.41:
 		splash = Breakwater.new()
@@ -505,6 +545,8 @@ func _impact(seal: bool) -> void:
 	show.record("接地","落印" if seal else "陨石",point)
 	if show.in_disc(point,radius,show.run.body.position):
 		show.predict("落印" if seal else "陨石",point)
+		if show.finished:
+			return
 	else:
 		show.status = "圈外或有遮挡"
 	show.run.sound.play_at("hut_land" if seal else "land",point,-2.,16.,true)
@@ -524,7 +566,7 @@ func _impact(seal: bool) -> void:
 		for i in fish.size():
 			fish[i].position.y = point.y+3.47+i*.31
 			fish[i].set_meta("start",fish[i].position)
-	if point.y<=.15:
+	if far or point.y<=.15:
 		_burst(point,5.7)
 	else:
 		if splash:

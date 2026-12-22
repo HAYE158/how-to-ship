@@ -1,7 +1,7 @@
 extends "res://tools/lagoon/island_check.gd"
 ## Work Order 07 §06 full grill order verification:
-## same-name different-ratio orders, fruit swapping, missing-category feedback, cancel refund,
-## 10s unattended cook, no refund after cook starts, full-bag hold on grill, mid-cook save/reload,
+## same-name different-ratio orders, fruit swapping, free staging, cancel refund,
+## 10s unattended cook, withdrawal before plating, full-bag hold on grill, mid-cook save/reload,
 ## 1.5x clothesline ticket delivery + 20s refill, White Ears base-price sale + 3 random quotes
 ## without closing clothesline orders, eat/sell exclusivity, and legacy bento compatibility.
 
@@ -11,7 +11,7 @@ const Cooking := preload("res://assets/岛屿/lagoon_island/island_cooking.gd")
 func _aim_camp(key: String) -> void:
 	for item in game.camp.props:
 		if item.key == key:
-			await _aim(item.node.to_global(item.offset))
+			await _aim(item.node.to_global(Vector3(0,1.,.275) if key=="mixed" else item.offset))
 			return
 
 
@@ -105,12 +105,12 @@ func _run() -> void:
 	)
 	_require(int(o0.base_price) == 28 and int(o0.order_price) == 42, "order price equals 1.5x base price")
 
-	# 2. Wrong category rejected with missing-category feedback and zero consumption.
+	# 2. A selected order cannot filter free cooking.
 	await _slot(game.bag.slots.find(Items.Id.RABBIT))
 	await _aim_camp("mixed")
 	await _key(KEY_E)
 	await _frames(3)
-	_require(game.bag.held() == Items.Id.RABBIT and ck.staged_items.is_empty() and game.note.contains("不需要肉类"), "wrong category rejected without spending item")
+	_require(ck.staged_items == [Items.Id.RABBIT] and ck.take_ingredient(0,ck.stage_revision), "meat stages independently of ticket")
 
 	# 3. Staging & cancel before cook starts refunds exact items cleanly.
 	await _slot(game.bag.slots.find(Items.Id.BERRY))
@@ -118,13 +118,13 @@ func _run() -> void:
 	await _key(KEY_E)
 	await _frames(3)
 	_require(ck.staged_items == [Items.Id.BERRY] and not game.bag.slots.has(Items.Id.BERRY), "staging consumes first ingredient onto grill")
-	# Extra fruit beyond ratio (need fruit=1) must be declined and keep the extra fruit.
+	# Extra fruit beyond ratio (need fruit=1) is allowed.
 	_require(game.bag.receive(Items.Id.COCONUT), "receive coconut for quota check")
 	await _slot(game.bag.slots.find(Items.Id.COCONUT))
 	await _aim_camp("mixed")
 	await _key(KEY_E)
 	await _frames(3)
-	_require(game.bag.held() == Items.Id.COCONUT and ck.staged_items.size() == 1 and game.note.contains("水果已放够"), "excess category declined with clear notice")
+	_require(ck.staged_items == [Items.Id.BERRY,Items.Id.COCONUT], "extra fruit allowed even when ticket asks for one")
 	_require(ck.cancel_staging(false) and ck.staged_items.is_empty() and game.bag.carries(Items.Id.BERRY), "cancel staging refunds exact ingredient")
 
 	# 4. Fruit variety substitution (use COCONUT instead of BERRY) + CRAB + LOBSTER starts 10s cook.
@@ -140,8 +140,8 @@ func _run() -> void:
 	await _aim_camp("mixed")
 	await _key(KEY_E)
 	await _frames(3)
-	_require(ck.is_cooking() and ck.cooking_meal_id == Items.Id.MEAL_FRUIT_SEAFOOD and ck.staged_items.is_empty(), "meeting ratio starts 10s grill cook")
-	_require(not ck.cancel_staging(false) and ck.is_cooking(), "cannot refund ingredients once cooking starts")
+	_require(ck.is_cooking() and ck.cooking_meal_id == Items.Id.MEAL_FRUIT_SEAFOOD and ck.staged_items.size()==3, "meeting ratio starts 10s grill cook")
+	_require(not ck.take_ingredient(0,ck.stage_revision-1) and ck.is_cooking(), "reject stale withdrawal")
 
 	# 5. Walk away while cooking continues, then test mid-cook save & reload persistence on a formal test save.
 	game.op.active = false
@@ -231,7 +231,7 @@ func _run() -> void:
 	await _key(KEY_E)
 	await _frames(3)
 	_require(ck.is_cooking() and ck.cooking_meal_id == Items.Id.MEAL_FRUIT_SEAFOOD, "second ratio starts cooking once 2nd fruit added")
-	await _frames(620)
+	await _frames(665)
 	_require(ck.ready_meal_id == Items.Id.MEAL_FRUIT_SEAFOOD, "second meal ready on grill")
 	await _aim_camp("mixed")
 	await _key(KEY_E)

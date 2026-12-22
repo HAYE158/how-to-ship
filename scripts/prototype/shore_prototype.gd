@@ -30,6 +30,7 @@ const MAX_PLAYERS := 4
 const PACK_POINTS := 10
 const INTERACT_RANGE := 2.8
 const POSE_INTERVAL := 0.075
+const FAST_POSE_INTERVAL := 1.0 / 30.0
 const BOARD_LOCK_MS := 300
 const WATER_STAMINA := 10.0
 const TEST_PLAYER_HP := 20
@@ -396,9 +397,12 @@ func _physics_process(delta: float) -> void:
 				or Cooking.stage(_roast_elapsed(now)) != _roast_stage:
 			_publish()
 
-	_time_to_pose -= delta
+	var pose_interval := POSE_INTERVAL
+	if _mode == Mode.HOST and _anglers.size() > 1 and _wildlife.needs_fast_pose():
+		pose_interval = FAST_POSE_INTERVAL
+	_time_to_pose = minf(_time_to_pose, pose_interval) - delta
 	if _time_to_pose <= 0.0:
-		_time_to_pose = POSE_INTERVAL
+		_time_to_pose = pose_interval
 		if _mode == Mode.CLIENT:
 			var on_deck := _local_on_deck()
 			var position := _canoe.to_local(_player.global_position) if on_deck else _player.global_position

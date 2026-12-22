@@ -71,11 +71,19 @@ func _player() -> void:
 	draw_circle(Vector2(250,63),5,Color("ad6526"))
 	_say(Vector2(269,62),str(d.points),21,GOLD)
 	_bar(Vector2(124,93),209,run.life.health*.01,RED)
-	if run.fauna.poison>0.:
-		_box(Rect2(40,125,122,40),Color("103437ea"))
-		_say(Vector2(57,152),"眩晕" if run.fauna.stun>0. else "中毒  %d 秒"%ceili(run.fauna.poison),18,Color("c3ff9e"))
+	if run.feedback.danger:
+		var beat := .62 if run.feedback.reduced else .55+.33*sin(run.elapsed*4.1)
+		draw_rect(Rect2(117,83,223,20),Color(1.,.24,.19,beat),false,3.,true)
+	var poisoned: bool = run.fauna.poison>0. or run.food.poisoned()
+	if poisoned:
+		var status := "眩晕" if run.fauna.stun>0. else "中毒"
+		if run.food.nauseous():
+			status += " · 反胃"
+		var seconds := maxf(run.fauna.poison,run.food.status.get("remaining",0.))
+		_box(Rect2(40,125,224,40),Color("103437ea"))
+		_say(Vector2(57,152),status+"  %d 秒"%ceili(seconds),18,Color("e7baff") if run.food.nauseous() else LEAF)
 	var show_water: bool = run.water.stamina<run.water.FULL or run.body.swimming
-	var next_y := 174. if run.fauna.poison>0. else 132.
+	var next_y := 174. if poisoned else 132.
 	if show_water:
 		var danger: bool = run.water.submerged
 		_box(Rect2(38,next_y,325,58),INK,16,RED if danger else LEAF)
@@ -120,9 +128,9 @@ func _player() -> void:
 			_say(Vector2(mid.x+257,size.y-78),"饵 ×%d"%pack.bait.counts[pack.bait.active],18,GOLD)
 		else:
 			_say(Vector2(mid.x+230,size.y-78),"空钩",19,LEAF)
-		var name_text: String = pack.label(pack.held()) if pack.held() else "空手"
+		var name_text: String = pack.held_label() if pack.held() else "空手"
 		_box(Rect2(40,size.y-107,265,66),INK,18)
-		_say(Vector2(62,size.y-75),name_text,21)
+		_say(Vector2(54,size.y-75),name_text,16 if name_text.length()>6 else 20,PAPER,141.)
 		_say(Vector2(198,size.y-75),"B  行囊",18,LEAF)
 		if d.dash:
 			_bar(Vector2(56,size.y-49),232,1.-run.recharge/1.48,LEAF,3.)
@@ -164,11 +172,11 @@ func _player() -> void:
 				var ck = run.camp.cooking
 				if ck.is_cooking():
 					_box(Rect2(size.x-434,132,396,60),INK,16,GOLD)
-					_say(Vector2(size.x-412,152),"烤架烤制中 · %s  %.1fs" % [run.bag.label(ck.cooking_meal_id), ck.cook_remaining()],17,GOLD)
+					_say(Vector2(size.x-412,152),"烤架烤制中 · %s  %.1fs" % [ck.batch_label(), ck.cook_remaining()],17,GOLD)
 					_bar(Vector2(size.x-412,175),352.,ck.cook_ratio(),GOLD,7.)
 				elif ck.is_ready():
 					_box(Rect2(size.x-434,132,396,48),INK,16,LEAF)
-					_say(Vector2(size.x-412,156),"烤架大餐已烤好 · %s（去取菜）" % run.bag.label(ck.ready_meal_id),17,LEAF)
+					_say(Vector2(size.x-412,156),("装盘中 · " if ck.serving>0. else "烤架待取 · ")+run.bag.label(ck.ready_meal_id),17,LEAF)
 		if run.destination!=Vector3.ZERO and run.page=="" and run.skiff.mode==0 and not run.angling.phase:
 			_marker()
 
@@ -205,7 +213,7 @@ func _rehearsal(boss) -> void:
 	_box(Rect2(x,72,351,107),INK,15)
 	_say(Vector2(x+17,96),"J 重播    L 循环    [ ] 切招    Esc 选招",16,PAPER)
 	_say(Vector2(x+17,124),"; 跨半血    \\ "+("天亮" if boss.kind else "清刺")+"    退格 模拟击败",16,LEAF)
-	_say(Vector2(x+17,152),"Ctrl 闪避    - 灰屏反胃    "+("甲板" if run.skiff.mode else "Tab 视角"),16,LEAF)
+	_say(Vector2(x+17,152),"Ctrl 闪避    - 灰屏反胃    V 视角",16,LEAF)
 	if boss.phase==boss.Phase.OPEN:
 		draw_arc(mid,19,0,TAU,36,LEAF,2.,true)
 	if run.bag.held()!=Items.Id.PISTOL:
@@ -235,6 +243,22 @@ func _fight() -> void:
 		_say(p+Vector2(221,-26),"%d s"%ceili(boss.remaining),18,LEAF)
 	_bar(p+Vector2(-278,13),556,boss.hp/boss.VITALITY[boss.kind],RED,13)
 	_bar(p+Vector2(-278,32),556,boss.clock/boss.span,LEAF if boss.phase==boss.Phase.OPEN else GOLD,4)
+	if boss.combat:
+		var live = boss.combat
+		var hint := ""
+		if live.pending:
+			hint = "半血转场准备中"
+		elif boss.kind==0 and live.half:
+			hint = "撞击  %d / %d"%[live.player.bumps,live.player.GOAL]
+		elif boss.kind==0:
+			hint = "引它撞岩或撞刺"
+		elif boss.phase==boss.Phase.OPEN:
+			hint = "甲壳松动 · 可反击"
+		else:
+			hint = "硬壳 · 等待破绽"
+		if live.poison_left:
+			hint += "   中毒 %d"%live.poison_left
+		_center(Vector2(mid.x,136),hint,17,LEAF if boss.phase==boss.Phase.OPEN else PAPER)
 	var danger: bool = boss.phase in [boss.Phase.TELL,boss.Phase.STRIKE]
 	var accent := RED if danger else (LEAF if boss.phase==boss.Phase.OPEN else GOLD)
 	_box(Rect2(mid.x-103,154,206,44),INK,17,accent)
@@ -250,20 +274,18 @@ func _fight() -> void:
 				draw_line(focus+d*7,focus+d*(18+boss.strike_mark*62),GOLD if boss.flash>0 else PAPER,3,true)
 		if boss.phase==boss.Phase.OPEN:
 			draw_arc(mid,23.,0.,TAU,48,LEAF,2.5,true)
-	if boss.hurt>0.:
-		draw_rect(Rect2(Vector2.ZERO,size),Color(.87,.14,.06,boss.hurt*.53))
 
 
 func _row_step() -> float:
 	if run.page == "map":
 		return (map_list_rect().size.y) / maxf(1.0, float(run.choices.size()))
-	return 48. if run.choices.size()>10 else (52. if run.choices.size()>7 else 68.)
+	return 43. if run.choices.size()>14 else 48. if run.choices.size()>10 else (52. if run.choices.size()>7 else 68.)
 
 
 func _row_height() -> float:
 	if run.page == "map":
 		return clampf(_row_step() - 6.0, 20.0, 50.0)
-	return 41. if run.choices.size()>10 else (44. if run.choices.size()>7 else 58.)
+	return 37. if run.choices.size()>14 else 41. if run.choices.size()>10 else (44. if run.choices.size()>7 else 58.)
 
 
 func _header_pad() -> float:
