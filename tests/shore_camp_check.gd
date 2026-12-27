@@ -242,18 +242,18 @@ func _check_shop_pre_upgrade() -> void:
 			and String(_angler.notice).contains("还差 13 点"),
 			"T-40 authoritative buy rejects insufficient points without going negative")
 
-	# 0 级购买军刀（10点）→ 扣点发货 → 重复购买不扣点、UI 置灰
+	# 0 级购买军刀（12点）→ 扣点发货 → 重复购买不扣点、UI 置灰
 	_coast._points = 25
 	_coast._publish()
 	_coast._send_camp_buy(&"field_knife")
 	await _pause(0.06)
-	_check(_coast._points == 15 and _angler.items.has(Item.FIELD_KNIFE),
-			"T-40 level-0 melee purchase succeeds and deducts 10 points")
+	_check(_coast._points == 13 and _angler.items.has(Item.FIELD_KNIFE),
+			"T-40 level-0 melee purchase succeeds and deducts 12 points")
 	_coast._send_camp_buy(&"field_knife")
 	_coast._send_camp_buy(&"field_knife")
 	await _pause(0.06)
 	cards = _coast._hud.camp_panel.get_card_states()
-	_check(_coast._points == 15
+	_check(_coast._points == 13
 			and _angler.items.count(Item.FIELD_KNIFE) == 1
 			and cards[&"field_knife"]["state"] == &"owned"
 			and bool(cards[&"field_knife"]["disabled"]),

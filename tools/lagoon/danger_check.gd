@@ -53,14 +53,18 @@ func _injuries() -> void:
 	await frames(3)
 	check(not fx.visible and not fx.danger,"recovery clears feedback")
 	g.op.apply("op_sick")
+	g.controls.third = true
+	var skin: MeshInstance3D = a.avatar.body
+	var original := skin.material_overlay
 	g.life.eat()
 	await frames(100)
-	check(g.food.nauseous() and g.food.haze.visible and fx.copy.visible and fx.danger and injuries.back().source==&"food","food, edge and HUD coexist")
+	check(g.food.nauseous() and skin.material_overlay==g.food.skin_flush and g.food.haze.visible and fx.copy.visible and fx.danger and injuries.back().source==&"food","food, edge and HUD coexist")
 	g.damage(100.)
 	await frames(3)
-	check(g.revival>0. and not fx.visible and not fx.danger,"ragdoll clears screen")
+	check(g.revival>0. and not fx.visible and not fx.danger and skin.material_overlay==original and not g.food.haze.visible,"ragdoll clears screen and tint")
 	await frames(252)
-	check(g.revival<=0. and not fx.visible and not fx.danger and not g.food.nauseous(),"clean respawn")
+	check(g.revival<=0. and not fx.visible and not fx.danger and not g.food.nauseous() and skin.material_overlay==original,"clean respawn")
+	g.controls.third = false
 
 
 func _fox() -> void:
@@ -137,7 +141,7 @@ func _dens() -> void:
 	await frames(24)
 	check(s.aggressor==1 and g.life.health==100.,"advance triggers pursuit first")
 	await frames(60)
-	check(g.life.health==89. and injuries.back().source==&"wild_badger","short leap lands once")
+	check(g.life.health==89. and not s.landing and injuries.back().source==&"wild_badger","short leap lands once")
 	g.travel(0)
 	await frames(15)
 	check(not s.aggressor and not f.engaged(),"camp drops pursuit")
@@ -152,16 +156,17 @@ func _dens() -> void:
 	var saved_index: int = e.dens.east_ridge.index
 	var first: Vector3 = g._hunt(true)
 	var second: Vector3 = g._hunt(true)
-	check(first.is_finite() and second.is_finite() and s.health==2 and hits.size()==2 and hits.back().before==3 and hits.back().after==2,"two aimed hits leave a living elite")
+	check(first.is_finite() and second.is_finite() and s.health==44 and hits.size()==2 and hits.back().before==66 and hits.back().after==44,"two aimed hits leave a living elite")
 	await roundtrip()
 	await frames(5)
 	s = e.dens.west.site
-	check(e.dens.size()==5 and s.health==2 and e.dens.east_ridge.index==saved_index,"partial health and population persist")
+	check(e.dens.size()==5 and s.health==44 and e.dens.east_ridge.index==saved_index,"partial health and population persist")
 	a.position = s.home+Vector3(-.2,.06,-2.2)
 	await aim(s.home+Vector3.UP*.32)
+	g.life.equip(0)
 	g._hunt(false)
-	check(s.health==1,"melee shares damage path")
-	f.tag_animal(f._sites.find(s))
+	check(s.health==22,"melee shares damage path")
+	f.tag_animal(f._sites.find(s),true)
 	await frames(65)
 	check(s.health==0 and not s.brace_body.collision_layer and not s.hurtbox.collision_layer and hits.size()==4 and g.data.key==key_state,"defeat without key or collider")
 	check(b.drops.size()==2 and b.drops.all(func(d):return d.item==I.BADGER_MEAT) and b.drops[0].node.position.distance_to(b.drops[1].node.position)>.4,"two separate meat drops")
@@ -188,13 +193,76 @@ func _dens() -> void:
 	check(s.health==0,"no local respawn under player")
 	g.travel(0)
 	await frames(8)
-	check(s.health==4 and s.generation==id+1 and s.brace_body.collision_layer and s.hurtbox.collision_layer and g.data.key==key_state,"one distant replacement")
+	check(s.health==88 and s.generation==id+1 and s.brace_body.collision_layer and s.hurtbox.collision_layer and g.data.key==key_state,"one distant replacement")
 	g.op.apply("op_reset")
 	await frames(4)
-	check(e.dens.size()==5 and e.dens.west.site.health==4 and b.drops.is_empty(),"preset replay resets all sites once")
+	check(e.dens.size()==5 and e.dens.west.site.health==88 and b.drops.is_empty(),"preset replay resets all sites once")
 	g.op.apply("op_wound")
 	await frames(4)
 	check(e.dens.is_empty() and f._sites.size()==count-5 and g.state.path=="","clean unupgraded reset")
+
+
+func _rolls() -> void:
+	var f = g.fauna
+	var e = f.elites
+	for weapon in 3:
+		g.op.apply("op_elite")
+		await frames(3)
+		var s = e.dens.west.site
+		g.data.melee = weapon
+		g.bag.slots[0] = g.Camp.SHOP_CATALOG[weapon].item_id
+		g.life.equip(0)
+		var blows: int = [4,5,3][weapon]
+		for i in blows:
+			f.tag_animal(f._sites.find(s))
+			check((s.health>0)==(i<blows-1) and not e.dens.west.counter,"melee threshold %d/%d"%[weapon,i+1])
+	for dist in [2.67,3.,3.5,4.8,6.5]:
+		g.op.apply("op_elite")
+		await frames(3)
+		var den: Dictionary = e.dens.west
+		var s = den.site
+		var idx: int = f._sites.find(s)
+		# Start the 3 m run farther back so the charge stays on the dry cave shelf.
+		if dist==3.:
+			s.root.global_position += Vector3.BACK*.65
+		var start: Vector3 = s.root.global_position
+		var pos: Vector3 = start+Vector3.FORWARD*dist
+		var actors := {1:[pos]}
+		s.attack_ready_at = 0
+		if dist==3.:
+			s.aggressor = 1
+		else:
+			f.strike_animal(idx,6 if dist==2.67 else 22,true)
+		e.tick(s,1./60.,pos,actors)
+		check(den.roll=="windup" and s.root.global_position.is_equal_approx(start),"immediate roll from %.2f"%dist)
+		for i in 23:
+			e.tick(s,1./60.,pos,actors)
+		check(den.roll=="windup","still curling before 400 ms")
+		if dist!=4.8:
+			f.strike_animal(idx,6,true)
+		e.tick(s,1./60.,pos,actors)
+		check(den.roll=="rush" and not den.counter,"continuous hit does not reset roll")
+		e.tick(s,1./60.,pos,actors)
+		check(absf((s.root.global_position-start).slide(Vector3.UP).length()*60.-8.)<.004,"horizontal roll speed")
+		if dist==6.5:
+			e.tick(s,1./60.,s.home+Vector3.FORWARD*10.,actors)
+			check(den.roll=="" and not s.aggressor,"leash interrupts roll")
+		elif dist==3.5:
+			for i in 25:
+				e.tick(s,1./60.,pos,actors)
+				if den.roll=="":
+					break
+			check(den.roll=="" and g.life.health==100. and s.root.global_position.distance_to(pos)>1.,"edge of dry shelf stops roll before contact")
+		elif dist==4.8:
+			f.strike_animal(idx,22,true)
+			f.strike_animal(idx,22,true)
+			check(s.health==22,"third pistol hit leaves life")
+			f.strike_animal(idx,22,true)
+			check(s.health==0 and den.roll=="" and not den.counter,"fourth pistol hit cancels roll")
+		else:
+			for i in 28:
+				e.tick(s,1./60.,pos,actors)
+			check(g.life.health==92. and not s.landing,"single roll injury without ground mark")
 
 
 func _run() -> void:
@@ -215,6 +283,7 @@ func _run() -> void:
 	await _injuries()
 	await _fox()
 	await _dens()
+	await _rolls()
 	stage.queue_free()
 	await frames(14)
 	State.Store.delete_save_files(file)

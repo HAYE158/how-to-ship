@@ -136,7 +136,7 @@ func _versions() -> void:
 		ok = ok and disk.commit()
 		var upgraded := State.new()
 		upgraded.load_save(file,"")
-		check(ok and not upgraded.write_locked and not upgraded.using_backup and upgraded.schema_version==State.SCHEMA_VERSION and upgraded.inventory==disk.inventory and upgraded.lore==disk.lore,"save fixture v%d to v12"%version)
+		check(ok and not upgraded.write_locked and not upgraded.using_backup and upgraded.schema_version==State.SCHEMA_VERSION and upgraded.inventory==disk.inventory and upgraded.lore==disk.lore,"save fixture v%d to v%d"%[version,State.SCHEMA_VERSION])
 
 
 func _crosshair() -> void:

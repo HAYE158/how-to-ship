@@ -66,6 +66,7 @@ class Slot extends Control:
 	signal chosen(index: int)
 	signal moved(from_slot: Vector2i, to_slot: Vector2i, expected: Vector2i)
 
+	var allow_food := false
 	var item := -1
 	var selected := false
 	var location := Vector2i(-1, -1)
@@ -76,13 +77,16 @@ class Slot extends Control:
 	var quantity: Label
 	var empty_mark: ColorRect
 
+	func _bait(id: int) -> bool:
+		return Items.is_bait(id) or (allow_food and Items.is_edible(id))
+
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
 			chosen.emit(location.y)
 			accept_event()
 
 	func _get_drag_data(_at_position: Vector2) -> Variant:
-		if not Items.is_bait(item):
+		if not _bait(item):
 			return null
 		var preview := Label.new()
 		preview.text = caption.text
@@ -97,8 +101,8 @@ class Slot extends Control:
 			return false
 		if data.shore_slot.x == Bait.Row.BAIT and location.x == Bait.Row.BAIT:
 			return true
-		return data.shore_slot.x != location.x and Items.is_bait(data.item) \
-				and (item == Items.Id.EMPTY or Items.is_bait(item))
+		return data.shore_slot.x != location.x and _bait(data.item) \
+				and (item == Items.Id.EMPTY or _bait(item))
 
 	func _drop_data(_at_position: Vector2, data: Variant) -> void:
 		moved.emit(data.shore_slot, location, Vector2i(data.item, item))
@@ -107,6 +111,7 @@ class Slot extends Control:
 signal slot_chosen(index: int)
 signal slot_moved(from_slot: Vector2i, to_slot: Vector2i, expected: Vector2i)
 
+var allow_food := false
 var interaction_row := -1
 var slot_size := SLOT_SIZE
 var key_badge := ""
@@ -155,6 +160,7 @@ func update_items(items: PackedInt32Array, active: int, counts := PackedInt32Arr
 
 func _build_slot(index: int) -> Slot:
 	var slot := Slot.new()
+	slot.allow_food = allow_food
 	slot.custom_minimum_size = slot_size
 	slot.location = Vector2i(interaction_row, index)
 	slot.mouse_filter = Control.MOUSE_FILTER_STOP if interaction_row >= 0 else Control.MOUSE_FILTER_IGNORE

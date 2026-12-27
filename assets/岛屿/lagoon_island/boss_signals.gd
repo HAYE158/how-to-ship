@@ -7,6 +7,7 @@ const UP := Vector3.UP
 var run
 var art
 var debris: Array[Dictionary] = []
+var lanes_made := 0
 var chip := SphereMesh.new()
 
 
@@ -21,8 +22,9 @@ func setup(host) -> void:
 	chip.material = mat
 
 
-func ground(at: Vector3) -> Vector3:
-	var hit: Dictionary = run.ray(Vector3(at.x,3.4,at.z),Vector3(at.x,-1.,at.z))
+## Probe from `top` so callers can resolve ledges above the 3.4 m beach ceiling.
+func ground(at: Vector3, top := 3.4) -> Vector3:
+	var hit: Dictionary = run.ray(Vector3(at.x,top,at.z),Vector3(at.x,-1.,at.z))
 	at.y = maxf(.13, hit.position.y) if hit else .13
 	return at
 
@@ -184,20 +186,39 @@ func _light(tint: String, opacity: float) -> StandardMaterial3D:
 	return mat
 
 
-func boundary(at: Vector3, r: float, shadow := false) -> MeshInstance3D:
+func boundary(at: Vector3, r: float, shadow := false, top := 3.4) -> MeshInstance3D:
 	var pts := PackedVector3Array()
 	var uv := PackedVector2Array()
 	for i in 2:
 		for j in 121:
 			var a := TAU*j/120.
 			var radius := r if i else (.001 if shadow else r-.099-.078*pow(maxf(0.,cos(20*a)),8))
-			var p := ground(at+Vector3(cos(a),0,sin(a))*radius)
+			var p := ground(at+Vector3(cos(a),0,sin(a))*radius, top)
 			pts.append(p+UP*(.032 if shadow else .065))
 			uv.append(Vector2(j/120.,i))
 	return _grid(1,120,pts,uv,_light("462536" if shadow else "ffbc38",.58 if shadow else .97))
 
 
+# A closed strip with five radial samples per spoke. Sample once, then lift and land the same grid.
+func seal_band(at: Vector3, radius: float, half_width: float, top: float, mat: Material) -> MeshInstance3D:
+	var pts := PackedVector3Array()
+	var uv := PackedVector2Array()
+	const STEPS := 144
+	for i in 9:
+		var u := 1.-absf(float(i)/4.-1.)
+		for j in STEPS+1:
+			var turn := float(j)/STEPS
+			var axis := Vector3(cos(TAU*turn),0,sin(TAU*turn))
+			var p := ground(at+axis*(radius+(2.*u-1.)*half_width),top)
+			pts.append(p+UP*.072)
+			uv.append(Vector2(turn,float(i)/4.))
+	var ribbon := _grid(8,STEPS,pts,uv,mat)
+	ribbon.extra_cull_margin = 8.
+	return ribbon
+
+
 func lane(at: Vector3, dir: Vector3, length: float, width: float, tint: String) -> Node3D:
+	lanes_made += 1
 	var root := Node3D.new()
 	add_child(root)
 	for side in [-1.,1.]:

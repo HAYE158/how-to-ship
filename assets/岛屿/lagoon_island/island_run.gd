@@ -117,6 +117,7 @@ var save_root_dir := State.Store.WORLDS_DIR
 var save_index_file := State.Store.INDEX_FILE
 var save_slot_focus := 1
 var save_confirm_action := ""
+var summit := preload("boss_summit.gd").new()
 var _autosave_clock := 0.0
 var _ray_query := PhysicsRayQueryParameters3D.new()
 var _ray_exclude: Array[RID] = []
@@ -124,6 +125,9 @@ var _ray_exclude: Array[RID] = []
 
 func setup(scene) -> void:
 	map = scene
+	add_child(summit)
+	summit.build(map.get_node("Island"))
+	_pier_posts()
 	water.run = self
 	focus.run = self
 	life = map.ecology
@@ -145,8 +149,6 @@ func setup(scene) -> void:
 		var active_slot := State.Store.load_active_slot(save_index_file)
 		state.load_slot(active_slot, save_root_dir)
 	total = data.seconds
-	map.trails.time = state.world_time
-	map.trails._update_day()
 	guide = art.guide(self,BUNNY)
 	bear = art.smith(self,FORGE)
 	bear.rotation.y = 2.74
@@ -272,8 +274,16 @@ func busy() -> bool:
 	return page!="" or revival>0. or rest>=0 or bag.panel.visible
 
 
+func drag_scale() -> float:
+	if duel.kind==1:
+		var director = duel.preview if duel.preview else duel.combat
+		if director and not director.finished and director.player and director.player.mode=="lift":
+			return .4 if director.player.ringed else .5
+	return 1.
+
+
 func pace() -> float:
-	return 10. if ride else (7.75 if state.sprint_enabled and Input.is_action_pressed("sprint") else 3.85)
+	return (10. if ride else (7.75 if state.sprint_enabled and Input.is_action_pressed("sprint") else 3.85))*drag_scale()
 
 
 func move_velocity(dir: Vector3) -> Vector3:
@@ -282,7 +292,7 @@ func move_velocity(dir: Vector3) -> Vector3:
 	if burst>0.:
 		return dash_dir*12.4
 	if body.swimming:
-		return dir*(1.95 if water.stamina<water.KICK_COST else 3.85)
+		return dir*(1.95 if water.stamina<water.KICK_COST else 3.85)*drag_scale()
 	return dir*pace()
 
 
@@ -539,7 +549,7 @@ func travel(dest: int) -> void:
 
 
 func _route() -> void:
-	var need := 10 if data.melee<0 else 0
+	var need: int = Camp.SHOP_CATALOG[1].price if data.melee<0 else 0
 	if state.level() and not data.rod:
 		need = 20
 	if op.active and op.last_preset in op.DANGER:
@@ -597,7 +607,7 @@ func _route() -> void:
 	elif data.points<need:
 		_goal("浅滩钓蟹虾  ·  还差 %d 点"%(need-data.points),PIER)
 	elif data.melee<0:
-		_goal("枕木旁  ·  选取装备",SEATS[0])
+		_goal("枕木旁  ·  选取装备",SEATS[1] if data.points<Camp.SHOP_CATALOG[0].price else SEATS[0])
 	elif not state.level():
 		_goal("山巅平台 · 夺回科目印章（蜜獾）",Duel.MOUNTAIN)
 	elif not data.rod:
@@ -609,7 +619,7 @@ func _route() -> void:
 	elif not _deep():
 		_goal("穿过海峡  ·  驶向深水",Vector3(17,0,57))
 	else:
-		_goal("深海停舟 · 抛竿引出实操加试",Vector3.ZERO)
+		_goal("驶回浅水再出海 · 重试加试",Vector3.ZERO)
 
 
 func _goal(label: String, dest: Vector3) -> void:
@@ -908,8 +918,8 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 	_guide_note = ""
 	water.reset()
 	total = data.seconds
-	map.trails.time = state.world_time
-	map.trails._update_day()
+	map.trails.restore_clock(state)
+	skiff.caught_day = state.moonfin_day
 	lodge.position = HUT
 	lodge.visible = state.level() == 1
 	lodge.collision_layer = state.level()
@@ -970,6 +980,8 @@ func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
 		if moved:
 			bag.sync(false)
 	tides._idle_badger()
+	# Restoring an out-of-combat position inside the arena is not a new entry.
+	tides.wait_for_summit_exit = body.position.distance_to(Duel.MOUNTAIN)<=Duel.SUMMIT_EXIT
 	sidearm.reset_mag()
 	sidearm.mag = int(state.inventory.get("pistol_mag",sidearm.config.mag_size))
 	_route()
@@ -1200,6 +1212,35 @@ func _near(at: Vector3, dist: float) -> bool:
 	return body.position.distance_to(at)<dist
 
 
+func _pier_posts() -> void:
+	# Seven pairs, aligned with the seven-sided timbers of the baked pier.
+	var pier := map.get_node("Island/P_Pier_i_Body") as StaticBody3D
+	var post := CylinderShape3D.new()
+	post.radius = .20
+	post.height = 3.51
+	for i in 7:
+		for side in [-1.,1.]:
+			var shape := CollisionShape3D.new()
+			shape.name = "Pile%d%s"%[i,"L" if side<0 else "R"]
+			shape.shape = post
+			shape.position = Vector3(.3+3.*i,-1.845,1.6*side)
+			pier.add_child(shape)
+
+
+func _outer_sea() -> void:
+	if not _deep():
+		state.shark_seen = false
+		return
+	if state.shark_seen or not data.boat or data.pass or skiff.mode==0 or skiff.boat.sunk:
+		return
+	if duel.kind>=0 or busy() or cut>=0. or angling.phase!=0 or map.voyage.book.visible:
+		return
+	if tides.manual and tides.stage!=tides.Stage.ABSENT:
+		state.shark_seen = true
+		return
+	_begin(2)
+
+
 func _deep() -> bool:
 	return skiff.boat.position.z>=54. and map.water_zones.depth_at(skiff.boat.position)==WaterZone.Depth.DEEP
 
@@ -1287,8 +1328,6 @@ func _context() -> String:
 	if focus.winner:
 		return focus.winner.label
 	if skiff.mode==1:
-		if duel.kind<0 and _deep() and data.pass==false and bag.held()==Items.Id.ROD:
-			return "深海抛竿"
 		if skiff.boat.can_sit_rower(body.position):
 			return "掌舵 · Q 上岸" if skiff.is_moored_at_pier() else "掌舵"
 		return "靠泊中 · Q 上岸" if skiff.is_moored_at_pier() else ""
@@ -1358,7 +1397,7 @@ func _strike() -> void:
 	if close:
 		body.play_melee_attack(Items.KEYS[id],-cam.basis.z)
 	var had_tide := ranged and tide_charge > 0.0
-	var shot_meta := {"crit": false, "armored": false, "tide_charged": false, "impact_kind": "", "impact_normal": Vector3.UP, "end_pos": Vector3.INF}
+	var shot_meta := {"crit": false, "tide_charged": false, "impact_kind": "", "impact_normal": Vector3.UP, "end_pos": Vector3.INF}
 	var contact := _strike_contact(id,ranged,close,shot_meta)
 	# A miss is still a complete input event, even without nearby wildlife.
 	if ranged:
@@ -1383,12 +1422,16 @@ func _strike_contact(id: int, ranged: bool, close: bool, meta := {}) -> Vector3:
 		meta["impact_kind"] = "spark"
 		return duel.actor.position+Vector3.UP
 	if duel.kind>=0:
+		# A hopping fish in the line of fire goes first: one shot or swing pops it.
+		var swat: Vector3 = duel.swat(ranged)
+		if swat.is_finite():
+			meta["impact_kind"] = "water"
+			return swat
 		if (duel.kind==0 and (close or not id)) or (duel.kind==1 and (ranged or ((close or not id) and body.position.distance_to(duel.actor.position)<4.55))) or (duel.kind==2 and ranged):
-			var hit_pt := duel.hit()
+			var hit_pt := duel.hit(ranged)
 			if hit_pt.is_finite():
 				meta["crit"] = duel.last_hit_crit
-				meta["armored"] = duel.last_hit_armored
-				meta["impact_kind"] = "spark" if duel.last_hit_armored else ("crit" if duel.last_hit_crit else "dust")
+				meta["impact_kind"] = "crit" if duel.last_hit_crit else "dust"
 			elif ranged:
 				_shoot_environment(cam.global_position, -cam.global_basis.z, reach, meta, false)
 			return hit_pt
@@ -1648,7 +1691,7 @@ func action(event: InputEvent) -> bool:
 			if duel.kind>=0:
 				duel.dodge()
 		return true
-	if duel.kind<0 and not (tides.manual and tides.stage==tides.Stage.SURGE):
+	if duel.kind<0:
 		if k==KEY_H:
 			_teleport(0)
 			return true
@@ -1732,7 +1775,7 @@ func action(event: InputEvent) -> bool:
 			bag.release()
 		return true
 	if k==KEY_E:
-		if angling.phase or bag.throwing>=0. or (tides.manual and tides.stage==tides.Stage.SURGE):
+		if angling.phase or bag.throwing>=0.:
 			return true
 		if skiff.mode==0:
 			bag.previous_slot = life.selected
@@ -1792,11 +1835,11 @@ func _hunt(ranged: bool) -> Vector3:
 			den = entry
 			nearest = dist
 			contact = point
-	_hit_wildlife(den,site_index)
+	_hit_wildlife(den,site_index,ranged)
 	return contact
 
 
-func _hit_wildlife(den,site_index: int) -> void:
+func _hit_wildlife(den,site_index: int,ranged: bool) -> void:
 	if den:
 		var species := Items.Id.RABBIT if den.rabbit else Items.Id.SQUIRREL
 		sound.play_at(species,den.who.position)
@@ -1809,7 +1852,7 @@ func _hit_wildlife(den,site_index: int) -> void:
 			record_rabbit_kill()
 		life.hiding[den] = 33.
 	elif site_index>=0:
-		fauna.tag_animal(site_index)
+		fauna.tag_animal(site_index,ranged)
 
 
 func _upgrade() -> void:
@@ -1908,6 +1951,8 @@ func _drop(dt: float) -> void:
 
 
 func _begin(which: int, rehearsal := false) -> void:
+	if which==2:
+		state.shark_seen = true
 	map.voyage._end_focus()
 	angling.reset()
 	var id: int = Items.Id.PISTOL
@@ -1929,7 +1974,7 @@ func _finish() -> void:
 	if bag.overflow:
 		life.equip(-1)
 	cam.rotation.z = 0.
-	life.hud.show()
+	life.hud.visible = skiff.mode!=skiff.Mode.ROW
 
 
 func victory(which: int, first: bool) -> void:
@@ -1955,11 +2000,28 @@ func _receipt() -> void:
 	state.commit()
 
 
-func withdraw() -> void:
+func has_living_player_near(center: Vector3, radius: float) -> bool:
+	# Only living participants count. Empty boats and changes in height do not.
+	if revival>0. or life.health<=0.:
+		return false
+	var at: Vector3 = skiff.boat.seat.global_position if skiff.mode==skiff.Mode.ROW else body.global_position
+	return (at-center).slide(Vector3.UP).length_squared()<=radius*radius
+
+
+func withdraw(reason := "已撤离战斗") -> void:
+	if duel.kind<0 or duel.phase==Duel.Phase.DEFEATED or revival>0. or life.health<=0.:
+		return
+	claw.clear()
+	if duel.combat:
+		duel.combat.cancel(reason)
+	if duel.kind==0:
+		tides.resume_summit_patrol()
+		if tides.wait_for_summit_exit:
+			reason += " · 离开领地再回来挑战"
+	elif duel.kind==1:
+		tides.release_crab(not tides.manual and skiff.night)
 	_finish()
-	travel(0)
-	life.health = 100.
-	notice("已撤回营地")
+	notice(reason,2.6)
 
 
 func die(push := Vector3.ZERO) -> void:
@@ -2048,9 +2110,9 @@ func _physics_process(dt: float) -> void:
 		body.position = skiff.boat.seat.global_position
 	else:
 		moored = false
+	_outer_sea()
 	if duel.kind==2 and skiff.boat.sunk and map.water_zones.depth_at(body.position)!=WaterZone.Depth.DEEP:
-		_finish()
-		notice("已游离深海 · 回栈桥重召木舟后再战", 2.6)
+		withdraw("已游离深海 · 回栈桥重召木舟后再战")
 	if not _opening_said and not data.pole and data.points == 0 and data.earned == 0 and duel.kind < 0 and page == "" and revival <= 0.0 and _near(BUNNY, 5.0) and not cam.is_position_behind(guide.global_position):
 		_opening_said = true
 		talk("科目一考场到了。经费零元，拿火边木杆先混口饭吃。", 4.6)

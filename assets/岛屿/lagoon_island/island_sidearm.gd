@@ -190,19 +190,14 @@ func play(contact: Vector3, meta: Dictionary = {}) -> void:
 	var aim_dir: Vector3 = -run.cam.global_basis.z
 	var end: Vector3 = meta.get("end_pos", Vector3.INF) as Vector3
 	var is_crit: bool = bool(meta.get("crit", false))
-	var is_armored: bool = bool(meta.get("armored", false))
 	var tide_charged: bool = bool(meta.get("tide_charged", false))
 	var impact_kind: String = str(meta.get("impact_kind", ""))
 	var impact_normal: Vector3 = meta.get("impact_normal", Vector3.UP) as Vector3
 
 	if contact.is_finite():
 		end = contact
-		if is_armored:
-			crosshair.ricochet_timer = 0.16
-			crosshair.hit_timer = 0.0
-		else:
-			crosshair.hit_timer = 0.18 if (is_crit or tide_charged) else 0.15
-			crosshair.hit_headshot = is_crit or tide_charged
+		crosshair.hit_timer = 0.18 if (is_crit or tide_charged) else 0.15
+		crosshair.hit_headshot = is_crit or tide_charged
 		crosshair.queue_redraw()
 	elif not end.is_finite():
 		end = eye + aim_dir * config.effective_range
@@ -230,7 +225,7 @@ func play(contact: Vector3, meta: Dictionary = {}) -> void:
 		"eject_right": eject.right,
 	})
 	run.sound.play_at("pop_tide" if tide_charged else "pop", start, -3.5 if tide_charged else -4.0, 9.0)
-	if is_crit and not is_armored:
+	if is_crit:
 		run.sound.play_at("crit", end, -4.5, 16.0)
 	elif impact_kind == "water":
 		run.sound.play_at("splash_small", end, -5.0, 12.0)

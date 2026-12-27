@@ -67,6 +67,8 @@ var flow := preload("island_flow.gd").new()
 
 const WINDOWED_DEFAULT := Vector2i(1280, 720)
 var _window_req_id := 0
+var _play_campaign := false
+var _owns_interpolation := false
 
 
 func _release_window_max_size(req_id: int, restore_capture := false) -> void:
@@ -122,12 +124,24 @@ func toggle_window_mode() -> void:
 
 
 func _enter_tree() -> void:
+	var user_args := OS.get_cmdline_user_args()
+	checking = user_args.has("--self-check")
+	capture = user_args.has("--capture")
+	storyboard = user_args.has("--storyboard")
+	_play_campaign = not (checking or capture or storyboard or user_args.has("--tour")) \
+		and (not has_meta("forage_check") or has_meta("demo_check"))
+	# Set up interpolation before Island's static meshes enter the renderer.
+	# Switching it on in Campaign.setup left their render transforms at the origin.
+	if _play_campaign:
+		physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		if not get_tree().physics_interpolation:
+			get_tree().physics_interpolation = true
+			_owns_interpolation = true
 	# Support explicit user args (-- --windowed / -- --fullscreen) in both editor & exports.
 	# Bare engine -w/--windowed flags are consumed before GDScript and overridden by project mode=3.
 	# In editor, test scripts default to a small window so verification never hijacks fullscreen.
 	if DisplayServer.get_name() == "headless":
 		return
-	var user_args := OS.get_cmdline_user_args()
 	var engine_args := OS.get_cmdline_args()
 	var req_windowed := user_args.has("--windowed") or user_args.has("-w")
 	var req_fullscreen := user_args.has("--fullscreen") or user_args.has("-f")
@@ -164,6 +178,12 @@ func _enter_tree() -> void:
 	_set_window_mode(false, target, offscreen)
 
 
+func _exit_tree() -> void:
+	if _owns_interpolation:
+		get_tree().physics_interpolation = false
+		_owns_interpolation = false
+
+
 func _notification(what: int) -> void:
 	# Release capture on OS focus loss so clicking back into the game window reliably re-captures.
 	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT]:
@@ -174,10 +194,6 @@ func _notification(what: int) -> void:
 func _ready() -> void:
 	var foam := _spring()
 	water_zones.build($WaterZones, $Water.mesh.material)
-	var args := OS.get_cmdline_user_args()
-	checking = args.has("--self-check")
-	capture = args.has("--capture")
-	storyboard = args.has("--storyboard")
 	add_child(ecology)
 	ecology.setup(camera,$Island.get_meta("harvest_sites"),checking or capture or storyboard or has_meta("forage_check"))
 	add_child(trails)
@@ -205,7 +221,7 @@ func _ready() -> void:
 			get_tree().quit(1)
 			return
 	_tour_pose(0.0)
-	if not checking and not capture and not args.has("--tour") and (not has_meta("forage_check") or has_meta("demo_check")):
+	if _play_campaign:
 		campaign = Campaign.new()
 		_start_walk()
 		add_child(campaign)

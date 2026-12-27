@@ -232,7 +232,7 @@ func _fight() -> void:
 			_bar(Vector2(mid.x-278,106),556,0.,RED,13)
 		return
 	var p := Vector2(mid.x,93)
-	_box(Rect2(p-Vector2(307,57),Vector2(614,108)),INK,20)
+	_box(Rect2(p-Vector2(307,57),Vector2(614,118)),INK,20)
 	_center(p-Vector2(0,27),boss.NAMES[boss.kind],27,PAPER)
 	var role_tags := ["占章恶霸", "守关蟹", "深海加试"]
 	if boss.kind >= 0 and boss.kind < role_tags.size():
@@ -248,21 +248,25 @@ func _fight() -> void:
 		var hint := ""
 		if live.pending:
 			hint = "半血转场准备中"
+		elif boss.kind==0 and boss.phase==boss.Phase.OPEN:
+			hint = "眩晕中，近身追击"
 		elif boss.kind==0 and live.half:
-			hint = "撞击  %d / %d"%[live.player.bumps,live.player.GOAL]
+			hint = "眩晕  %d/%d 分 · %.1f/10 秒"%[live.player.bumps,live.player.GOAL,live.player.roll_time]
 		elif boss.kind==0:
 			hint = "引它撞岩或撞刺"
 		elif boss.phase==boss.Phase.OPEN:
-			hint = "甲壳松动 · 可反击"
+			hint = "瞄准眼部"
 		else:
-			hint = "硬壳 · 等待破绽"
+			hint = "可持续攻击"
+		var protection := "全额伤害" if boss.phase==boss.Phase.OPEN else "减伤 %d%%"%roundi(boss.LAND_REDUCTION*100.)
+		hint = protection+" · "+hint
 		if live.poison_left:
 			hint += "   中毒 %d"%live.poison_left
-		_center(Vector2(mid.x,136),hint,17,LEAF if boss.phase==boss.Phase.OPEN else PAPER)
+		_center(Vector2(mid.x,142),hint,18,LEAF if boss.phase==boss.Phase.OPEN else PAPER)
 	var danger: bool = boss.phase in [boss.Phase.TELL,boss.Phase.STRIKE]
 	var accent := RED if danger else (LEAF if boss.phase==boss.Phase.OPEN else GOLD)
-	_box(Rect2(mid.x-103,154,206,44),INK,17,accent)
-	_center(Vector2(mid.x,176),boss.text,21,accent)
+	_box(Rect2(mid.x-103,164,206,44),INK,17,accent)
+	_center(Vector2(mid.x,186),boss.text,21,accent)
 	var pistol_active: bool = run.bag.held() == Items.Id.PISTOL and run.skiff.mode != 2
 	if not pistol_active:
 		var focus := mid+Vector2(0,5)
@@ -574,7 +578,7 @@ func _draw() -> void:
 	var boat_prompt: bool = run.prompt in ["爬回木舟","登上木舟","掌舵","掌舵 · Q 上岸","停舟","停舟 · Q 上岸","重新召出木舟"]
 	if (run.duel.kind<0 or (run.data.boat and boat_prompt)) and run.prompt!="" and run.page=="" and run.speech_left<=0.:
 		var tag := "A" if run.controls.pad else "E"
-		if run.angling.phase!=0 or run.prompt=="深海抛竿":
+		if run.angling.phase!=0:
 			tag = "X" if run.controls.pad else "左键"
 		if run.prompt=="等待浮标":
 			tag = "···"

@@ -140,6 +140,11 @@ func _run() -> void:
 			continue
 		all_local = all_local and batch.material_override==game.camp.hedge_shader
 	_require(all_local and leafy==60 and fruiting==30,"all 90 hedges share the local walker")
+	var terrain_mat: ShaderMaterial = scene.voyage.ground
+	var hedge_mat: ShaderMaterial = game.camp.hedge_shader
+	_require(hedge_mat.shader!=terrain_mat.shader and terrain_mat.get_shader_parameter("grain")!=null
+		and hedge_mat.get_shader_parameter("grain")==terrain_mat.get_shader_parameter("grain"),
+		"hedges use a separate shader and share the island grain texture")
 	await _show("grove")
 	var den = game.life.dens[0]
 	for other in game.life.dens:
@@ -172,8 +177,11 @@ func _run() -> void:
 		await _spot("buy"+str(equipment))
 		_require(ledger.melee==equipment,"alternate paid display "+str(equipment))
 		await _go(3)
+		var summit: Vector3 = game.body.position
 		await _key(KEY_ESCAPE)
 		_require(not ledger.retry and not ledger.lure,"withdraw requires no summons")
+		_require(game.duel.kind<0 and game.body.position.distance_to(summit)<.5,"summit withdrawal stays on the mountain")
+		await _go(0)
 		await _go(3)
 		await _battle(0)
 		_require(ledger.key==State.Key.GROUND and not ledger.retry,"alternate summit clear")

@@ -2,7 +2,9 @@ extends Node3D
 ## Local environmental clues. All state belongs to this instance of LagoonIsland.
 const Ecology := preload("ecology.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
-const DAY := 180.0
+const DAY := 1200.0
+const SUNSET := DAY * .5
+const BRANCH_START := 245.
 const TIDE_SECONDS := 55.0
 const SHELL := Vector3(-122.72,-.49,-11.64)
 const HOLLOW := Vector3(77.48,1.92,31.99)
@@ -65,6 +67,18 @@ func _light(pos: Vector3, tint: String, energy: float, reach: float) -> OmniLigh
 	lamp.omni_range = reach
 	add_child(lamp)
 	return lamp
+
+
+func restore_clock(state) -> void:
+	time = state.world_time
+	day = -1
+	_update_day()
+	for site in [shell, cache]:
+		if (state.shell_day if site==shell else state.cache_day)==day:
+			for item in site.fruits:
+				item.queue_free()
+			site.fruits.clear()
+	_update_tide()
 
 
 func _update_day() -> void:

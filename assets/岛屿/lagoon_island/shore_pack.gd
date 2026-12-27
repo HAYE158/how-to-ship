@@ -18,6 +18,7 @@ var run
 var life
 var slots: Array[int]
 var bait := Bait.new()
+var bait_food := {}
 var panel := preload("res://scripts/prototype/shore_player_panel.gd").new()
 var drops: Array[Dictionary] = []
 var preview: Array[Node3D] = []
@@ -49,6 +50,8 @@ func setup(host, layer: CanvasLayer) -> void:
 	life.journey = host
 	avatar = host.body
 	slots = life.slots
+	panel._quickbar.allow_food = true
+	panel._bait_bar.allow_food = true
 	layer.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel._avatar.wear_outfit(preload("res://assets/角色/rain_vest.tscn"))
@@ -83,6 +86,7 @@ func reload_from_state(should_commit := false) -> void:
 	bait.items.fill(0)
 	bait.counts.fill(0)
 	bait.active = -1
+	bait_food.clear()
 	var inv: Dictionary = run.state.inventory
 	run.sidearm.mag = int(inv.get("pistol_mag",run.sidearm.config.mag_size))
 	if inv.has("slots"):
@@ -90,6 +94,7 @@ func reload_from_state(should_commit := false) -> void:
 		bait.items = PackedInt32Array(inv.bait)
 		bait.counts = PackedInt32Array(inv.counts)
 		bait.active = int(inv.active)
+		bait_food = inv.get("bait_food",{}).duplicate(true)
 		overflow = int(inv.get("overflow", 0))
 		claw_serial = int(inv.get("claw_serial",0))
 		for key in inv.get("claws",{}):
@@ -156,6 +161,7 @@ func sync(commit := true) -> void:
 	for i in range(-1,slots.size()):
 		_set_heat(i,heat_at(i))
 	run.state.inventory.heat = heat.duplicate()
+	run.state.inventory.bait_food = bait_food.duplicate(true)
 	run.state.inventory.claws = claws.duplicate()
 	run.state.inventory.held_claw = held_claw()
 	run.state.inventory.claw_serial = claw_serial
@@ -172,7 +178,12 @@ func sync(commit := true) -> void:
 			cell.icon.modulate = Heat.TINT[grade] if grade else Items.fish_tint(slots[i])
 			cell.quantity.text = Heat.SHORT[grade] if grade else ""
 			cell.tooltip_text = Heat.label(slots[i],grade)
-		panel.show_notice(held_label() if held() else "空手")
+		for i in bait.items.size():
+			var cell = panel._bait_bar._slots[i]
+			var grade := int(bait_food.get(str(i),{}).get("heat",0))
+			cell.icon.modulate = Heat.TINT[grade] if grade else Items.fish_tint(bait.items[i])
+			cell.tooltip_text = Heat.label(bait.items[i],grade) if bait.items[i] else ""
+		panel.show_notice((held_label() if held() else "空手")+"  ·  F 装饵，也可拖放食物")
 	if commit:
 		run.state.commit()
 
@@ -389,34 +400,75 @@ func current_bait() -> int:
 	return bait.items[bait.active] if bait.active>=0 else 0
 
 
+func _bait_allowed(id: int) -> bool:
+	return Items.is_bait(id) or Items.is_edible(id)
+
+
+func _store_food(slot: int, source: int) -> void:
+	var item: int = overflow if source<0 else slots[source]
+	var key := str(slot)
+	if Items.is_edible(item):
+		bait_food[key] = {"heat":heat_at(source),"need":meal_needs.get(str(source),{}).duplicate()}
+	else:
+		bait_food.erase(key)
+
+
+func consume_bait() -> void:
+	bait_food.erase(str(bait.active))
+	bait.consume(bait.active)
+
+
 func _choose_bait(idx: int) -> void:
+	if run.angling.phase!=0:
+		return
 	bait.active = idx if bait.items[idx] and bait.active!=idx else -1
 	sync()
 
 
 func load_bait() -> void:
-	if not Items.is_bait(held()):
-		run.notice("选中虾、蟹或自然饵")
+	if run.angling.phase!=0:
 		return
-	if not bait.add(held()):
+	if not _bait_allowed(held()):
+		run.notice("选中食物、果实或鱼饵")
+		return
+	var dest := bait.items.find(0)
+	if dest<0:
 		run.notice("饵盒已满")
 		return
-	bait.active = bait.items.find(held())
+	_store_food(dest,_held_slot())
+	bait.put(dest,held(),1)
+	bait.active = dest
 	take()
 	sync()
 	run.tone(728)
 
 
 func _swap(a: Vector2i,b: Vector2i,expected: Vector2i) -> void:
-	if a==b:
+	if a==b or run.angling.phase!=0:
 		return
 	var first: int = slots[a.y] if a.x==0 else bait.items[a.y]
 	var second: int = slots[b.y] if b.x==0 else bait.items[b.y]
-	if Vector2i(first,second)!=expected or (a.x and second and not Items.is_bait(second)) or (b.x and not Items.is_bait(first)):
+	if Vector2i(first,second)!=expected or (a.x and second and not _bait_allowed(second)) or (b.x and not _bait_allowed(first)):
 		return
 	if a.x==b.x and a.x:
 		bait.swap(a.y,b.y)
+		var left: Dictionary = bait_food.get(str(a.y),{})
+		var right: Dictionary = bait_food.get(str(b.y),{})
+		bait_food.erase(str(a.y))
+		bait_food.erase(str(b.y))
+		if left: bait_food[str(b.y)] = left
+		if right: bait_food[str(a.y)] = right
 	else:
+		if a.x!=b.x:
+			var food_slot := a.y if a.x else b.y
+			var hand := b.y if a.x else a.y
+			if bait.counts[food_slot]>1:
+				run.notice("整叠鱼饵请先用至一份")
+				return
+			var prior: Dictionary = bait_food.get(str(food_slot),{})
+			_store_food(food_slot,hand)
+			_set_heat(hand,int(prior.get("heat",0)))
+			_set_need(hand,prior.get("need",{}))
 		if a.x == 0 and b.x == 0:
 			var prior_heat := heat_at(a.y)
 			_set_heat(a.y,heat_at(b.y))

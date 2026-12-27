@@ -28,6 +28,7 @@ func _natural() -> void:
 	_require(tide.stage==tide.Stage.ROAM and tide.crab==original and d.kind<0 and max_step<.27 and game.life.health==100.,"continuous harmless approach to neutral patrol")
 	await aim_crab()
 	_require(tide.provoke(26.) and original==d.actor and tide.crab==null,"one model passes to duel")
+	await _meteor()
 	await _mode("falling")
 	await _frames(32)
 	_require(original.position.y>3.,"meteor is airborne at dawn")
@@ -63,7 +64,7 @@ func _interruptions() -> void:
 	game.op.apply("op_live_crab")
 	await _frames(5)
 	_require(not is_instance_valid(bubbles) and d.kind==1 and d.combat and not d.preview,"reset during rise removes previous actor")
-	await _mode("meteor")
+	await _tell_mode()
 	d.combat.player.begin_move("gun")
 	await _mode("shot")
 	var fish = d.combat.player.projectile
@@ -72,34 +73,96 @@ func _interruptions() -> void:
 	await _frames(8)
 	_require(not is_instance_valid(fish) and d.kind<0 and not game.state.crab_won and game.life.health==100.,"dawn revokes projectile before contact")
 	game.op.apply("op_live_crab")
+	await _meteor()
 	await _mode("stuck")
 	tide.manual = false
 	game.op.combat_input(KEY_BACKSLASH)
 	var remaining: float = d.hp
-	_require(d._resolve_hit(d.actor.position,200.)==Vector3.INF and d.hp==remaining,"sunrise blocks late hits even before tide tick")
+	_require(d._resolve_hit(d.actor.position,d.hp)==Vector3.INF and d.hp==remaining,"sunrise blocks late hits even before tide tick")
 	await _frames(5)
 	game.op.apply("op_live_crab")
+	await _meteor()
 	await _mode("stuck")
-	d._resolve_hit(d.actor.position,200.)
+	d._resolve_hit(d.actor.position,d.hp)
 	tide.manual = false
 	game.op.combat_input(KEY_BACKSLASH)
 	await _frames(94)
 	_require(game.state.crab_won and game.data.receipt and not tide.passage,"confirmed win takes priority over dawn")
 
 
+func _click_weapon() -> void:
+	for down in [true,false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		game.action(click)
+
+
+func _paid_shore() -> void:
+	game.op.apply("op_crab")
+	await _frames(8)
+	var bait = game.bag.bait
+	var slot: int = bait.active
+	bait.put(slot,Items.Id.TIDE_SEAL,2)
+	var count: int = bait.counts[slot]
+	await _aim(Vector3(28.5,.07,15.3))
+	_click_weapon()
+	for frame in 240:
+		await physics_frame
+		if game.angling.phase==game.angling.Phase.BITE:
+			break
+	_require(game.angling.phase==game.angling.Phase.BITE and d.kind<0 and bait.counts[slot]==count,"seal count unchanged before reeling")
+	_click_weapon()
+	for frame in 55:
+		await physics_frame
+		if d.kind==1:
+			break
+	_require(d.kind==1 and tide.stage==tide.Stage.FIGHT and tide.passage and tide.passage.player.mode=="jump","reeling starts live combat at breach")
+	if bad:
+		return
+	var actor = d.actor
+	var live = d.combat
+	_require(actor==tide.passage.actor and game.bag.held()==Items.Id.PISTOL and bait.counts[slot]==count-1,"auto equip and spend one seal")
+	for mode in ["jump","wash","wade"]:
+		for frame in 180:
+			if not tide.passage or tide.passage.player.mode==mode:
+				break
+			await physics_frame
+		await _frames(19)
+		_require(tide.passage and tide.passage.player.mode==mode and d.phase==d.Phase.ARRIVAL,"live arrival "+mode)
+		game.cam.look_at(actor.position+Vector3.UP*1.06)
+		var hp: float = d.hp
+		_click_weapon()
+		_require(is_equal_approx(hp-d.hp,4.205),"pistol damage during "+mode)
+	await _mode("track",660)
+	_require(not tide.passage and d.actor==actor and d.combat==live and d.combo==3 and is_equal_approx(d.VITALITY[1]-d.hp,12.615) and bait.counts[slot]==count-1,"landing preserves actor hits and seal count")
+	game.op.apply("op_crab")
+	await _frames(6)
+	_require(tide.call_seal(Vector3(28.5,.07,15.3)),"early victory setup")
+	await _frames(20)
+	d.hp = 1.
+	d.claw_hit(d.actor.position,game.claw.BUBBLE_POWER)
+	_require(not tide.passage and d.phase==d.Phase.DEFEATED,"early defeat cancels the arrival")
+	await _frames(100)
+	_require(d.kind<0 and tide.can_call() and game.state.crab_won and game.data.receipt,"early victory settles once without restarting")
+
+
 func _offshore() -> void:
-	game.op.apply("op_shark")
+	game.op.apply("op_water")
 	await _frames(12)
 	var ocean := Vector3(24.,.13,65.)
 	_require(tide.call_seal(ocean) and tide.manual and tide.offshore,"deep cast finds no false beach")
-	var one = tide.crab
-	_require(not tide.call_seal(ocean) and tide.crab==one,"cannot reserve a second general")
-	game.map.trails.time = 181.
+	var one = d.actor
+	_require(d.kind==1 and tide.passage.actor==one and not tide.crab,"offshore breach is already live")
+	_require(not tide.call_seal(ocean) and d.actor==one,"cannot reserve a second general")
+	game.map.trails.time = 1201.
 	game.map.trails._update_day()
-	for i in 800:
-		if d.kind==1: break
-		await physics_frame
-	_require(d.kind==1 and d.actor==one and tide.manual and d.combat.player.far,"offshore arrival hands off the same model")
+	var before: float = d.hp
+	d.claw_hit(one.position,game.claw.BUBBLE_POWER)
+	_require(is_equal_approx(before-d.hp,3.48),"offshore opening takes bubble damage")
+	await _mode("track",800)
+	_require(d.actor==one and tide.manual and d.combat.player.far and is_equal_approx(before-d.hp,3.48),"offshore arrival preserves damage and model")
+	await _meteor()
 	await _mode("stuck")
 	_require(d.combat.player.dunes.is_empty() and d.phase==d.Phase.OPEN and d.text.contains("浪窝"),"water opening without sand")
 	game.die()
@@ -111,6 +174,7 @@ func _run() -> void:
 	await _open_world()
 	await _natural()
 	await _interruptions()
+	await _paid_shore()
 	await _offshore()
 	scene.queue_free()
 	await _frames(10)

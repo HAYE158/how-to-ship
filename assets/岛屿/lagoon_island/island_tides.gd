@@ -3,7 +3,7 @@ extends Node3D
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const WaterZone := preload("res://assets/水/water_zone.gd")
 const Motion := preload("res://scripts/prototype/wildlife_motion.gd")
-enum Stage { ABSENT, WARNING, SURGE, ROAM, FIGHT, RETREAT }
+enum Stage { ABSENT, WARNING, SURGE, ROAM, FIGHT, RETREAT, RETURNING }
 var passage: Node3D
 var offshore := false
 const LAKE := Vector3(28.6,.08,10.2)
@@ -15,6 +15,7 @@ var age := 0.
 var idle_badger: Node3D
 var badger_motion := Motion.new()
 var badger_home := Vector3.ZERO
+var wait_for_summit_exit := false
 var crab: Node3D
 var start := LAKE
 var bank := BANK
@@ -79,6 +80,14 @@ func _idle_badger() -> void:
 	badger_motion.bind(idle_badger,Items.Id.BADGER_MEAT,1.2,true)
 
 
+func resume_summit_patrol() -> void:
+	idle_badger = host.duel.actor
+	idle_badger.reparent(self)
+	idle_badger.get_child(0).transform = host.duel.model_rest
+	badger_motion.reset_pose()
+	wait_for_summit_exit = host.body.position.distance_to(badger_home)<=host.Duel.SUMMIT_EXIT
+
+
 func _mountain(dt: float) -> void:
 	_idle_badger()
 	if not is_instance_valid(idle_badger):
@@ -98,7 +107,11 @@ func _mountain(dt: float) -> void:
 	idle_badger.rotation.x = (1.-walk)*(.14+.07*sin(t*7.))
 	badger_motion.step(dt,Motion.State.WANDER if walk>.12 else Motion.State.IDLE,walk,0.,host.elapsed)
 	var player: Vector3 = host.body.position
-	if host.duel.kind<0 and not host.busy() and host.skiff.mode==0 and not (manual and stage==Stage.SURGE) and player.distance_to(badger_home)<9.6:
+	if wait_for_summit_exit:
+		if player.distance_to(badger_home)<=host.Duel.SUMMIT_EXIT:
+			return
+		wait_for_summit_exit = false
+	if host.duel.kind<0 and not host.busy() and host.skiff.mode==0 and player.distance_to(badger_home)<9.6:
 		if host.ray(idle_badger.position+Vector3.UP,player+Vector3.UP).is_empty():
 			host._begin(0)
 
@@ -166,10 +179,13 @@ func _trigger(at: Vector3,dest: Vector3,paid: bool,open_water := false) -> void:
 	start = at
 	bank = dest
 	age = 0.
-	stage = Stage.SURGE if manual else Stage.WARNING
+	stage = Stage.FIGHT if manual else Stage.WARNING
 	crab = host.art.crab(self,true)
 	crab.position = start-Vector3.UP*1.5
 	_play(false)
+	if manual:
+		# Passage still animates this same model. The duel owns hits from breach onward.
+		host._begin(1)
 	host.island_event.emit(&"crab_arrival",{"paid":paid,"at":at})
 
 
@@ -186,26 +202,36 @@ func _dawn() -> void:
 	if stage==Stage.WARNING or (passage and passage.player.mode=="tide"):
 		_finish()
 		return
+	if host.duel.kind==1:
+		host.withdraw("天亮了 · 钳将军归海")
+		return
 	stage = Stage.RETREAT
 	age = 0.
-	if host.duel.kind==1:
-		crab = host.duel.actor
-		crab.reparent(self)
-		host.duel.combat.cancel("天亮")
-		host._finish()
-		host.notice("天亮了 · 钳将军归海")
 	_play(true)
 
 
-func _finish() -> void:
+func release_crab(to_bank: bool) -> void:
+	# Hand the same model back before the encounter frees its children.
+	stage = Stage.RETURNING if to_bank else Stage.RETREAT
+	age = 0.
+	crab = host.duel.actor
+	crab.reparent(self)
+	_play(true)
+
+
+func close_passage() -> void:
 	if passage:
 		passage.close()
 		passage = null
+	plume.hide()
+
+
+func _finish() -> void:
+	close_passage()
 	if is_instance_valid(crab):
 		crab.hide()
 		crab.queue_free()
 	crab = null
-	plume.hide()
 	stage = Stage.ABSENT
 	manual = false
 	offshore = false
@@ -214,14 +240,18 @@ func _finish() -> void:
 
 
 func forget(which: int) -> void:
-	if which==1 and stage!=Stage.RETREAT:
+	if which==1 and stage not in [Stage.RETREAT,Stage.RETURNING]:
 		_finish()
 
 
 func provoke(reach: float) -> bool:
+	return stage==Stage.ROAM and host.in_sight(crab.position+Vector3.UP*1.04,reach,1.67) and provoke_hit()
+
+
+# Call after confirming contact. A moving bubble can land after the player
+# turns away, so only instant attacks use the current crosshair above.
+func provoke_hit() -> bool:
 	if stage!=Stage.ROAM or host.duel.kind>=0 or not host.skiff.night:
-		return false
-	if not host.in_sight(crab.position+Vector3.UP*1.04,reach,1.67):
 		return false
 	stage = Stage.FIGHT
 	host._begin(1)
@@ -310,7 +340,7 @@ func _lights(dt: float) -> void:
 func tick(dt: float) -> void:
 	var trails = host.map.trails
 	host.state.world_time = trails.time
-	var night: bool = host.skiff.night
+	var night: bool = fmod(trails.time,trails.DAY)>=trails.SUNSET
 	if night and host.state.last_night!=trails.day:
 		host.state.last_night = trails.day
 		host.state.commit()
@@ -336,17 +366,12 @@ func tick(dt: float) -> void:
 			stage = Stage.SURGE
 			age = 0.
 		if passage.finished:
-			passage.close()
-			passage = null
-			plume.hide()
+			close_passage()
 			age = 0.
 			recover = 0.
 			if stage==Stage.RETREAT:
 				_finish()
-			elif manual:
-				stage = Stage.FIGHT
-				host._begin(1)
-			else:
+			elif stage!=Stage.FIGHT:
 				stage = Stage.ROAM
 	if stage==Stage.ROAM:
 		_roam(dt)

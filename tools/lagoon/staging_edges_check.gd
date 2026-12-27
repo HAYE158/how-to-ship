@@ -100,7 +100,7 @@ func _water() -> void:
 	var sample_b := altered.sample(0.,8.6)
 	print("OBSTACLE downstream ",sample_a," -> ",sample_b)
 	_require(absf(sample_a.z-sample_b.z)>.01,"bed obstruction changes downstream speed")
-	for clock in [50.,54.,58.,62.,66.]:
+	for clock in [246.,250.,254.,258.,262.]:
 		scene.trails.time = clock
 		await _frames(6)
 		print("DRIFT t=",clock," pos=",scene.voyage.branch.position)

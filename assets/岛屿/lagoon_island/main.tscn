@@ -28,6 +28,9 @@ shader = ExtResource("5")
 shader_parameter/grain = ExtResource("4")
 
 [sub_resource type="Sky" id="Sky"]
+; Ambient and reflected light do not use the sky cubemap.
+radiance_size = 0
+process_mode = 2
 sky_material = SubResource("SkyMat")
 
 [sub_resource type="Environment" id="Climate"]

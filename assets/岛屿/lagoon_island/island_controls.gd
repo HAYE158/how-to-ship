@@ -22,7 +22,6 @@ var last_mode := -1
 var anchor_mode := -1
 var transition := Vector3.ZERO
 var arm_query := PhysicsShapeQueryParameters3D.new()
-var enabled_interpolation := false
 var pad := false
 var axis_bindings := {}
 var pad_id := 0
@@ -33,12 +32,8 @@ var occluders: Array[Node] = []
 func setup(controller) -> void:
 	run = controller
 	avatar = run.body.avatar
-	# The F5 world contains render-driven effects and a manual camera. Opt
-	# only the moving canoe and its rider into physics interpolation.
-	if not get_tree().physics_interpolation:
-		run.map.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		get_tree().physics_interpolation = true
-		enabled_interpolation = true
+	# Lagoon sets the tree policy before its children enter. Opt in only the
+	# moving canoe and (while aboard) the rider. The camera is render-driven.
 	run.cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	run.skiff.boat.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 	# Compose the final orbit after the frame's input and impact rotation.
@@ -68,8 +63,6 @@ func _bind(action: String, event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
-	if enabled_interpolation:
-		get_tree().physics_interpolation = false
 	for action in axis_bindings:
 		InputMap.action_erase_event(action,axis_bindings[action])
 

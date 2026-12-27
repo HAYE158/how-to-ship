@@ -76,7 +76,7 @@ func _creek() -> void:
 	await _look(Vector3(16.,1.7,-17.8))
 	await _picture("storm")
 	_expect(trip.rain.visible and trip.storm>.9,"G rain")
-	trails.time = 52.
+	trails.time = 248.
 	for i in 5:
 		await physics_frame
 	_expect(trip.branch.visible and trip.branch.position.z < -15.,"G drift begins")
@@ -87,7 +87,7 @@ func _creek() -> void:
 	await _walk([Vector2(15.58,-13.4),Vector2(15.81,-16.4),Vector2(16.96,-18.72),
 		Vector2(18.1,-17.27),Vector2(20.38,-17.22)],"G roots to shelter")
 	_expect(trip.shortcut and trip.barrier.collision_layer==0 and trip.sheltered,"G shelter open")
-	trails.time = 46.
+	trails.time = 230.
 	await _look(Vector3(16.,1.9,-16.7))
 	await _picture("shelter")
 	_expect(trip.sheltered and trip.rain.visible,"G under cover")
@@ -116,7 +116,7 @@ func _sea() -> void:
 	_expect(await Rowing.steer(self,skiff,[Vector2(19.55,38),Vector2(23,29),Vector2(32.9,18.75)],true),"reverse into berth")
 	await _key(KEY_Q)
 	_expect(skiff.mode==0,"F back to pier")
-	trails.time = 68.
+	trails.time = 340.
 	await _key(KEY_T)
 	await _key(KEY_E)
 	await _key(KEY_E)
@@ -128,7 +128,7 @@ func _sea() -> void:
 	_expect(skiff.found and skiff.fish[0].visible and skiff.mode==1,"F school "+str(skiff.boat.position))
 	await _picture("shoal")
 	# Isolate the missed bite and catch from the variable duration of the free crossing.
-	trails.time = trails.day*trails.DAY+132.
+	trails.time = trails.day*trails.DAY+710.
 	await physics_frame
 	state.slots.fill(Items.Id.BERRY)
 	await _bite()

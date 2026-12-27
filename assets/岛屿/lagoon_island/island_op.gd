@@ -8,7 +8,7 @@ const HP_STEPS := [100.0, 70.0, 40.0, 15.0]
 const HUNGER_STEPS := [100.0, 51.0, 50.0, 49.0, 25.0]
 const DEEP_START := Vector3(16.0, 0.16, 61.0)
 const Rehearsal := preload("boss_rehearsal.gd")
-const TIME_STAGES := [[10.0, "白昼"], [44.0, "阵雨"], [105.0, "黄昏"], [126.0, "星夜"]]
+const TIME_STAGES := [[10.0, "白昼"], [220.0, "阵雨"], [540.0, "黄昏"], [650.0, "星夜"]]
 const COMBAT := {
 	"op_live_badger":"山巅蜜獾 · 小刀",
 	"op_live_ball":"疯狂弹球 · 空场",
@@ -72,11 +72,11 @@ func _preset_label() -> String:
 
 func _time_label() -> String:
 	var sec := fmod(run.map.trails.time, run.map.trails.DAY)
-	if sec < 34.0 or sec >= 171.0:
+	if sec < 160.0 or (sec >= 310. and sec < 485.):
 		return "白昼"
-	if sec < 62.0:
+	if sec < 310.0:
 		return "阵雨"
-	if sec < 113.0:
+	if sec < run.map.trails.SUNSET:
 		return "黄昏"
 	return "星夜"
 
@@ -121,7 +121,7 @@ func water_choices() -> Array:
 
 
 func combat_choices() -> Array:
-	var notes := ["连冲引撞 · 晕后近身","无余刺 · 三次撞击","手枪 · 卡沙时反击","五米外避开 · 接水刃","登岸后打一下 · 反斜杠天亮","甲板手枪 · 跨昼夜"]
+	var notes := ["随时出刀 · 晕后追击","撞岩 1 分 · 碎刺 2 分","持续射击 · 卡沙打眼","五米外避开 · 接水刃","登岸后打一下 · 反斜杠天亮","甲板手枪 · 跨昼夜"]
 	var rows := []
 	for id in COMBAT:
 		rows.append([COMBAT[id],notes[rows.size()],id])
@@ -134,7 +134,7 @@ func boss_choices() -> Array:
 		["战斗调校 · 08 F", "小刀 / 手枪 / 半血 / 潮汐", "op_grp_combat"],
 		["山巅 · 蜜獾实战前", "平台入口 · 棒球棍 / 小刀 / 满血", "op_badger_fight"],
 		["起点 2 · 夜岸 · 钳将军出场前", "潮汐之印已装饵 + 正式竿 / 手枪", "op_crab"],
-		["起点 3 · 深海 · 三头鲨开战前", "深海甲板 · 空钩抛竿引鲨", "op_shark"],
+		["起点 3 · 深海 · 三头鲨迎战", "深海甲板 · 自动迎战", "op_shark"],
 		["双 Boss 演出 · 08", "单招循环与走位演练", "op_studio"],
 		["返回 OP 主菜单", "", "op_main"],
 	]
@@ -296,11 +296,12 @@ func _preset_combat(cmd: String) -> void:
 	var at: Vector3 = run.Duel.MOUNTAIN+Vector3(5.7,0,0) if badger else Vector3(39.,0.,-1.45)
 	var target: Vector3 = run.Duel.MOUNTAIN if badger else Vector3(42.4,0,3.5)
 	if cmd=="op_live_night":
-		run.map.trails.time = 125.
+		run.map.trails.time = 650.
 		run.map.trails._update_day()
 		run.state.last_night = -1
 		target = run.tides.LAKE
 	elif sea:
+		run.state.shark_seen = true
 		run.skiff.boat.set_saved_pose(DEEP_START,PI)
 		run.skiff.board_onto_deck(run.skiff.boat.boarding.global_position)
 		target = Vector3(24.,.13,62.)
@@ -310,6 +311,9 @@ func _preset_combat(cmd: String) -> void:
 		run.tides.stage = run.tides.Stage.FIGHT
 		run.tides.crab = run.art.crab(run.tides,true)
 		target.y = run.floor_at(target)
+		# This preset skips the cast. Don't retreat to a previous offshore cast.
+		run.tides.start = run.tides.LAKE
+		run.tides.bank = target
 		run.tides.crab.position = target
 	if not sea:
 		at.y = run.floor_at(at)+.045
@@ -340,7 +344,8 @@ func combat_input(key: int) -> bool:
 		var ids := COMBAT.keys()
 		return apply(ids[posmod(ids.find(last_preset)+(1 if key==KEY_BRACKETRIGHT else -1),ids.size())])
 	if key==KEY_BACKSLASH:
-		run.map.trails.time = 181.
+		run.map.trails.time = (run.map.trails.day+1)*run.map.trails.DAY
+		run.map.trails._update_tide()
 		run.map.trails._update_day()
 		return true
 	return false
@@ -465,7 +470,7 @@ func _preset_crab() -> void:
 	run.bag.bait.add(I.TIDE_SEAL)
 	run.bag.bait.active = run.bag.bait.items.find(I.TIDE_SEAL)
 	_set_hotbar([I.ROD, I.FIELD_KNIFE, I.PISTOL, 0], 0)
-	run.map.trails.time = 124.0
+	run.map.trails.time = 650.0
 	run.map.trails._update_day()
 	run.state.last_night = run.map.trails.day
 	run.camp.refresh()
@@ -497,11 +502,12 @@ func _preset_shark() -> void:
 	run.cam.position = run.body.position + Vector3.UP * 1.62
 	run.cam.look_at(DEEP_START + Vector3(0.0, 0.0, 12.0))
 	run.life.equip(0)
-	run.notice("OP 起点 3 · 深海开战前（持正式竿左键抛竿引鲨）", 2.6)
+	run.notice("OP 起点 3 · 进入外海自动迎战三头鲨", 2.6)
 
 
 func _preset_water(cmd: String) -> void:
 	_preset_shark()
+	run.state.shark_seen = true
 	last_preset = cmd
 	run.life.equip(-1)
 	var boat: Canoe = run.skiff.boat
@@ -652,7 +658,7 @@ func _cycle_time() -> void:
 		if cur + 1.0 < float(TIME_STAGES[i][0]):
 			next_stage = TIME_STAGES[i]
 			break
-	trails.time = floorf(trails.time / trails.DAY) * trails.DAY + float(next_stage[0])
+	trails.time += fposmod(float(next_stage[0])-cur,trails.DAY)
 	trails._update_day()
 	trails._update_tide()
 	run.notice("OP · 时段切换为 %s" % str(next_stage[1]), 1.6)
@@ -777,7 +783,7 @@ func _cycle_hunger() -> void:
 
 func _simulate_bite(amount: float) -> void:
 	if not run.data.boat:
-		run.notice("当前未解锁木舟，请先切到「栈桥试船钓鱼」或「三头鲨开战前」")
+		run.notice("当前未解锁木舟，请先切到「栈桥试船钓鱼」或「三头鲨迎战」")
 		return
 	if run.skiff.boat.sunk:
 		run.notice("木舟已沉没，请回栈桥按 E 重召或重置情境")
@@ -791,7 +797,7 @@ func _simulate_bite(amount: float) -> void:
 
 func _simulate_sink() -> void:
 	if not run.data.boat:
-		run.notice("当前未解锁木舟，请先切到「栈桥试船钓鱼」或「三头鲨开战前」")
+		run.notice("当前未解锁木舟，请先切到「栈桥试船钓鱼」或「三头鲨迎战」")
 		return
 	if run.skiff.boat.sunk:
 		run.notice("木舟已处于沉没状态")

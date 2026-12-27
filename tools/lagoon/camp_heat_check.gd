@@ -260,35 +260,56 @@ func _kitchen() -> void:
 func _effects() -> void:
 	g.op.apply("op_heat")
 	await frames(9)
+	var skin: MeshInstance3D = a.avatar.body
+	var vest: MeshInstance3D = a.avatar.wardrobe.find_children("*","MeshInstance3D",true,false)[0]
+	var base := skin.material_override
+	var original := skin.material_overlay
+	var saved := StandardMaterial3D.new()
+	saved.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	saved.albedo_color = Color.TRANSPARENT
+	skin.material_overlay = saved
 	g.life.equip(3)
 	g.life.eat()
 	await frames(44)
-	check(g.food.nauseous() and g.food.haze.visible and not g.food.vapor.visible,"first-person nausea without head geometry")
+	check(g.food.nauseous() and g.food.haze.visible and a.first_person and skin.material_overlay==saved and vest.material_overlay==null,"first-person nausea without body overlay")
 	g.controls.toggle()
 	await frames(22)
-	check(g.food.vapor.visible and g.food.vapor.get_child_count()==14,"third-person vapor and streaks")
+	check(not a.first_person and skin.material_overlay==g.food.skin_flush and vest.material_overlay==g.food.outfit_flush,"third-person skin and clothing tint")
+	check(skin.material_override==base and g.food.skin_flush.get_shader_parameter("strength")>.9 and g.food.skin_flush.get_shader_parameter("skin_atlas") and not g.food.outfit_flush.get_shader_parameter("skin_atlas"),"ink only on skin atlas with original paint intact")
+	check(g.food.find_children("*","MeshInstance3D",true,false).is_empty(),"no floating geometry")
 	g.menu("pause",5)
 	g.choose()
-	check(not g.food.haze.visible and g.food.vapor.visible and g.food.nauseous(),"disable distortion only")
+	check(not g.food.haze.visible and skin.material_overlay==g.food.skin_flush and g.food.nauseous(),"disable distortion only")
 	g.choose()
 	g._close()
 	g.controls.toggle()
+	await frames(24)
+	check(a.first_person and skin.material_overlay==saved and vest.material_overlay==null,"switch back restores previous overlay")
+	g.controls.toggle()
+	await frames(24)
 	var remaining: float = g.food.status.remaining
 	await roundtrip()
-	check(g.food.nauseous() and is_equal_approx(g.food.status.remaining,remaining),"load remaining effect")
+	check(g.food.nauseous() and is_equal_approx(g.food.status.remaining,remaining) and skin.material_overlay==g.food.skin_flush,"load remaining effect")
+	var active: Dictionary = g.food.status.duplicate()
+	g.food.restore({})
+	check(not g.food.haze.visible and skin.material_overlay==saved and vest.material_overlay==null,"clean save removes previous tint")
+	g.food.restore(active)
+	check(g.food.haze.visible and skin.material_overlay==g.food.skin_flush,"active save reapplies tint")
 	g.fauna.poison = 2.
 	g.fauna.poison_beat = .25
 	var health: float = g.life.health
 	await frames(72)
 	check(g.food.poisoned() and g.fauna.poison>0. and g.life.health<=health-4.,"marine and meal clocks coexist")
 	await frames(315)
-	check(not g.food.poisoned() and not g.food.haze.visible and not g.food.vapor.visible,"effects expire")
+	check(not g.food.poisoned() and not g.food.haze.visible and skin.material_overlay==saved and vest.material_overlay==null,"effects expire")
 	g.food.consume(4)
 	g.fauna.clear_status()
-	check(not g.food.poisoned() and not g.food.haze.visible,"cure clears both visuals")
+	check(not g.food.poisoned() and not g.food.haze.visible and skin.material_overlay==saved and vest.material_overlay==null,"cure clears both visuals")
 	g.food.consume(4)
 	g.op.apply("op_boat")
-	check(not g.food.poisoned() and not g.food.haze.visible,"preset cleanup")
+	check(not g.food.poisoned() and not g.food.haze.visible and skin.material_overlay==saved and vest.material_overlay==null,"preset cleanup")
+	skin.material_overlay = original
+	g.controls.third = false
 
 
 func _berries() -> void:

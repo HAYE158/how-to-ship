@@ -1,16 +1,18 @@
 extends "boss_director.gd"
 ## OP-only rehearsal. Predicted contacts never enter real damage or reward paths.
 const MOVES := {
-	"charge": ["B1–3   刨土连冲", "折返留刺 · 引它撞墙"],
+	"charge": ["B1–3   刨土连冲", "起滚留刺 · 引它撞墙"],
 	"spike": ["B3       引撞毒刺", "预置一刺 · 练习侧移"],
 	"wall": ["B3       引撞岩壁", "近壁起点 · 卡头蹬腿"],
 	"ball": ["B4–6   疯狂弹球", "留刺开场 · 混合撞击"],
-	"bare": ["B5–6   空场弹球", "清空毒刺 · 只靠岩壁"],
+	"bare": ["B5–6   空场弹球", "无预置刺 · 落地留刺"],
 	"side": ["K1       横行霸道", "六足收紧 · 横向冲过"],
-	"gun": ["K2       海鲜炮台", "看鱼头 · 躲开弹道"],
-	"meteor": ["K3–4   蟹壳陨石", "看落影 · 贴身试卡沙"],
-	"seal": ["C1–3   借海落印", "半血转场 · 五米圈"],
+	"gun": ["K2       海鲜炮台", "直线三连发 · 横移躲避"],
+	"meteor": ["K3–4   蟹壳陨石", "落影追人 · 落地前变红"],
+	"seal": ["C1–3   借海落印", "三环同落 · 站进环间"],
 	"cut": ["K5       潮汐剪刀", "合钳 · 贴地水刃"],
+	"leap": ["K6       跃身砸落", "远距起跳 · 起跳即锁"],
+	"hops": ["K7       连环蹦砸", "三连跳 · 落影追人"],
 	"rise": ["T1–3   破水登岸", "跃起 · 回落 · 横行"],
 	"ebb": ["T4       天亮归海", "无害退场 · 没顶回收"],
 	"sea": ["T1–2   远海引潮", "用印来源 · 船侧无岸"],
@@ -40,13 +42,11 @@ func setup(host, id: String) -> void:
 	run = host
 	duel = run.duel
 	move_id = id
-	wide = id in ["meteor","rise","pool","sea","seal"]
+	wide = id in ["meteor","rise","pool","sea","seal","leap"]
 	original_view = run.controls.third
 	previous_light = run.map.voyage.preview
 	if duel.kind == 0:
-		arena = Summit.new()
-		add_child(arena)
-		arena.build(run.map.get_node("Island"))
+		arena = run.summit
 	restart()
 
 
@@ -60,14 +60,14 @@ func restart() -> void:
 	take += 1
 	segment = 0
 	finished = false
-	half = move_id in ["ball","bare","seal","cut"]
+	half = move_id in ["ball","bare","seal","cut","hops"]
 	pending = false
 	contacts = 0.
 	seen.clear()
 	elapsed = 0.
 	trace_clock = 0.
 	status = "仅预测 · 不扣血"
-	run.map.voyage.preview = 121. if move_id == "rise" else 16.
+	run.map.voyage.preview = 650. if move_id == "rise" else 16.
 	duel.hp = duel.VITALITY[duel.kind] * (.5 if half else 1.)
 	duel.lock = Vector3.ZERO
 	duel.grace = 0.
@@ -84,12 +84,16 @@ func restart() -> void:
 	cues = Signals.new()
 	add_child(cues)
 	cues.setup(run)
+	if duel.kind == 1 and player:
+		player.release()
 	player = General.new() if duel.kind == 1 else Badger.new()
 	player.start(self,move_id)
 
 
 func close() -> void:
 	stop_impact()
+	if duel.kind == 1 and player:
+		player.release()
 	record("取消","离场")
 	run.controls.third = original_view
 	run.map.voyage.preview = previous_light
@@ -98,20 +102,20 @@ func close() -> void:
 	hide()
 
 
-func predict(tag: String, at: Vector3, once := true) -> void:
-	var key := "%d/%s" % [segment,tag]
+func predict(tag: String, at: Vector3, once := true, wave := 0) -> void:
+	var key := "%d/%s/%d" % [segment,tag,wave]
 	if once and seen.has(key):
 		return
 	seen[key] = true
 	var dodge: bool = duel.grace > 0. or run.burst > 0.
 	status = ("闪避 · " if dodge else "预计命中 · ") + tag
-	record("闪避" if dodge else "预计命中",tag,at)
+	record("闪避" if dodge else "预计命中",tag,at,wave)
 
 
 func counter(point: Vector3) -> void:
-	status = "反击命中" if duel.phase == duel.Phase.OPEN else "命中 · 非破绽"
+	status = "反击命中" if duel.phase == duel.Phase.OPEN else "命中 · 减伤"
 	record("试击",status,point)
-	run.sound.play_at("crit" if duel.phase==duel.Phase.OPEN else "shell",point)
+	run.sound.play_at("crit" if duel.phase==duel.Phase.OPEN else ("badger" if duel.kind==0 else "crab"),point)
 	run.art.splash(cues,point,"ffca54",2.1)
 	duel.flash = .16
 
@@ -198,6 +202,9 @@ func tick(dt: float) -> void:
 		if looping and duel.clock >= duel.span:
 			restart()
 		return
+	if duel.kind==1:
+		player.tick_rain(dt)
+		player.tick_ghost(dt)
 	player.step(dt,clampf(duel.clock/duel.span,0.,1.))
 	var pos: Vector3 = duel.actor.position
 	duel.fill.position = pos+Vector3.UP*2.8-duel.actor.basis.z*1.8

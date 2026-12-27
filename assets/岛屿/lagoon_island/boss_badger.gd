@@ -1,8 +1,21 @@
 extends RefCounted
 ## One physical path for practice and live play. The director resolves hits.
 const UP := Vector3.UP
-const GOAL := 3
+const GOAL := 8
+const MIN_ROLL := 10.
+const MAX_HITS := 2
+var roll_time := 0.
+var wall_hits := 0
+var hits := 0
+var overlapping := false
+var high := {}
+var score_on_top := false
+var fallback := {}
+var arc := {}
+var mark: Node3D
+var rng := RandomNumberGenerator.new()
 const SPEED := 12.8
+const BALL_SPEED := 16.0
 var show
 var d
 var actor: Node3D
@@ -19,7 +32,7 @@ var spin := 0.
 var free_travel := 20.
 var direct := false
 var dust_delay := 0.
-var line: Node3D
+var locked := false
 var wall_lock := false
 var mode := ""
 var sequence := 0
@@ -60,9 +73,27 @@ func start(owner, id: String) -> void:
 		_tell()
 
 
-func begin_chain() -> void:
-	legs = 0
+func cancel_attack() -> void:
+	for cue in [mark]:
+		if is_instance_valid(cue):
+			cue.hide()
+			cue.queue_free()
+	mark = null
+	locked = false
+	arc = {}
+	fallback = {}
+	score_on_top = false
+	high = {}
+	roll_time = 0.
+	wall_hits = 0
+	hits = 0
+	overlapping = false
 	bumps = 0
+
+
+func begin_chain() -> void:
+	cancel_attack()
+	legs = 0
 	spin = 0.
 	free_travel = 20.
 	rolling = show.half
@@ -71,19 +102,19 @@ func begin_chain() -> void:
 
 func _tell() -> void:
 	mode = "tell"
+	locked = false
 	show.stage(d.Phase.TELL,1.56 if legs==0 else 1.13,"蜷成一团" if rolling else "刨土 · 瞄准")
 	show.run.sound.play_at("badger",actor.position)
 
 
 func transition() -> void:
-	if is_instance_valid(line):
-		line.queue_free()
-		line = null
 	begin_chain()
 
 
 func _drop(pos: Vector3, planted: bool) -> void:
 	sequence += 1
+	if not planted:
+		show.record("掉刺",str(sequence),pos)
 	if spikes.size()>=12:
 		var oldest: Dictionary = spikes.pop_front()
 		oldest.node.hide()
@@ -140,8 +171,7 @@ func clear_spikes() -> void:
 
 func defeat() -> void:
 	clear_spikes()
-	if is_instance_valid(line):
-		line.hide()
+	cancel_attack()
 	mode = "down"
 	show.record("取消","击败")
 	show.stage(d.Phase.DEFEATED,1.24,"模拟击败")
@@ -166,8 +196,139 @@ func _sweep(travel: Vector3) -> Dictionary:
 	return result
 
 
+func _ready_to_stun() -> bool:
+	return bumps>=GOAL and roll_time>=MIN_ROLL
+
+
+func _stun() -> void:
+	mode = "stun"
+	show.stage(d.Phase.OPEN,2.86,"晕头转向")
+	d.ring.position = actor.position+UP*.09
+	d.ring.scale = Vector3.ONE*1.89
+
+
+func _contact(a: Vector3, b: Vector3) -> void:
+	# Test the moving ball against the player's upright capsule, including on the arc.
+	var foot: Vector3 = show.run.body.position
+	var lift := UP*.90
+	var centre := Geometry3D.get_closest_point_to_segment(foot+lift,a+lift,b+lift) if not a.is_equal_approx(b) else b+lift
+	var nearest := foot+UP*clampf(centre.y-foot.y,.34,1.43)
+	var radius := 1.12 if rolling else .98
+	var touching: bool = centre.distance_to(nearest)<=radius and show.run.ray(centre,nearest).is_empty()
+	if touching and not overlapping and hits<(MAX_HITS if rolling else 1):
+		if d.grace<=0. and show.run.burst<=0.:
+			hits += 1
+		show.predict("弹球" if rolling else "冲锋",b,false)
+	overlapping = touching
+
+
+func _score(thorn: bool, point: Vector3) -> void:
+	bumps += 2 if thorn and rolling else 1
+	if not thorn:
+		wall_hits += 1
+	wall_lock = not thorn
+	var label := "碎刺" if thorn else "撞岩"
+	show.record(label,str(bumps),point)
+	show.status = label + (" · %d / %d" % [bumps,GOAL] if rolling else " · 眩晕")
+	fx.grains(point+UP*.12,.22,3.5,false,96)
+	show.run.art.splash(fx,point+UP*.26,"ceff78" if thorn else "ffe9a4",3.6)
+	show.run.sound.play_at("crack" if thorn else "thump",point,-1.,14.)
+
+
+func _launch(at: Vector3) -> bool:
+	var top: Vector3 = show.arena.summit(at)
+	if not top.is_finite():
+		return false
+	arc = show.arena.plan_arc(actor.position,top,show.run.body)
+	if arc.is_empty():
+		return false
+	# An ascent is only legal if there is a clear return to the platform.
+	fallback = _landing(top,d.MOUNTAIN)
+	if fallback.is_empty():
+		arc = {}
+		return false
+	mode = "climb"
+	d.lock = top
+	high = {}
+	show.stage(d.Phase.STRIKE,arc.duration,"卷身跃岩")
+	show.record("跃岩","起跳",top)
+	return true
+
+
+func _landing(start: Vector3, goal: Vector3) -> Dictionary:
+	var floor_hit: Dictionary = show.run.ray(goal+UP,goal-UP)
+	if floor_hit.is_empty() or floor_hit.normal.y<.7:
+		return {}
+	return show.arena.plan_arc(start,floor_hit.position,show.run.body)
+
+
+func _return_tell() -> void:
+	var target: Vector3 = show.run.body.position
+	var aim := rng.randf()<.7
+	var offset: Vector3 = (target-d.MOUNTAIN).slide(UP).limit_length(6.25)
+	if not aim:
+		offset = Vector3.RIGHT.rotated(UP,rng.randf_range(0.,TAU))*rng.randf_range(2.,6.)
+	# Try the chosen point, then shorter offsets toward the clear central platform.
+	arc = fallback
+	for scale in [1.,.65,.3]:
+		var candidate := _landing(actor.position,d.MOUNTAIN+offset*scale)
+		if not candidate.is_empty():
+			arc = candidate
+			break
+	d.lock = arc.points[-1]
+	heading = (d.lock-actor.position).slide(UP).normalized()
+	actor.rotation.y = atan2(-heading.x,-heading.z)
+	show.record("回滚", "瞄准" if aim else "场内",d.lock)
+	if rolling:
+		mode = "return"
+		show.stage(d.Phase.STRIKE,arc.duration,"回滚")
+		return
+	mode = "bank"
+	show.stage(d.Phase.STRIKE,.62,"蓄力回滚")
+	mark = show.run.art.circle(fx,d.lock+UP*.09,1.12,"ffad37")
+
+
+func _fly(t: float) -> void:
+	var points: PackedVector3Array = arc.points
+	var index := t*(points.size()-1)
+	var start := actor.position
+	var end := points[floori(index)].lerp(points[ceili(index)],fmod(index,1.))
+	actor.position = end
+	spin -= start.distance_to(end)
+	_contact(start,end)
+	if show.finished or t<1.:
+		return
+	if mode=="climb":
+		if score_on_top:
+			score_on_top = false
+			_score(false,end)
+		show.record("跃岩","触顶")
+		_return_tell()
+		return
+	if rolling:
+		_drop(end,false)
+	elif mark:
+		mark.queue_free()
+		mark = null
+	free_travel = 20.
+	show.record("回滚","落地")
+	fx.grains(end,.5,2.,false,56)
+	if not rolling or _ready_to_stun():
+		_stun()
+	else:
+		mode = "run"
+		show.stage(d.Phase.STRIKE,8.,"疯狂弹球")
+
+
 func _run(dt: float) -> void:
-	var distance := SPEED*dt
+	if rolling and _ready_to_stun():
+		_stun()
+		return
+	if not high.is_empty() and (actor.position-high.position).slide(UP).length()<3.85:
+		if _launch(high.position):
+			score_on_top = true
+			return
+	var distance := (BALL_SPEED if rolling else SPEED)*dt
 	for n in 5:
 		if distance<.0001:
 			break
@@ -178,7 +339,7 @@ func _run(dt: float) -> void:
 		distance -= step_len
 		free_travel += step_len
 		spin -= step_len
-		show.swept(a,actor.position,1.12 if rolling else .98,"弹球" if rolling else "冲锋")
+		_contact(a,actor.position)
 		if show.finished:
 			return
 		if hit.is_empty():
@@ -189,24 +350,22 @@ func _run(dt: float) -> void:
 			hit.spike.node.queue_free()
 			spikes.erase(hit.spike)
 		else:
-			actor.position += hit.normal*.064
-			heading = heading.bounce(hit.normal).normalized()
+			var normal: Vector3 = hit.normal.slide(UP).normalized()
+			actor.position += normal*.064
+			heading = heading.bounce(normal).normalized()
 			if free_travel < .9:
 				continue
 			free_travel = 0.
-		wall_lock = not thorn
-		bumps += 1
-		show.record("碎刺" if thorn else "撞岩",str(bumps),hit.point)
-		show.status = ("碎刺" if thorn else "撞岩") + (" · %d / %d" % [bumps,GOAL] if rolling else " · 眩晕")
-		fx.grains(hit.point+UP*.12,.22,3.5,false,96)
-		show.run.art.splash(fx,hit.point+UP*.26,"ceff78" if thorn else "ffe9a4",3.6)
-		show.run.sound.play_at("crack" if thorn else "thump",hit.point,-1.,14.)
-		if not rolling or bumps>=GOAL:
-			mode = "stun"
-			show.stage(d.Phase.OPEN,2.86,"晕头转向")
-			d.ring.position = actor.position+UP*.09
-			d.ring.scale = Vector3.ONE*1.89
+		_score(thorn,hit.point)
+		if not thorn and not high.is_empty() and _launch(high.position):
 			return
+		if not rolling or _ready_to_stun():
+			_stun()
+			return
+		if not thorn and wall_hits%2==0:
+			var rock := instance_from_id(hit.id) as Node3D
+			if rock and _launch(rock.global_position):
+				return
 	var rel: Vector3 = actor.position-d.MOUNTAIN
 	if rolling:
 		# A gap has no impact. Bank toward an opposite outcrop and roll on.
@@ -219,17 +378,16 @@ func _run(dt: float) -> void:
 			d.clock = 0.
 			show.record("转向","缺口")
 		actor.rotation.y = atan2(-heading.x,-heading.z)
-	elif (legs==1 and not direct and d.clock>.84) or (rel.length()>9.1 and heading.dot(rel)>0.) or d.clock>=d.span:
+	elif (legs==1 and not direct and high.is_empty() and d.clock>.84) or (rel.length()>9.1 and heading.dot(rel)>0.) or d.clock>=d.span:
 		mode = "skid"
-		_drop(actor.position-heading*2.46,false)
-		show.stage(d.Phase.RECOVER,.65,"急停留刺")
+		show.stage(d.Phase.RECOVER,.65,"急停收招")
 		show.run.sound.play_at("thump",actor.position)
 
 
 func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 	var gait = d.gait
-	var moving := mode=="run"
-	var speed := SPEED if moving else approach_speed
+	var moving := mode in ["run","climb","return"]
+	var speed := (BALL_SPEED if rolling else SPEED) if moving else approach_speed
 	gait.step(dt,gait.State.CHASE if speed>.1 else gait.State.IDLE,speed,0.,show.elapsed)
 	var curl := 0.
 	if rolling:
@@ -237,7 +395,13 @@ func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 	var sink := smoothstep(0.,.21,t) if mode in ["stun","down"] else 0.
 	var press := sin(t*PI)*.14 if mode=="tell" else 0.
 	var pitch := spin if moving else lerp_angle(spin,0.,1.-curl)
-	if not rolling:
+	if mode in ["climb","bank","return"]:
+		curl = 1.
+		pitch = spin
+		if mode=="bank":
+			pitch = lerp_angle(spin,0.,smoothstep(0.,.55,t))
+			press = sin(t*PI)*.19
+	elif not rolling:
 		pitch = -.18*press/.14
 	var scale := Vector3(1.+curl*.32,1.+curl*.29-sink*.31-press,1.-curl*.48)
 	var basis := Basis(Vector3.RIGHT,pitch)*Basis.from_scale(scale)
@@ -272,6 +436,8 @@ func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 
 
 func step(dt: float,t: float) -> void:
+	if rolling and mode in ["run","climb","bank","return"]:
+		roll_time += dt
 	dust_delay -= dt
 	if mode in ["run","tell","skid"] and dust_delay<=0.:
 		fx.grains(actor.position-heading*.78+UP*.13,.35,1.67,false,27)
@@ -283,17 +449,28 @@ func step(dt: float,t: float) -> void:
 				heading = actor.position.direction_to(aim)
 				actor.rotation.y = lerp_angle(actor.rotation.y,atan2(-heading.x,-heading.z),minf(1.,dt*8.))
 				d.lock = aim
-			elif not line:
+			elif not locked:
+				# The commit stays at the same moment; only the ground lane is gone.
+				locked = true
+				high = show.arena.support(show.run.body.position)
+				if not high.is_empty():
+					d.lock = high.position
+					heading = (d.lock-actor.position).slide(UP).normalized()
 				show.record("锁定","弹球" if rolling else "冲锋",d.lock)
-				line = fx.lane(actor.position,heading, minf(8.4,actor.position.distance_to(d.lock)+2.),.92,"ffad37")
+				_drop(actor.position,false)
+				hits = 0
+				overlapping = false
 			if t>=1.:
-				line.hide()
-				line.queue_free()
-				line = null
 				legs += 1
 				mode = "run"
 				show.stage(d.Phase.STRIKE,8. if rolling else 1.31,"疯狂弹球" if rolling else "直冲")
 		"run": _run(dt)
+		"climb","return": _fly(t)
+		"bank":
+			if t>=1.:
+				spin = 0.
+				mode = "return"
+				show.stage(d.Phase.STRIKE,arc.duration,"回滚")
 		"skid":
 			actor.rotation.y += dt*3.2*(1.-t)
 			if t>=1.:

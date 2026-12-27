@@ -39,14 +39,14 @@ func _run() -> void:
 	await _frames(65)
 	await photo("source",Vector3(16.49,3.69,-17.15),Vector3(16.92,2.02,-20.96))
 	await _frames(44)
-	scene.trails.time = 55.
+	scene.trails.time = 275.
 	await _frames(24)
 	print("FLOW rain ",stream.surface(point)," wet current ",stream.current(point))
 	_require(stream.surface(point)>dry+.04 and stream.current(point).z>along.z,"rain changes depth and drift")
 	scene.trails.time = 2.
 	await photo("falls",Vector3(-30.4,3.39,15.6),Vector3(-30.4,4.89,2.3))
 	await _frames(69)
-	scene.trails.time = 126.
+	scene.trails.time = 650.
 	await photo("night_falls",Vector3(-30.4,3.39,15.6),Vector3(-30.4,4.89,2.3))
 	await _frames(60)
 	scene.trails.time = 2.

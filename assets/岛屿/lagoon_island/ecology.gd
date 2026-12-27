@@ -302,7 +302,13 @@ func collect(site: Site = null, picked: MeshInstance3D = null) -> bool:
 	var removed: MeshInstance3D = picked if picked!=null else target.fruits.back()
 	if not is_instance_valid(removed) or removed.is_queued_for_deletion() or not target.fruits.has(removed):
 		return false
-	if not receive(target.item):
+	if journey and target.special:
+		if not journey.bag.insert_item(target.item):
+			return false
+		_mark_collected(target)
+		journey.bag.sync()
+		flash = .45
+	elif not receive(target.item):
 		return false
 	target.fruits.erase(removed)
 	removed.queue_free()
@@ -315,11 +321,21 @@ func collect(site: Site = null, picked: MeshInstance3D = null) -> bool:
 	return true
 
 
+func _mark_collected(site: Site) -> void:
+	var trails = journey.map.trails
+	if site == trails.shell:
+		journey.state.shell_day = trails.day
+	elif site == trails.cache:
+		journey.state.cache_day = trails.day
+
+
 func knock_fruit(site: Site, fruit: MeshInstance3D) -> Vector3:
 	if site == null or fruit == null or not is_instance_valid(fruit) or not site.fruits.has(fruit):
 		return Vector3.INF
 	var pos := fruit.global_position
 	site.fruits.erase(fruit)
+	if journey and site.special:
+		_mark_collected(site)
 	fruit.queue_free()
 	if site.fruits.is_empty():
 		if site.loose:

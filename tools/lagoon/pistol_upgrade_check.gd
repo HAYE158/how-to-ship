@@ -5,7 +5,7 @@ extends "res://tools/lagoon/island_check.gd"
 ## 3. Camera recoil punch + spring return
 ## 4. RMB mild ADS zoom & spread tightening
 ## 5. 12-round mag, auto-reload, slot-switch reload cancel, smart R (Tide Charm vs Reload) + barrel glow
-## 6. Weakpoint crit hits (Crab & Shark) & Crab armored shell deflection
+## 6. Weakpoint crit hits (Crab & Shark) & reduced crab damage outside OPEN
 ## 7. Environment interactions: shooting tree/palm/shrub fruits knocks them down into pickable physical drops,
 ##    shooting ground drops kicks them, shooting campfire sparks, shooting water splashes.
 
@@ -14,7 +14,7 @@ func _run() -> void:
 	await _boot()
 	await _test_ads_recoil_mag_reload_and_tide()
 	await _test_environment_fruit_and_prop_shots()
-	await _test_boss_cadence_crits_and_armor()
+	await _test_boss_cadence_and_crits()
 	if is_instance_valid(scene):
 		scene.queue_free()
 		await _frames(6)
@@ -93,8 +93,16 @@ func _test_ads_recoil_mag_reload_and_tide() -> void:
 	await _frames(4)
 	game.island_event.disconnect(listener)
 	_require(shots_while_reloading == 0, "cannot fire while reloading")
+	# The smith can unlock the charm while the last battle left the mag empty.
+	game.tide_ready = 0.
+	await _key(KEY_R)
+	_require(sa.mag==0 and sa.is_reloading() and game.tide_charge<=0. and game.tide_ready<=0.,
+		"empty magazine takes priority over a ready tide charm")
 	await _frames(100)
 	_require(not sa.is_reloading() and sa.mag == 12, "auto-reload completes and restores 12 rounds")
+	await _key(KEY_R)
+	_require(game.tide_charge>0. and game.tide_ready>7., "tide charm activates after reload")
+	game.tide_charge = 0.
 
 
 func _test_environment_fruit_and_prop_shots() -> void:
@@ -186,13 +194,13 @@ func _test_environment_fruit_and_prop_shots() -> void:
 	_require(fire_hits.size() >= 2 and not fire_hits.back().contact and fire_hits.back().end.y < 0.3, "shooting open water splashes water surface with contact=false")
 
 
-func _test_boss_cadence_crits_and_armor() -> void:
-	# Crab Boss: armored deflection outside OPEN, weakpoint crit & zero bullet swallowing in OPEN!
+func _test_boss_cadence_and_crits() -> void:
+	# Crab Boss: reduced damage outside OPEN, weakpoint crit & zero bullet swallowing in OPEN!
 	game.op.apply("op_crab")
 	await _frames(6)
 	game.tides.call_seal(Vector3(28.5, 0.07, 15.3))
 	for i in 720:
-		if game.duel.kind == 1:
+		if game.duel.kind == 1 and not game.tides.passage:
 			break
 		await physics_frame
 	_require(game.duel.kind == 1, "crab boss ready for pistol cadence and crit check")
@@ -201,7 +209,7 @@ func _test_boss_cadence_crits_and_armor() -> void:
 	var pistol_slot: int = game.bag.slots.find(Items.Id.PISTOL)
 	await _slot(pistol_slot)
 
-	# Armored shell hit outside OPEN (TRACK phase): deals 0 dmg, sets armored deflection & ricochet crosshair.
+	# A tracking crab still takes a body hit, with the normal hit marker.
 	duel._next(duel.Phase.TRACK, 2.0, "逼近")
 	await _frames(4)
 	_require(not sa.crosshair.boss_open_ring, "crosshair open ring hidden outside OPEN")
@@ -209,7 +217,7 @@ func _test_boss_cadence_crits_and_armor() -> void:
 	await _aim(duel.actor.position + Vector3.UP * 1.06)
 	await _bite()
 	await _frames(3)
-	_require(is_equal_approx(duel.hp, hp_track) and duel.last_hit_armored and sa.crosshair.ricochet_timer > 0.0, "armored crab hit deflects with ricochet feedback")
+	_require(is_equal_approx(hp_track-duel.hp,4.205) and sa.crosshair.hit_timer>0. and sa.crosshair.ricochet_timer<=0., "tracking crab takes reduced pistol damage with hit marker")
 
 	# OPEN phase: unified crosshair shows open ring, weakpoint shot crits, rapid 0.24s shots never swallowed!
 	duel._next(duel.Phase.OPEN, 3.0, "破绽")
@@ -222,7 +230,7 @@ func _test_boss_cadence_crits_and_armor() -> void:
 	await _bite()
 	await _frames(3)
 	var crit_dmg: float = hp_before - duel.hp
-	_require(duel.last_hit_crit and sa.crosshair.hit_headshot and crit_dmg > 13.5, "crab OPEN weakpoint hit crits with golden crosshair")
+	_require(duel.last_hit_crit and sa.crosshair.hit_headshot and is_equal_approx(crit_dmg,9.28), "crab OPEN weakpoint hit crits with golden crosshair")
 
 	# Rapid 3 shots spaced 15 physics frames (~0.25s, faster than old 0.34s lock!) -> ALL 3 must register!
 	var rapid_hits := 0
@@ -241,7 +249,7 @@ func _test_boss_cadence_crits_and_armor() -> void:
 	# Three-Headed Shark: hitting active head snout weakpoint triggers crit!
 	game.op.apply("op_shark")
 	await _frames(6)
-	game._begin(2)
+	_require(game.duel.kind==2,"auto encounter before weakpoint test")
 	duel = game.duel
 	duel._next(duel.Phase.OPEN, 3.0, "破绽")
 	duel.active_head = 1

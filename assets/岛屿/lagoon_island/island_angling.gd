@@ -157,10 +157,6 @@ func _impact() -> void:
 			foam = run.claw.boil(self,wet_point)
 			run.sound.play_at("splash_small",wet_point)
 		moon = false
-	elif deep and not moon and bait==0 and run._deep() and run.data.rod and not run.data.pass:
-		reset()
-		run._begin(2)
-		return
 	clock = 0.
 	phase = Phase.WAITING
 	bite_delay = rng.randf_range(1.02,1.46)
@@ -186,8 +182,8 @@ func _bite() -> void:
 		var rolled := rng.randf()
 		var tier := 0 if rolled<.4 else (1 if rolled<.7 else (2 if rolled<.89 else 3))
 		catch_id = FISH[maxi(tier,Rules.guaranteed_tier(bait)-1)]+(4 if deep else 0)
-		if Rules.consume_on_bite(bait,rng):
-			run.bag.bait.consume(run.bag.bait.active)
+		if (Items.is_edible(bait) and not Items.is_bait(bait)) or Rules.consume_on_bite(bait,rng):
+			run.bag.consume_bait()
 			run.bag.sync()
 	run.tone(868,.32)
 	run.art.splash(self,pos,"a9ffff",2.5)
@@ -246,13 +242,15 @@ func _land(expected: int) -> void:
 	phase = Phase.IDLE
 	var p: Vector3 = run.safe_ground(1.8) if seal_slot<0 else Vector3.INF
 	if seal_slot>=0:
+		# A successful summon equips the combat weapon and resets this cast immediately.
+		var reserved_slot := seal_slot
 		if not _seal_valid() or run.state.write_locked:
 			run.notice("收竿未结算 · 保留潮汐之印")
 		elif cave_cast:
 			if not run.bag.catch_claw(seal_slot):
 				run.notice("无法安放或保存蟹钳 · 已保留潮汐之印")
 		elif run.tides.call_seal(wet_point):
-			run.bag.bait.consume(seal_slot)
+			run.bag.bait.consume(reserved_slot)
 			run.bag.sync()
 		else:
 			run.notice("未能引潮 · 已保留潮汐之印")
@@ -267,6 +265,7 @@ func _land(expected: int) -> void:
 			run.data.caught += 1
 			if moon:
 				run.skiff.caught_day = run.skiff.day
+				run.state.moonfin_day = run.skiff.day
 			run.state.commit()
 		else:
 			run.notice("没有落脚处，渔获回到了水里")

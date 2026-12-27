@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="492" viewBox="0 0 940 492">
+  <title>翻海复印：三道落水区与两条可站立的环间空地（提案）</title>
+  <rect width="940" height="492" rx="18" fill="#102936"/>
+  <g font-family="Microsoft YaHei, sans-serif" fill="#f5faf9">
+    <g transform="translate(243 246)">
+      <circle r="213" fill="#254452"/>
+      <g fill="none" stroke="#59cfe2" stroke-width="28.8">
+        <circle r="54"/><circle r="126"/><circle r="198"/>
+      </g>
+      <g fill="none" stroke="#fbefbb" stroke-width="1.5" stroke-dasharray="4 5">
+        <circle r="90"/><circle r="162"/>
+      </g>
+      <path d="M-7 0H7M0 -7V7" stroke="#ffffff" stroke-width="2"/>
+      <g fill="#ffcd62" stroke="#fff7da" stroke-width="2">
+        <circle cx="90" r="6.3"/><circle cx="162" r="6.3"/>
+      </g>
+      <g font-size="17" font-weight="bold" text-anchor="middle" fill="#102936">
+        <text y="-48">内环</text><text y="-120">中环</text><text y="-192">外环</text>
+      </g>
+    </g>
+    <g transform="translate(485 71)">
+      <text font-size="16" fill="#a7c6d4">工单 15　/　岸战俯视图　/　待试玩</text>
+      <text y="48" font-size="31" font-weight="bold">三环同落，站进环间</text>
+      <text y="86" font-size="18" fill="#b6d8e1">沿半径走近或退远，两条空地都能躲。</text>
+      <path d="M0 109H411" stroke="#476374"/>
+      <path d="M0 145H32" stroke="#59cfe2" stroke-width="14"/>
+      <text x="48" y="151" font-size="18">落水区　半径 3 / 7 / 11 米，宽 1.6 米</text>
+      <path d="M0 190H32" stroke="#fbefbb" stroke-width="2" stroke-dasharray="4 4"/>
+      <text x="48" y="196" font-size="18">空地中线　距圆心 5 米或 9 米</text>
+      <circle cx="16" cy="235" r="6.3" fill="#ffcd62" stroke="#fff7da" stroke-width="2"/>
+      <text x="48" y="241" font-size="18">两个可选站位，示意角色占地</text>
+      <path d="M0 270H411" stroke="#476374"/>
+      <text y="312" font-size="20" font-weight="bold" fill="#ffda86">地面起珠 → 汇成三环 → 同拍砸下</text>
+      <text y="351" font-size="16" fill="#b6d8e1">十字为落印圆心。图中省略了将军和地形。</text>
+    </g>
+  </g>
+</svg>

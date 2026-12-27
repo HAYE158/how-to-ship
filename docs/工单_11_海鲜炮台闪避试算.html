@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工单 11 · 海鲜炮台闪避试算</title>
+<style>
+  :root{color-scheme:light dark;--background:Canvas;--foreground:CanvasText;--viz-series-1:light-dark(#156bb2,#80c7ff);--viz-series-2:light-dark(#bb5611,#ffb37b)}
+  body{margin:0 auto;padding:clamp(12px,3vw,28px);max-width:710px;line-height:1.55;background:var(--background);color:var(--foreground);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+  .tabular-nums{font-variant-numeric:tabular-nums}
+  .text-small,footer,header{font-size:13px}
+  header,footer,.text-muted{color:color-mix(in srgb,var(--foreground) 72%,var(--background))}
+  header{margin-bottom:16px}
+  footer{border-top:1px solid color-mix(in srgb,var(--foreground) 20%,transparent);margin-top:18px;padding-top:14px}
+  input[type=range]{width:100%;margin:0;height:42px;accent-color:var(--viz-series-1)}
+  .sr-only{width:1px;height:1px;position:absolute;overflow:hidden;clip-path:inset(50%)}
+</style>
+<header>工单 11　/　钳将军 · 海鲜炮台　/　两阶段均采用 0.15 秒间隔</header>
+<main>
+<div id="fish-dodge-11" lang="zh-CN">
+  <style>
+    #fish-dodge-11{--safe:var(--viz-series-1);--hit:var(--viz-series-2);display:grid;gap:14px;color:var(--foreground)}
+    #fish-dodge-11 .cap h3{padding-inline-end:66px}
+    #fish-dodge-11 .cap h3{font-size:1.08em;font-weight:600;margin:0 0 3px}
+    #fish-dodge-11 .key{display:flex;gap:5px 16px;flex-wrap:wrap;align-items:center}
+    #fish-dodge-11 .key span{display:flex;align-items:center;gap:6px}
+    #fish-dodge-11 .key i{font-style:normal}
+    #fish-dodge-11 .sw{display:inline-block;background:color-mix(in srgb,var(--safe) 24%,transparent);width:22px;height:12px;border-radius:3px}
+    #fish-dodge-11 .pass,#fish-dodge-11 .impact{font-size:14px;font-weight:600}
+    #fish-dodge-11 .pass{color:var(--safe)}
+    #fish-dodge-11 .impact{color:var(--hit)}
+    #fish-dodge-11 .labelrow{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 8px}
+    #fish-dodge-11 .plot{margin:0 18px;display:grid;gap:13px}
+    #fish-dodge-11 .lane{position:relative;height:32px;background:color-mix(in srgb,var(--foreground) 5%,transparent);border-radius:6px;margin-top:6px}
+    #fish-dodge-11 .slot{position:absolute;inset-block:0;left:0;background:color-mix(in srgb,var(--safe) 20%,transparent);border-radius:6px 0 0 6px}
+    #fish-dodge-11 .tick{height:100%;width:1px;background:color-mix(in srgb,var(--foreground) 12%,transparent);position:absolute}
+    #fish-dodge-11 .mark{width:23px;height:23px;display:grid;place-items:center;position:absolute;top:50%;transform:translate(-50%,-50%);font-size:12px;font-weight:600}
+    #fish-dodge-11 .ok{border-radius:50%;background:color-mix(in srgb,var(--safe) 84%,var(--foreground));color:var(--background)}
+    #fish-dodge-11 .ouch{background:color-mix(in srgb,var(--hit) 77%,var(--foreground));color:var(--background);border-radius:4px;transform:translate(-50%,-50%) rotate(45deg);width:20px;height:20px}
+    #fish-dodge-11 .ouch span{transform:rotate(-45deg)}
+    #fish-dodge-11 .times{display:flex;position:relative;height:18px;margin-top:-8px}
+    #fish-dodge-11 .times span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+    #fish-dodge-11 .cost{font-size:13px}
+    #fish-dodge-11 .section-title{font-weight:500;font-size:14px}
+    #fish-dodge-11 .remainder{font-size:13px}
+    #fish-dodge-11 .key b{font-weight:500}
+  </style>
+  <div class="cap">
+    <h3>三连发与闪避时机</h3>
+    <div class="text-small text-muted">同一路径 · 站位固定 · 仅计 0.49 秒闪避保护</div>
+  </div>
+  <div>
+    <div class="labelrow">
+      <label for="fd-advance">首波到达前多久闪避</label>
+      <output class="tabular-nums" for="fd-advance" id="fd-value">0.12 秒</output>
+    </div>
+    <input class="form-range" type="range" id="fd-advance" min="0" max="50" step="1" value="12">
+    <div class="key text-small">
+      <span><i class="sw"></i><b class="tabular-nums" id="fd-left"></b></span>
+      <span><i class="pass" aria-hidden="true">●</i>躲过</span>
+      <span><i class="impact" aria-hidden="true">◆</i>受伤</span>
+    </div>
+  </div>
+  <div class="plot tabular-nums" aria-label="每波到达时间和预计扣血">
+    <div data-step="15"></div>
+    <div data-step="20"></div>
+    <div data-step="30"></div>
+    <div class="times text-small text-muted" aria-hidden="true">
+      <span style="left:0">0</span><span style="left:25%">0.15</span><span style="left:50%">0.30</span><span style="left:75%">0.45</span><span style="left:100%">0.60</span>
+    </div>
+  </div>
+  <div style="text-align:center;margin-top:-9px" class="text-muted text-small">首波到达后的时间（秒）</div>
+  <div class="sr-only" aria-live="polite" id="fd-status"></div>
+  <script>
+    (()=>{
+      const base=document.getElementById('fish-dodge-11');
+      const slide=base.querySelector('#fd-advance'),val=base.querySelector('#fd-value'),left=base.querySelector('#fd-left'),status=base.querySelector('#fd-status');
+      const sec=q=>(q/100).toFixed(2)+' 秒';
+      function node(host,kind,cl,txt){
+        const n=document.createElement(kind);n.className=cl;if(txt)n.textContent=txt;host.appendChild(n);return n;
+      }
+      const rows=Array.from(base.querySelectorAll('[data-step]'),row=>{
+        const step=Number(row.dataset.step);
+        const heading=node(row,'div','labelrow');
+        node(heading,'span','section-title',(step===15?'定案 ':'对照 ')+sec(step));
+        const cost=node(heading,'span','cost');
+        const lane=node(row,'div','lane');
+        lane.setAttribute('aria-hidden','true');
+        const slot=node(lane,'div','slot');
+        [25,50,75].forEach(p=>node(lane,'i','tick').style.left=p+'%');
+        const marks=[0,1,2].map(i=>{
+          const m=node(lane,'div','mark');
+          node(m,'span','',String(i+1));m.style.left=(i*step/60*100)+'%';return m;
+        });
+        return {step,marks,slot,cost};
+      });
+      function draw(){
+        const advance=slide.valueAsNumber,remain=Math.max(0,49-advance);
+        val.textContent=sec(advance);slide.setAttribute('aria-valuetext',sec(advance));
+        left.textContent='首波时保护剩 '+sec(remain);
+        const messages=[];
+        for(const r of rows){
+          r.slot.style.width=(remain/60*100)+'%';
+          let loss=0;
+          r.marks.forEach((m,i)=>{
+            const caught=i*r.step>=remain;
+            if(caught)loss++;
+            m.className='mark '+(caught?'ouch':'ok');
+          });
+          r.cost.textContent=loss===0?'两阶段均无伤':'一阶段 −'+loss*5+' 点 · 二阶段 −'+loss*8+' 点';
+          messages.push('间隔 '+sec(r.step)+'，'+r.cost.textContent);
+        }
+        status.textContent=left.textContent+'。'+messages.join('。');
+      }
+      slide.addEventListener('input',draw);
+      draw();
+    })();
+  </script>
+</div>
+
+</main>
+<footer>圆点和菱形内的数字代表波次。每波最多扣一次血，一阶段 5 点，二阶段 8 点。三波在起势后第 0.75、0.90、1.05 秒发出。拖动滑块可查看闪避时机对伤害的影响。0.20 秒和 0.30 秒两组仅供对照。图中按固定站位试算闪避和扣血，忽略位移、遮挡和减伤。实战中每波命中都触发一次击退，玩家可能因此离开下一波的弹道。实际效果待试玩确认。</footer>
+</html>

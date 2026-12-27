@@ -158,7 +158,7 @@ func _batch(mesh: Mesh, key: String, category: String, cell: Vector2i, items: Ar
 	item.multimesh = mm
 	if key in ["WildHedge","BerryHedge"]:
 		var hedge := shared.duplicate() as ShaderMaterial
-		hedge.set_shader_parameter("is_hedge",true)
+		hedge.shader = load(DEST + "hedge.gdshader")
 		item.material_override = hedge
 	item.extra_cull_margin = 0.6
 	if key in ["WalkDetails","SignalPoles","RidgeRibbon","FireflyReef","SightLine","RainPath"]:

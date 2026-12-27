@@ -50,8 +50,14 @@ function Invoke-LagoonCheck {
         ($Name -eq 'survival' -and $report -notmatch 'SURVIVAL-CHECK PASS') -or
         ($Name -eq 'boat_op' -and $report -notmatch 'BOAT-OP-CHECK PASS') -or
         ($Name -eq 'boss_rework' -and $report -notmatch 'BOSS-REWORK-CHECK PASS') -or
+        ($Name -eq 'summit' -and $report -notmatch 'SUMMIT-CHECK PASS') -or
+        ($Name -eq 'remaining' -and $report -notmatch 'REMAINING-CHECK PASS') -or
+        ($Name -eq 'day_cycle' -and $report -notmatch 'DAY-CYCLE-CHECK PASS') -or
+        ($Name -eq 'boss_duels' -and $report -notmatch 'BOSS-DUELS-CHECK PASS') -or
+        ($Name -eq 'crab_pace' -and $report -notmatch 'CRAB-PACE-CHECK PASS') -or
         ($Name -eq 'boss_moves' -and $report -notmatch 'BOSS-MOVES-CHECK PASS') -or
         ($Name -eq 'crab_lifecycle' -and $report -notmatch 'CRAB-LIFECYCLE-CHECK PASS') -or
+        ($Name -eq 'disengage' -and $report -notmatch 'DISENGAGE-CHECK PASS') -or
         ($Name -eq 'save_system' -and $report -notmatch 'SAVE-SYSTEM-CHECK PASS') -or
         ($Name -eq 'pistol_upgrade' -and $report -notmatch 'PISTOL-UPGRADE-CHECK PASS') -or
         ($Name -eq 'vitals' -and $report -notmatch 'VITALS-CHECK PASS') -or
@@ -90,8 +96,14 @@ Invoke-LagoonCheck -Name "view" -Options @("--headless", "--fixed-fps", "180", "
 Invoke-LagoonCheck -Name "survival" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "7200", "--script", "res://tools/lagoon/survival_check.gd", "--", "--op", "--water-lab")
 Invoke-LagoonCheck -Name "boat_op" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boat_op_check.gd")
 Invoke-LagoonCheck -Name "boss_rework" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/boss_rework_check.gd")
-Invoke-LagoonCheck -Name "boss_moves" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/boss_moves_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "summit" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/summit_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "remaining" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/remaining_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "day_cycle" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/day_cycle_check.gd", "--", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "boss_duels" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "39000", "--script", "res://tools/lagoon/boss_duels_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "crab_pace" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "2400", "--script", "res://tools/lagoon/crab_pace_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "boss_moves" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "22000", "--script", "res://tools/lagoon/boss_moves_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
 Invoke-LagoonCheck -Name "crab_lifecycle" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/crab_lifecycle_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
+Invoke-LagoonCheck -Name "disengage" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/disengage_check.gd", "--", "--op", "--combat-lab", "--verify-offscreen", "--verify-720p")
 Invoke-LagoonCheck -Name "claw" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "3000", "--script", "res://tools/lagoon/claw_check.gd", "--", "--op", "--claw-lab")
 Invoke-LagoonCheck -Name "boss_preview" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "5000", "--script", "res://tools/lagoon/boss_preview_check.gd", "--", "--op", "--boss-lab")
 Invoke-LagoonCheck -Name "boss_contact" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boss_contact_check.gd")

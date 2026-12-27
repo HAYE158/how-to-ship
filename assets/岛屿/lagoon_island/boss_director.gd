@@ -80,10 +80,12 @@ func channel() -> StringName:
 	return &"boss_preview"
 
 
-func record(event: String, detail: String, at := Vector3.INF) -> void:
+func record(event: String, detail: String, at := Vector3.INF, wave := 0) -> void:
 	var item := {"encounter":get_instance_id(), "move":move_id, "take":take, "segment":segment,
 		"at":elapsed, "event":event, "detail":detail, "position":duel.actor.position if not at.is_finite() else at,
 		"lock":duel.lock, "heading":-duel.actor.basis.z.normalized()}
+	if wave:
+		item["wave"] = wave
 	if channel()==&"boss_combat":
 		item.merge({"phase":duel.phase,"duration":duel.span,"time":duel.clock,
 			"boss_hp":duel.hp,"player_hp":run.life.health})
@@ -93,7 +95,7 @@ func record(event: String, detail: String, at := Vector3.INF) -> void:
 	run.island_event.emit(channel(),item)
 
 
-func predict(_tag: String, _at: Vector3, _once := true) -> void:
+func predict(_tag: String, _at: Vector3, _once := true, _wave := 0) -> void:
 	pass
 
 
@@ -101,11 +103,11 @@ func route_point(a: Vector3, b: Vector3, t: float) -> Vector3:
 	return a.lerp(b,t)
 
 
-func swept(a: Vector3, b: Vector3, width: float, tag: String) -> void:
+func swept(a: Vector3, b: Vector3, width: float, tag: String, wave := 0) -> void:
 	var foot: Vector3 = run.body.position
 	var closest := Geometry3D.get_closest_point_to_segment(foot+Vector3.UP*.78,a,b) if not a.is_equal_approx(b) else b
 	if absf(foot.y-b.y) < 2.1 and duel._dist_point_to_segment_xz(foot,a,b) <= width and run.ray(closest+Vector3.UP*.49,foot+Vector3.UP*.74).is_empty():
-		predict(tag,b)
+		predict(tag,b,true,wave)
 
 
 func in_disc(at: Vector3, r: float, foot: Vector3) -> bool:

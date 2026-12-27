@@ -85,7 +85,7 @@ func _run() -> void:
 	await _frames(6)
 	game.tides.call_seal(Vector3(28.5, 0.07, 15.3))
 	for i in 720:
-		if game.duel.kind == 1:
+		if game.duel.kind == 1 and not game.tides.passage:
 			break
 		await physics_frame
 	duel = game.duel

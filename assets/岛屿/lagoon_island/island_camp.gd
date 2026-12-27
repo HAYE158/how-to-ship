@@ -63,7 +63,10 @@ func setup(host) -> void:
 	for batch in run.map.get_node("Island").get_children():
 		if batch.name.begins_with("WildHedge_") or batch.name.begins_with("BerryHedge_"):
 			if not hedge_shader:
-				hedge_shader = batch.material_override.duplicate() as ShaderMaterial
+				# Older lagoon.scn batches still reference the general island shader.
+				hedge_shader = ShaderMaterial.new()
+				hedge_shader.shader = preload("hedge.gdshader")
+				hedge_shader.set_shader_parameter("grain",batch.material_override.get_shader_parameter("grain"))
 			batch.material_override = hedge_shader
 	pole = display(self,I.ROD,Vector3(41.49,1.79,-6.12),1.97)
 	pole.rotation.z = -.2
@@ -96,6 +99,7 @@ func setup(host) -> void:
 	spot(post,"build","营地地基",Vector3.UP*.9)
 	spot(run.key_model,"key","营地钥匙",Vector3.ZERO,3.23)
 	spot(run.token,"proof","首胜印记")
+	_gate_posts()
 	_furnish()
 	cooking.setup(run, self)
 	# Only accept downward contacts on canopy surfaces so undergrowth stays walkable.
@@ -126,6 +130,28 @@ func setup(host) -> void:
 					entry.visual = part
 					break
 	refresh()
+
+
+# Both garlands are baked into the same Rigging mesh. Only the uprights are solid.
+func _gate_posts() -> void:
+	var rig := run.map.get_node("Island/Rigging") as MeshInstance3D
+	var vertices := rig.mesh.get_faces()
+	for base in [Vector3(27.,0.,-11.35),Vector3(35.,0.,-11.6),Vector3(49.,0.,5.95),Vector3(53.,0.,8.1)]:
+		var points := PackedVector3Array()
+		for v in vertices:
+			if (v-base).slide(Vector3.UP).length()<=.106:
+				points.append(v-base)
+		if points.is_empty():
+			continue
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = points
+		var shape := CollisionShape3D.new()
+		shape.shape = hull
+		var upright := StaticBody3D.new()
+		upright.name = "GatePost%d"%int(base.x)
+		upright.add_child(shape)
+		add_child(upright)
+		upright.global_transform = rig.global_transform.translated_local(base)
 
 
 # Created once with the furniture. Only the physical surfaces block walking
@@ -269,35 +295,46 @@ func _furnish() -> void:
 
 func _steps() -> void:
 	# Shelf fungi provide a climb up the first branch without filling the trunk corridor.
+	var hull := ConvexPolygonShape3D.new()
 	for i in 6:
 		var a := i*1.1
 		var point := Vector3(28.3,3.81+1.04*i,-28.7)+Vector3(cos(a),0,sin(a))*1.34
-		if i==5:
+		if i==4:
+			# Clear the lower crown (8.22 m) so the cap actually supports the player.
+			point.y += .23
+		elif i==5:
 			point = Vector3(23.52,10.74,-27.32)
 		var shelf := StaticBody3D.new()
-		shelf.collision_layer = CROWN_LAYER
+		shelf.name = "Mushroom%d" % (i+1)
+		shelf.collision_layer = 1
 		add_child(shelf)
 		shelf.position = point
 		var trunk := Vector3(28.3,point.y-.68,-28.7) if i<5 else Vector3(21.37,9.37,-28.91)
 		var branch := point-Vector3.UP*.21-trunk
 		var stem: Node3D = art.shape(self,trunk+branch*.5,Vector3(.31,branch.length()+.12,.31),"784428",3)
 		stem.quaternion = Quaternion(Vector3.UP,branch.normalized())
+		# One convex cap follows the three visible lobes, including the underside.
+		# The freckles are decorative. Only tree crowns use the one-way landing ray.
+		var layers := [
+			art.shape(shelf,Vector3.DOWN*.06,Vector3(1.72,.31,1.72),"e4a555"),
+			art.shape(shelf,Vector3.DOWN*.137,Vector3(1.58,.22,1.58),"ffe6b1"),
+			art.shape(shelf,Vector3.UP*.034,Vector3(1.39,.14,1.39),"af6032"),
+		]
+		if i==0:
+			var points := PackedVector3Array()
+			for layer: MeshInstance3D in layers:
+				points.append_array(layer.transform * layer.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])
+			hull.points = points
 		var shape := CollisionShape3D.new()
-		var disk := CylinderShape3D.new()
-		disk.radius = .83
-		disk.height = .14
-		shape.shape = disk
+		shape.shape = hull
 		shelf.add_child(shape)
-		art.shape(shelf,Vector3.DOWN*.06,Vector3(1.72,.31,1.72),"e4a555")
-		art.shape(shelf,Vector3.DOWN*.137,Vector3(1.58,.22,1.58),"ffe6b1")
-		art.shape(shelf,Vector3.UP*.034,Vector3(1.39,.14,1.39),"af6032")
 		for j in 7:
 			art.shape(shelf,Vector3(cos(j*2.4)*.51,.089,sin(j*2.4)*.49),Vector3(.16,.034,.126),"f8c780")
 
 
 func land_on_crown(body: CharacterBody3D, previous_y: float) -> void:
 	on_crown = false
-	if body.velocity.y>0. or body.position.y<2.:
+	if body.is_on_floor() or body.velocity.y>0. or body.position.y<2.:
 		return
 	var p := body.position
 	var query := PhysicsRayQueryParameters3D.create(Vector3(p.x,previous_y+.061,p.z),p-Vector3.UP*.048,CROWN_LAYER)

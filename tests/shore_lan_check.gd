@@ -848,13 +848,13 @@ func _check_camp_shop_and_boss() -> void:
 	await _meet(&"surfboard_rejected")
 	if not _host:
 		_coast._send_camp_buy(&"field_knife")
-	await _until("T-40 LAN guest buys field_knife (20 -> 10 pts)", func():
-		return (_points() == 10 and _items(_guest_id).has(Item.FIELD_KNIFE)))
+	await _until("T-40 LAN guest buys field_knife (20 -> 8 pts)", func():
+		return (_points() == 8 and _items(_guest_id).has(Item.FIELD_KNIFE)))
 	if not _host:
 		_coast._send_camp_buy(&"field_knife")
 		_coast._send_camp_buy(&"field_knife")
 	await _pause(0.2)
-	_check(_points() == 10 and _items(_guest_id).count(Item.FIELD_KNIFE) == 1,
+	_check(_points() == 8 and _items(_guest_id).count(Item.FIELD_KNIFE) == 1,
 			"T-40 LAN double purchase blocked without extra deduction")
 	await _meet(&"shop_checked")
 

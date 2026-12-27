@@ -361,10 +361,10 @@ func _fishing(delta: float) -> void:
 	rod.show()
 
 
-func update(delta: float, clock: float, dark: float, today: int) -> void:
+func update(delta: float, clock: float, is_night: bool, today: int) -> void:
 	elapsed += delta
 	day = today
-	night = dark>.65
+	night = is_night
 	if not night:
 		found = false
 		trail = 0.

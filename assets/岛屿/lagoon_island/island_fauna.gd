@@ -7,6 +7,7 @@ const Features := preload("island_features.gd")
 ## Test values, pending playtest.
 const AGGRESSIVE := [Item.FOX_MEAT,Item.BADGER_MEAT]
 var elites := preload("island_elites.gd").new()
+const BADGER_MELEE := {Item.FIELD_KNIFE:22,Item.WOODEN_STICK:18,Item.BASEBALL_BAT:30}
 const CONTACT_RADIUS := .85
 const CONTACT_HEIGHT := .9
 const CONTACT_DAMAGE := 5.
@@ -355,10 +356,25 @@ func take() -> void:
 	selected = {}
 
 
-func tag_animal(index: int) -> void:
+func _mark_landing(site: Site) -> void:
+	if not elites.keys.has(site):
+		super._mark_landing(site)
+
+
+func tag_animal(index: int, ranged := false) -> void:
 	var site := _sites[index]
-	damage(index,1 if elites.keys.has(site) else (6 if site.item==Item.FOX_MEAT else 10),1)
+	if elites.keys.has(site):
+		var power: int = roundi(host.sidearm.config.base_damage) if ranged else BADGER_MELEE.get(host.bag.held(),0)
+		strike_animal(index,power,ranged)
+	else:
+		damage(index,6 if site.item==Item.FOX_MEAT else 10,1)
 	_visuals()
+
+
+func strike_animal(index: int, amount: int, ranged: bool) -> void:
+	var site := _sites[index]
+	if damage(index,amount,1) and ranged and site.health>0 and elites.keys.has(site):
+		elites.counter(site)
 
 
 func damage(index: int, amount: int, attacker := 0) -> bool:

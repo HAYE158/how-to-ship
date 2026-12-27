@@ -55,7 +55,7 @@ func begin(host, exiting: bool) -> void:
 		player.mode = "falling" if here.y>ground.y+.2 else "rest"
 		if player.mode=="rest":
 			actor.position = ground
-		player.dawn()
+		player.disengage(tide.stage==tide.Stage.RETURNING)
 	else:
 		player.begin_move(move_id)
 		if not player.paid:
@@ -113,6 +113,7 @@ func tick(dt: float) -> void:
 	elapsed += dt
 	clock += dt
 	cues.tick(dt)
+	player.tick_ghost(dt)
 	player.step(dt,clampf(clock/span,0.,1.))
 
 
@@ -122,5 +123,6 @@ func finish() -> void:
 
 func close() -> void:
 	stop_impact()
+	player.release()
 	hide()
 	queue_free()

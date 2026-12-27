@@ -286,6 +286,51 @@ func exercise_combat() -> void:
 	check(b.claws.is_empty() and b.claw_rack.is_empty() and g.state.path=="","clean preset change")
 
 
+func exercise_patrol(spray: bool) -> void:
+	g.op.apply("op_live_night")
+	b.slots[3] = 0
+	b.bait.add(I.TIDE_SEAL)
+	b.bait.active = b.bait.items.find(I.TIDE_SEAL)
+	check(b.catch_claw(b.bait.active) and b.held_claw()==1,"claw equipped for night patrol")
+	var tide = g.tides
+	await _frames(15)
+	var crab: Node3D = tide.crab
+	for i in 910:
+		if tide.stage==tide.Stage.ROAM:
+			break
+		await physics_frame
+	check(tide.stage==tide.Stage.ROAM and g.duel.kind<0,"natural crab available for first contact")
+	var center := crab.position+Vector3.UP*1.12
+	tide.neutral_goal = crab.position
+	tide.recover = tide.age+5.
+	var at := crab.position+Vector3.FORWARD*(7. if spray else 3.4)
+	at.y = g.floor_at(at)+.04
+	g.body.position = at
+	await _frames(8)
+	g.cam.look_at(center)
+	var eye: Vector3 = g.controls.eye()
+	var dir := eye.direction_to(center)
+	check(not g.claw._targets(eye,eye+dir,dir,false) and g.duel.kind<0,"short bubble segment cannot start combat")
+	press(true)
+	await _frames(31 if spray else 4)
+	press(false)
+	if spray:
+		check(g.duel.kind<0 and g.claw.shots.size()==2,"two bubbles travel before engagement")
+		g.cam.rotate_y(PI)
+	for frame in 42:
+		if g.duel.kind==1:
+			break
+		await physics_frame
+	check(g.duel.kind==1 and tide.stage==tide.Stage.FIGHT and g.duel.actor==crab and tide.crab==null,
+		("bubble" if spray else "sweep")+" starts combat with the patrol actor")
+	check(g.duel.hp==g.Duel.VITALITY[1]-10. and b.held_claw()==1 and not g.state.crab_won,
+		"one opening hit with claw retained and no reward")
+	if spray:
+		await _frames(18)
+		check(g.duel.combo==1 and is_equal_approx(g.Duel.VITALITY[1]-g.duel.hp,10.+3.48),
+			"second travelling bubble deals reduced damage after provocation")
+
+
 func _run() -> void:
 	if not OS.get_cmdline_user_args().has("--op"):
 		quit(1)
@@ -302,6 +347,8 @@ func _run() -> void:
 	await exercise_cast()
 	await exercise_targets()
 	await exercise_combat()
+	await exercise_patrol(false)
+	await exercise_patrol(true)
 	State.Store.delete_save_files(STORE)
 	stage.queue_free()
 	await _frames(20)

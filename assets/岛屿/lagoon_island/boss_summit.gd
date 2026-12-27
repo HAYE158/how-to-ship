@@ -4,6 +4,9 @@ const ROCK_LAYER := 1 << 19
 const CENTRE := Vector3(-30.4, 23.48, -30.4)
 const SITES := [38, 91, 146, 201, 265, 318]
 const NOSE := 1.05
+const Wildlife := preload("res://scripts/prototype/shore_wildlife.gd")
+const BALL_RADIUS := .82
+const LIFT := Vector3.UP*.90
 var targets: Array[Vector3] = []
 var probe := PhysicsShapeQueryParameters3D.new()
 var volume := SphereShape3D.new()
@@ -75,7 +78,50 @@ func sweep(p: Vector3, travel: Vector3, rolling: bool) -> Dictionary:
 	var hit := world.get_rest_info(probe)
 	if hit.is_empty():
 		return {}
-	var normal: Vector3 = hit.normal.slide(Vector3.UP).normalized()
-	if normal.is_zero_approx() or normal.dot(travel) >= 0.0:
+	var normal: Vector3 = hit.normal
+	if normal.slide(Vector3.UP).is_zero_approx() or normal.dot(travel) >= 0.0:
 		return {}
 	return {"fraction": cast[0], "normal": normal, "point": hit.point, "id": hit.collider_id}
+
+
+func support(foot: Vector3) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*.17,foot-Vector3.UP*.24,ROCK_LAYER)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit and hit.normal.y>.42 and hit.position.y>CENTRE.y+.24:
+		return hit
+	return {}
+
+
+# Sphere cast from above accounts for sloping, overlapping convex hulls.
+func summit(at: Vector3) -> Vector3:
+	volume.radius = BALL_RADIUS
+	probe.transform = Transform3D(Basis.IDENTITY,Vector3(at.x,CENTRE.y+8.,at.z))
+	probe.motion = Vector3.DOWN*8.
+	var cast := get_world_3d().direct_space_state.cast_motion(probe)
+	if cast[0]>=1.:
+		return Vector3.INF
+	return probe.transform.origin + probe.motion*cast[0] - LIFT + Vector3.UP*.035
+
+
+func plan_arc(start: Vector3, end: Vector3, body: CharacterBody3D) -> Dictionary:
+	if not end.is_finite():
+		return {}
+	var query := PhysicsShapeQueryParameters3D.new()
+	volume.radius = BALL_RADIUS
+	query.shape = volume
+	query.collision_mask = 1
+	query.exclude = [body.get_rid()]
+	var world := get_world_3d().direct_space_state
+	for clearance in [1.05,2.1,3.4]:
+		var rise: float = maxf(0.,end.y-start.y)+clearance
+		var points := PackedVector3Array([start])
+		for i in range(1,25):
+			var p := Wildlife.leap_point(start,end,rise,i/24.)
+			query.transform = Transform3D(Basis.IDENTITY,points[-1]+LIFT)
+			query.motion = p-points[-1]
+			if world.cast_motion(query)[0]<1.:
+				break
+			points.append(p)
+		if points.size()==25:
+			return {"points":points,"duration":maxf(.44,start.distance_to(end)/14.+.18)}
+	return {}

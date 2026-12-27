@@ -242,9 +242,6 @@ func _test_shark_fight_boarding() -> void:
 	var skiff = game.skiff
 	var boat: Canoe = skiff.boat
 	_require(skiff.mode == 1 and boat.global_position.z >= 54.0, "OP preset 3 starts on deep-sea deck")
-	# Summon Three-Headed Shark by casting formal rod in deep water.
-	await _aim(boat.global_position + Vector3(0.0, -0.5, 11.0))
-	await _bite()
 	for i in 140:
 		if game.duel.kind == 2:
 			break

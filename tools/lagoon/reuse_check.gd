@@ -5,6 +5,8 @@ var events: Array[Dictionary] = []
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	await _boot()
+	await _check_static_props()
+	_gate_posts()
 	await _harvest()
 	await _display()
 	await _input()
@@ -14,6 +16,50 @@ func _run() -> void:
 	await _frames(8)
 	print("REUSE-CHECK ", "FAIL" if bad else "PASS")
 	quit(1 if bad else 0)
+
+
+func _check_static_props() -> void:
+	if DisplayServer.get_name()=="headless":
+		return
+	# Node transforms and physics stayed correct even when the renderer put the
+	# entire pier, logs and wreck at (0,0,0). Query the live rendering scenario.
+	await RenderingServer.frame_post_draw
+	var island := scene.get_node("Island") as Node3D
+	var scenario := island.get_world_3d().scenario
+	var origin := RenderingServer.instances_cull_aabb(AABB(-Vector3.ONE,Vector3.ONE*2.),scenario)
+	var spots := [
+		[game.PIER,"P_Pier"],[Vector3(41.6,1.22,10.86),"P_Pier"],
+		[Vector3(31.62,1.43,-7.9),"DriftTimber"],[Vector3(33.3,1.44,-13.2),"P_Barrel"]
+	]
+	for seat in game.SEATS:
+		spots.append([seat,"P_Bench"])
+	for spot in spots:
+		var at: Vector3 = spot[0]
+		var hit: Dictionary = game.ray(at+Vector3.UP*2.,at-Vector3.UP*.3)
+		var body_name := str(hit.collider.name) if hit else ""
+		var visual := island.get_node_or_null(body_name.trim_suffix("_Body")) as MeshInstance3D
+		var nearby := RenderingServer.instances_cull_aabb(AABB(at-Vector3.ONE,Vector3.ONE*2.),scenario)
+		_require(body_name.begins_with(spot[1]) and visual!=null and visual.is_visible_in_tree()
+			and visual.get_instance_id() in nearby and visual.get_instance_id() not in origin,
+			"render and collision agree for %s at %s" % [body_name,at])
+
+
+func _gate_posts() -> void:
+	for pair in [[27,35],[49,53]]:
+		var left: StaticBody3D = game.camp.get_node("GatePost%d"%pair[0])
+		var right: StaticBody3D = game.camp.get_node("GatePost%d"%pair[1])
+		var forward := left.global_position.direction_to(right.global_position).cross(Vector3.UP)
+		for post in [left,right]:
+			var pose: Transform3D = game.body.global_transform
+			pose.origin = post.global_position-forward*.78
+			pose.origin.y = game.floor_at(post.global_position)+.26
+			var hit := KinematicCollision3D.new()
+			_require(game.body.test_move(pose,forward*1.56,hit) and hit.get_collider()==post,"capsule hits "+post.name)
+		var centre: Vector3 = left.global_position.lerp(right.global_position,.5)
+		var through: Transform3D = game.body.global_transform
+		through.origin = centre-forward*.78
+		through.origin.y = game.floor_at(centre)+.26
+		_require(not game.body.test_move(through,forward*1.56),"walk between "+left.name+" and "+right.name)
 
 
 func _harvest() -> void:

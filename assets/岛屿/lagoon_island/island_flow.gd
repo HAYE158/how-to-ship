@@ -217,7 +217,7 @@ func _branch(t: float) -> void:
 		branch_clock = -1.
 		return
 	if branch_clock<0. or t<branch_clock:
-		branch_clock = 49.
+		branch_clock = map.trails.BRANCH_START
 		branch_n = 21.15
 		branch_offset = 0.
 	while branch_clock<t and branch_n>8.82:

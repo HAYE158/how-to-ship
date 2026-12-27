@@ -130,8 +130,10 @@ func action(event: InputEvent) -> bool:
 		return not key in [KEY_F,KEY_F1,KEY_F2,KEY_F3,KEY_F4,KEY_U,KEY_I,KEY_Y,KEY_B,KEY_C,KEY_G,KEY_O,KEY_P,KEY_R]
 	if key==KEY_T:
 		var seconds := fmod(trails.time,trails.DAY)
-		var next := 44. if seconds<40. else (67. if seconds<62. else (124. if seconds<124. else 182.))
+		var next := 220. if seconds<200. else (335. if seconds<310. else (650. if seconds<trails.SUNSET else trails.DAY+2.))
 		trails.time += next-seconds
+		trails._update_day()
+		trails._update_tide()
 		return true
 	if not life.walking:
 		return false
@@ -156,17 +158,17 @@ func action(event: InputEvent) -> bool:
 
 
 func _weather(t: float) -> void:
-	storm = smoothstep(32.,40.,t)*(1.-smoothstep(53.,62.,t))
-	var runoff := smoothstep(35.,55.,t)*(1.-smoothstep(73.,103.,t))
-	var dusk := smoothstep(97.,112.,t)*(1.-smoothstep(112.,126.,t))+smoothstep(161.,171.,t)*(1.-smoothstep(171.,179.,t))
-	night = smoothstep(113.,124.,t)*(1.-smoothstep(160.,173.,t))
+	storm = smoothstep(160.,200.,t)*(1.-smoothstep(265.,310.,t))
+	var runoff := smoothstep(175.,275.,t)*(1.-smoothstep(365.,515.,t))
+	var dusk := smoothstep(485.,560.,t)*(1.-smoothstep(560.,630.,t))+smoothstep(1120.,1160.,t)*(1.-smoothstep(1160.,1200.,t))
+	night = smoothstep(565.,625.,t)*(1.-smoothstep(1140.,1200.,t))
 	if night>0.:
 		trails.sea.set_shader_parameter("drift_time",t)
 	var lighting := Vector4(storm,night,dusk,runoff)
 	if lighting!=previous_light:
 		previous_light = lighting
 		_set_light(dusk,runoff)
-	branch.visible = t>=49. and t<105.
+	branch.visible = t>=trails.BRANCH_START and t<525.
 
 
 func _set_light(dusk: float,runoff: float) -> void:
@@ -190,7 +192,7 @@ func _set_light(dusk: float,runoff: float) -> void:
 func _physics_process(delta: float) -> void:
 	var t := preview if preview>=0. else fmod(trails.time,trails.DAY)
 	_weather(t)
-	fishing.update(delta,t,night,trails.day)
+	fishing.update(delta,t,t>=trails.SUNSET,trails.day)
 	sheltered = false
 	if not life.walking or busy():
 		return

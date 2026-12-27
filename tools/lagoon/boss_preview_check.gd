@@ -23,7 +23,7 @@ func key(code: Key) -> void:
 	g.action(press)
 
 
-func until(mode: String, limit := 750) -> bool:
+func until(mode: String, limit := 2400) -> bool:
 	for i in limit:
 		if lab.player.mode==mode or (mode=="end" and lab.finished):
 			return true
@@ -171,7 +171,7 @@ func _run() -> void:
 		var h: float = g.life.health
 		var rot: Vector3 = g.cam.rotation
 		var peak := 0.
-		for step in 920:
+		for step in 2400:
 			d.tick(1./60.)
 			if lab.player.mode=="jump":
 				peak = maxf(peak,d.actor.position.y-lab.player.water.y)
@@ -181,18 +181,21 @@ func _run() -> void:
 		match id:
 			"charge": require(count("落刺")>0 and count("分段","直冲")>=2,"skid and return")
 			"wall": require(count("撞岩")==1 and count("分段","晕头转向")==1,"real wall stun")
-			"spike": require(count("碎刺")==1 and lab.player.spikes.is_empty(),"thorn stun")
-			"ball": require(count("碎刺")>0 and count("撞岩")>0 and lab.player.bumps==lab.player.GOAL,"combined impacts")
+			"spike": require(count("碎刺")==1 and lab.player.spikes.size()==1,"thorn stun leaves launch spike")
+			"ball": require(count("碎刺")>0 and count("撞岩")>0 and lab.player.bumps>=lab.player.GOAL,"combined impacts")
 			"bare":
-				require(count("撞岩")==lab.player.GOAL and count("碎刺")==0 and count("分段","晕头转向")==1,"wall-only stun")
+				require(count("撞岩")+2*count("碎刺")>=lab.player.GOAL and count("掉刺")>=2 and count("分段","晕头转向")==1,"empty start stun")
 				var lane: Dictionary = lab.arena.sweep(d.MOUNTAIN,Vector3.RIGHT*11.8,false)
 				var valid := 0
 				for goal: Vector3 in lab.arena.targets:
 					if not lab.arena.sweep(d.MOUNTAIN,goal-d.MOUNTAIN,false).is_empty():
 						valid += 1
 				require(lane.is_empty() and valid==6,"body sweep across six groups and east exit")
-			"side","gun","cut": require(count("预计命中")==1,"one predicted strike "+id)
+			"gun": require(count("预计命中","鱼弹")==3 and count("发射")==3,"three predicted waves")
+			"side","cut": require(count("预计命中")==1,"one predicted strike "+id)
 			"meteor","pool","seal": require(count("接地")==1 and not d.ring.visible,"single impact "+id)
+			"leap": require(count("接地","跃砸")==1,"single leap impact")
+			"hops": require(count("接地","蹦砸")==3,"three hop impacts")
 			"sea","rise": require(peak>=4. and peak<=5. and count("预计命中")==0 and count("分段","回落压浪")==1,"harmless breach "+id)
 			"ebb": require(not d.actor.visible and count("预计命中")==0,"submerged exit")
 		key(KEY_J)
@@ -209,9 +212,12 @@ func _run() -> void:
 	for id in ["rise","sea"]:
 		await play(id)
 		var water = lab.player.splash
-		for j in 83:
-			d.tick(1./60.)
-		require(water.boiling.multimesh.visible_instance_count>0 and water.circles.multimesh.visible_instance_count>0 and not d.actor.visible and water.sound_index>0,"bubbles precede "+id)
+		if id=="rise":
+			for j in 83:
+				d.tick(1./60.)
+			require(water.boiling.multimesh.visible_instance_count>0 and water.circles.multimesh.visible_instance_count>0 and not d.actor.visible and water.sound_index>0,"bubbles precede "+id)
+		else:
+			require(lab.player.mode=="jump" and water.sound_index==0 and count("气泡")==0,"paid immediate breach")
 		require(until("jump") and count("水柱","破水")==1 and not water.boiling.visible,"one launch "+id)
 		for j in 21:
 			d.tick(1./60.)
@@ -263,17 +269,20 @@ func _run() -> void:
 	key(KEY_BACKSLASH)
 	require(until("end") and count("接地")==0 and not d.actor.visible,"harmless fall at dawn")
 	await play("seal")
-	g.body.position = lab.player.point
+	g.body.position = lab.player.point+Vector3.RIGHT*3.
 	for j in 160:
 		d.tick(1./60.)
 	d.dodge()
-	require(until("stamp") and count("闪避","落印")==1 and count("预计命中","落印")==0,"seal dodge")
+	require(until("pull") and count("闪避","落印")==1 and count("预计命中","落印")==0,"seal dodge")
 	key(KEY_J)
 	require(lab.player.mode=="lift" and d.phase==d.Phase.TELL and not d.ring.visible,"replay during impact")
 	await play("meteor")
 	require(until("stuck") and lab.player.dunes.size()==1,"sand attached")
 	var focus: Vector3 = d.actor.position+Vector3.UP
-	g.cam.look_at(focus)
+	# The chasing meteor lands on the target, so the camera can end up straight above
+	# the crab: aim with an up vector that is not the view direction.
+	var toward: Vector3 = focus-g.cam.global_position
+	g.cam.look_at(focus, Vector3.FORWARD if absf(toward.normalized().dot(Vector3.UP))>.9 else Vector3.UP)
 	require(d.hit().is_finite() and count("试击","反击命中")==1,"counter without actual damage")
 	key(KEY_SEMICOLON)
 	key(KEY_SEMICOLON)
@@ -281,10 +290,12 @@ func _run() -> void:
 	require(until("lift") and count("半血")==1,"once across half")
 	var p: Vector3 = lab.player.point
 	require(lab.in_disc(p,5.,p+Vector3.RIGHT*4.99) and lab.in_disc(p,5.,p+Vector3.RIGHT*5.) and not lab.in_disc(p,5.,p+Vector3.RIGHT*5.01) and not lab.in_disc(p,5.,p+Vector3.UP*4.),"4.99 / 5.00 / 5.01 and other floor")
-	g.body.position = p
+	g.body.position = p+Vector3.RIGHT*3.
 	require(until("end") and count("接地","落印")==1 and count("预计命中","落印")==1,"one seal, harmless rain")
 	await play("seal")
+	var cancelled_water = lab.player.stamp
 	key(KEY_BACKSLASH)
+	require(not cancelled_water.screen.visible and g.drag_scale()==1.,"dawn clears sea tint and slow immediately")
 	require(until("end") and count("接地")==0 and d.actor.visible==false,"dawn preempts slam")
 	await play("sea")
 	key(KEY_BACKSLASH)

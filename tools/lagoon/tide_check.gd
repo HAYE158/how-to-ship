@@ -80,7 +80,7 @@ func _run() -> void:
 	await _key(KEY_ESCAPE)
 	await _go(4)
 	await _aim(tide.LAKE+Vector3.UP*1.35)
-	place.time = 125.
+	place.time = 650.
 	await _frames(206)
 	_require(tide.stage==tide.Stage.WARNING and tide.scatter>.3 and tide.shake>.0,"first night bubbles, retreat and shake")
 	await _show("bubbles")
@@ -96,12 +96,12 @@ func _run() -> void:
 	await _aim(tide.crab.position+Vector3.UP)
 	await _bite()
 	await _frames(5)
-	_require(game.duel.kind==1 and game.duel.hp<132.,"provoke")
+	_require(game.duel.kind==1 and game.duel.hp==game.duel.VITALITY[1]-10.,"provoke")
 	game.body.position = Vector3(34.,2.,-14.)
 	game.duel.remaining = -1.
 	await _frames(10)
-	_require(game.duel.kind==1,"no boundary or timeout")
-	place.time = 181.
+	_require(game.duel.kind==1,"inside pursuit radius ignores old beach boundary and timer")
+	place.time = 1201.
 	await _frames(5)
 	_require(game.duel.kind<0 and tide.stage==tide.Stage.RETREAT and game.body.position.distance_to(game.HOME)>4.,"daybreak in place")
 	_require(tide.crab.visible and not tide.can_call(),"retreat occupies the only general")
@@ -119,17 +119,20 @@ func _run() -> void:
 	await _bite()
 	await _frames(49)
 	await _show("paid_breach")
-	_require(tide.manual and tide.stage==tide.Stage.SURGE and game.bag.current_bait()==0,"seal consumed on landing")
-	for i in 710:
-		if game.duel.kind==1: break
-		await physics_frame
-	place.time = 305.
+	_require(tide.manual and tide.stage==tide.Stage.FIGHT and game.duel.kind==1 and tide.passage and game.bag.current_bait()==0,"seal consumed at combat start during breach")
+	place.time = 1850.
 	await _frames(4)
-	place.time = 361.
+	place.time = 2401.
 	await _frames(4)
 	_require(game.duel.kind==1 and not tide.can_call(),"summoned fight crosses dawn")
+	var before_exit: Vector3 = game.body.position
 	await _key(KEY_ESCAPE)
-	_require(tide.stage==0 and not game.bag.current_bait(),"abandon no refund")
+	_require(tide.stage==tide.Stage.RETREAT and game.duel.kind<0 and not tide.can_call() and
+		game.body.position.distance_to(before_exit)<.5 and not game.bag.current_bait(),"abandon in place without refund")
+	for i in 900:
+		if tide.can_call(): break
+		await physics_frame
+	_require(tide.can_call() and not tide.crab and not game.state.crab_won,"paid departure frees encounter without a win")
 	var state = game.state
 	state.win(1)
 	_require(state.crab_won and not ledger.boat,"early victory queued")

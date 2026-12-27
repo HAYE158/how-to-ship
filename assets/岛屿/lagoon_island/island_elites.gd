@@ -12,7 +12,10 @@ const RIDGES := {
 	"east_ridge":[Vector2(-17,-9),Vector2(-15,-9),Vector2(-14,-10),Vector2(-18,-8)],
 }
 const RESPAWN := 56.
-const HP := 4
+const HP := preload("island_state.gd").BADGER_HP
+const WINDUP := .40
+const ROLL_SPEED := 8.
+const ROLL_REACH := .96
 const ALERT := 5.9
 const ENGAGE := 3.55
 const LEASH := 7.2
@@ -120,7 +123,8 @@ func _add(key: String, home: Vector3, index: int) -> void:
 	sign.hide()
 	site.root.add_child(sign)
 	var record: Dictionary = run.state.elites.get(key,{})
-	var den := {"site":site,"index":index,"sign":sign,"warn":0.,"back":false,"cool":float(record.get("cool",0.))}
+	var den := {"roll":"","counter":false,"elapsed":0.,"left":0.,"axis":Vector3.ZERO,
+		"site":site,"index":index,"sign":sign,"warn":0.,"back":false,"cool":float(record.get("cool",0.))}
 	dens[key] = den
 	fauna._spawn_site(site,fauna.now_ms)
 	site.generation = int(record.get("generation",1))
@@ -147,6 +151,7 @@ func defeated(site: Wildlife.Site) -> void:
 	if not keys.has(site):
 		return
 	var den: Dictionary = dens[keys[site]]
+	_stop_roll(site,den)
 	den.cool = RESPAWN
 	den.warn = 0.
 	den.back = false
@@ -168,6 +173,57 @@ func hit(site: Wildlife.Site, before: int) -> void:
 		dens[key].back = false
 		sync()
 	run.island_event.emit(&"elite_hit",{"hit":serial,"home":key,"generation":site.generation,"before":before,"after":site.health})
+
+
+func counter(site: Wildlife.Site) -> void:
+	var den: Dictionary = dens[keys[site]]
+	if den.roll.is_empty():
+		den.counter = true
+
+
+func _stop_roll(site: Wildlife.Site,den: Dictionary) -> void:
+	den.roll = ""
+	den.counter = false
+	site.model.transform = Transform3D.IDENTITY
+	site.move_speed = 0.
+
+
+func _roll(site: Wildlife.Site,den: Dictionary,player: Vector3,dt: float) -> void:
+	var pos := site.root.global_position
+	site.motion = Motion.STALK
+	if den.roll=="windup":
+		den.elapsed += dt
+		var curl := smoothstep(0.,WINDUP,den.elapsed)
+		fauna.snap_facing(site,fauna._heading_of(fauna._flat_direction(pos,player)))
+		site.model.scale = Vector3(1.,1.-.22*curl,1.-.32*curl)
+		site.model.rotation.x = -.31*curl
+		if den.elapsed+.00001<WINDUP:
+			return
+		den.roll = "rush"
+		den.axis = -site.root.basis.z
+		den.left = (player-pos).slide(Vector3.UP).length()+.72
+		den.elapsed = 0.
+		return
+	if dt<=0.:
+		return
+	var step := minf(den.left,ROLL_SPEED*dt)
+	var move: Dictionary = fauna._probe_land_step(site,pos,den.axis,step,step+.08,.22)
+	if move.ok:
+		var end: Vector3 = move.pos
+		site.root.global_position = end
+		den.left -= step
+		den.elapsed += step
+		# Curl around the middle of the visible animal, leaving the collision body upright.
+		var center := site.living_bounds.get_center()
+		var pose := Basis(Vector3.RIGHT,-.31-den.elapsed/maxf(.25,center.y)).scaled_local(Vector3(1.,.87,.62))
+		site.model.transform = Transform3D(pose,center-pose*center)
+		var closest := Geometry3D.get_closest_point_to_segment(player,pos,end)
+		if closest.distance_to(player)<=ROLL_REACH and fauna._move_path_clear(closest,player,.08):
+			run.damage(8.,den.axis,&"wild_badger")
+		elif den.left>.001:
+			return
+	_stop_roll(site,den)
+	site.attack_ready_at = fauna.now_ms+890
 
 
 func _return_home(site: Wildlife.Site, den: Dictionary, dt: float) -> void:
@@ -204,6 +260,8 @@ func tick(site: Wildlife.Site, dt: float, player: Vector3, actors: Dictionary) -
 	var inside: bool = run.duel.kind<0 and actors.has(1) and site.habitat.contains(player) and absf(player.y-site.home.y)<1.6 and not fauna._near_camp(player)
 	var visible_target: bool = inside and distance<ALERT and fauna._move_path_clear(pos,player,.09)
 	if not inside:
+		if den.counter or not den.roll.is_empty():
+			_stop_roll(site,den)
 		if site.aggressor:
 			den.back = true
 		site.aggressor = 0
@@ -217,13 +275,22 @@ func tick(site: Wildlife.Site, dt: float, player: Vector3, actors: Dictionary) -
 	elif site.slide_until>now:
 		fauna._slide(site,now,dt)
 	elif site.aggressor:
-		fauna._contact(site,player,now)
 		site.motion = Motion.CHASE
 		sign.show()
 		sign.modulate = Color("ff9c66")
 		sign.text = "蜜獾   %d / %d"%[site.health,HP]
-		if not (visible_target and distance>1.52 and distance<3.38 and fauna._begin_leap(site,player,now,1,-1,.58)):
-			fauna._hunt(site,1,player,2.42,8,now,dt)
+		var wants_roll: bool = den.counter or (distance>=3. and distance<ALERT)
+		if not den.roll.is_empty():
+			_roll(site,den,player,dt)
+		elif wants_roll and now>=site.attack_ready_at and fauna._move_path_clear(pos,player,.09):
+			den.counter = false
+			den.roll = "windup"
+			den.elapsed = 0.
+			_roll(site,den,player,0.)
+		else:
+			fauna._contact(site,player,now)
+			if not (visible_target and distance>1.52 and distance<3. and fauna._begin_leap(site,player,now,1,-1,.58)):
+				fauna._hunt(site,1,player,2.42,8,now,dt)
 	elif visible_target:
 		if den.warn==0.:
 			run.sound.play_at(site.item,pos)

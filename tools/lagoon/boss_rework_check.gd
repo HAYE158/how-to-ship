@@ -33,7 +33,7 @@ func _test_crab_breach_natural_and_paid() -> void:
 	var tide = game.tides
 	var place = game.map.trails
 	await _go(4)
-	place.time = 125.0
+	place.time = 650.0
 	for i in 330:
 		if tide.stage==tide.Stage.WARNING and tide.age>3.4:
 			break
@@ -59,15 +59,14 @@ func _test_crab_breach_natural_and_paid() -> void:
 	game.op.apply("op_crab")
 	await _frames(8)
 	var called: bool = tide.call_seal(Vector3(28.5,.07,15.3))
-	_require(called and tide.stage==tide.Stage.SURGE and tide.manual,"paid seal begins surge")
-	await _frames(108)
-	_require(tide.passage.player.splash.boiling.multimesh.visible_instance_count>0,"paid breach starts with bubbles")
-	await _frames(72)
+	_require(called and tide.stage==tide.Stage.FIGHT and tide.manual and game.duel.kind==1,"paid seal starts combat immediately")
+	_require(tide.passage.player.mode=="jump" and game.duel.actor.visible and not tide.passage.player.splash.boiling.visible and tide.passage.player.splash.sound_index==0,"paid breach skips bubbles")
+	await _frames(21)
 	_require(tide.passage.player.splash.droplets.visible and tide.passage.player.splash.sheets[1].visible,"paid breach uses same water column")
 	for i in 620:
-		if tide.stage==tide.Stage.FIGHT: break
+		if not tide.passage: break
 		await physics_frame
-	_require(tide.stage==tide.Stage.FIGHT and game.duel.kind==1 and not tide.passage,"paid landing hands off once")
+	_require(tide.stage==tide.Stage.FIGHT and game.duel.kind==1 and not tide.passage,"paid landing continues combat")
 	game._finish()
 	await _frames(4)
 
@@ -128,23 +127,25 @@ func _test_land_boss_contact_and_agility() -> void:
 		for i in 260:
 			await physics_frame
 			if badger.mode=="tell" and duel.clock>duel.span*.81: break
-		_require(badger.mode=="tell" and badger.line!=null,"badger commits its heading")
+		_require(badger.mode=="tell" and badger.locked and duel.combat.cues.lanes_made==0,"badger commits its heading with no lane")
 		if evade: game.body.position.z+=3.6
 		for i in 120:
 			await physics_frame
 			if badger.mode in ["stun","skid"]: break
-		_require(is_equal_approx(game.life.health,100. if evade else 75.),"badger sidestep without Ctrl" if evade else "direct charge deals 25 once")
-	# The crab now locks a landing disc instead of a left/right sweep.
-	for evade in [false,true]:
+		_require(is_equal_approx(game.life.health,100. if evade else 84.),"badger sidestep without Ctrl" if evade else "direct charge deals 16 once")
+	_require(duel.combat.cues.lanes_made==0,"badger chain never builds a lane")
+	# The meteor ring follows the target now, so a sidestep no longer avoids it.
+	for sidestep in [false,true]:
 		game.op.apply("op_live_crab")
 		var general = duel.combat.player
 		_require(await _advance_to_phase(duel.Phase.TELL,180),"crab approaches and prepares")
+		general.begin_move("meteor")
 		await _frames(31)
 		var at: Vector3 = general.point
-		_require(general.armed and general.warning.visible and general.shade.visible,"meteor shadow and radius use the lock")
-		if evade: game.body.position.x+=3.6
-		_require(await _advance_to_phase(duel.Phase.OPEN,170) and general.point==at,"crab settles on fixed spot")
-		_require(is_equal_approx(game.life.health,100. if evade else 72.),"crab sidestep without Ctrl" if evade else "direct meteor deals 28 once")
+		_require(general.armed and general.warning.visible and general.shade.visible and not general.frozen,"meteor shadow and radius follow before the lock")
+		if sidestep: game.body.position.x+=3.6
+		_require(await _advance_to_phase(duel.Phase.OPEN,170) and general.frozen and (general.point==at) != sidestep,"crab settles on the committed spot")
+		_require(is_equal_approx(game.life.health,72.) and duel.combat.cues.lanes_made==0,"sidestep still takes 28" if sidestep else "direct meteor deals 28 once")
 	game._finish()
 	await _frames(4)
 
@@ -192,7 +193,6 @@ func _test_shark_rework_bites_shallow_and_sink() -> void:
 	var boat: Canoe = skiff.boat
 	_require(skiff.mode == skiff.Mode.DECK and is_equal_approx(boat.hull, 100.0), "OP shark preset on deep deck with full hull")
 
-	game._begin(2)
 	var duel = game.duel
 	_require(duel.kind == 2, "shark fight started")
 	duel.clock = duel.span - 0.02

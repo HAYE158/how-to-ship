@@ -4,8 +4,11 @@ const Motion := preload("res://scripts/prototype/wildlife_motion.gd")
 const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const WaterZone := preload("res://assets/水/water_zone.gd")
 const NAMES := ["山巅蜜獾","钳将军","夺命三头鲨"]
-const VITALITY := [100.,132.,182.]
+const VITALITY := [1400.,1750.,182.]
+const LAND_REDUCTION := .42
 const MOUNTAIN := Vector3(-30.4,23.48,-30.4)
+const SUMMIT_EXIT := 11.8
+const CRAB_PURSUIT := 50.
 const BEACH := Vector3(38.6,0,3.45)
 const BODY_CONTACT_CD := 0.95
 const SHARK_SHALLOW_Z := 50.0
@@ -64,7 +67,6 @@ var text := ""
 var strike_mark := 0.
 var last_head := 0
 var last_hit_crit := false
-var last_hit_armored := false
 var death_pose: Transform3D
 var death_push: Vector3
 var first_win := false
@@ -108,8 +110,7 @@ func start_fight(owner_run, which: int, rehearsal := false) -> void:
 	combo = 0
 	strike_mark = 0.
 	last_hit_crit = false
-	last_hit_armored = false
-	remaining = [86.,94.,112.][which]
+	remaining = [180.,94.,180.][which]
 	match kind:
 		0:
 			origin = MOUNTAIN
@@ -221,10 +222,22 @@ func dodge() -> void:
 	run.tone(337,.11)
 
 
-func hit() -> Vector3:
+# Land bosses can be hit as soon as the live encounter takes ownership.
+# Tide entrance/retreat actors are outside the duel. Shark arrival stays protected.
+func _targetable() -> bool:
+	if kind<0 or phase==Phase.DEFEATED or hp<=0.:
+		return false
+	if preview:
+		return not preview.finished and phase!=Phase.ARRIVAL
+	if kind==2:
+		return phase!=Phase.ARRIVAL
+	# Input can arrive after sunrise but before the tide tick removes the actor.
+	return kind!=1 or run.tides.manual or run.tides.stage!=run.tides.Stage.FIGHT or run.skiff.night
+
+
+func hit(ranged := true) -> Vector3:
 	last_hit_crit = false
-	last_hit_armored = false
-	if reload>0. or phase in [Phase.ARRIVAL,Phase.DEFEATED] or (preview and preview.finished):
+	if reload>0. or not _targetable():
 		return Vector3.INF
 	# Align pistol boss hit cadence (0.20s <= 0.222s pistol fire interval) so rapid shots are never swallowed.
 	reload = .20 if kind!=0 else [.31,.41,.51][maxi(0,run.data.melee)]
@@ -260,37 +273,43 @@ func hit() -> Vector3:
 					contact = point
 	if not hit_target:
 		return Vector3.INF
-	var power: float = ([12.,16.,21.][run.data.melee] if run.data.melee>=0 else 8.) if kind==0 else (11.5 if kind==1 else 8.0)
+	var power := 8.
+	if kind==0 and run.data.melee>=0:
+		power = [12.,16.,21.][run.data.melee]
+	elif kind==1:
+		power = 7.25 if ranged else 11.5
 	return _resolve_hit(contact,power)
 
 
+# A fish that came down on dry sand keeps hopping; one shot or swing pops it.
+# Returns the contact, or INF when no fish is in the line of fire.
+func swat(ranged: bool) -> Vector3:
+	if kind!=1 or not combat:
+		return Vector3.INF
+	return combat.swat_minion(ranged)
+
+
 func claw_hit(contact: Vector3,power: float) -> void:
-	if phase in [Phase.ARRIVAL,Phase.DEFEATED] or (preview and preview.finished):
+	if not _targetable():
 		return
 	last_hit_crit = false
-	last_hit_armored = false
 	strike_mark = .22
 	_resolve_hit(contact,power,false)
 
 
 func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
+	if not _targetable():
+		return Vector3.INF
 	if preview:
 		preview.counter(contact)
-		return contact
-	# Input may arrive after sunrise and before the next tide tick detaches the actor.
-	if kind==1 and not run.tides.manual and run.tides.stage==run.tides.Stage.FIGHT and not run.skiff.night:
-		return Vector3.INF
-	if kind==1 and phase!=Phase.OPEN:
-		last_hit_armored = true
-		run.sound.play_at("shell",contact,-4.,11.)
 		return contact
 	if last_hit_crit:
 		power *= 1.28 if kind == 1 else 1.30
 	if can_charge and kind==2 and run.data.charm and run.tide_charge>0.:
 		power *= 1.8
 		run.tide_charge = 0.
-	if kind==0 and phase!=Phase.OPEN:
-		power *= .42
+	if kind<2 and phase!=Phase.OPEN:
+		power *= 1. - LAND_REDUCTION
 	var before := hp
 	hp = maxf(0.,hp-power)
 	if combat:
@@ -538,8 +557,14 @@ func tick(dt: float) -> void:
 	strike_mark = maxf(0.,strike_mark-dt)
 	body_contact_cd = maxf(0.,body_contact_cd-dt)
 	var body: CharacterBody3D = run.body
-	if kind!=1 and (remaining<=0. or (kind==0 and body.position.distance_to(origin)>11.8)):
-		run.withdraw()
+	if kind!=1 and remaining<=0.:
+		run.withdraw("挑战超时")
+		return
+	if kind==0 and body.position.distance_to(origin)>SUMMIT_EXIT:
+		run.withdraw("已离开山巅领地")
+		return
+	if kind==1 and not run.has_living_player_near(actor.global_position,CRAB_PURSUIT):
+		run.withdraw("已脱离钳将军的追击")
 		return
 	if combat:
 		combat.tick(dt)
@@ -575,8 +600,7 @@ func tick(dt: float) -> void:
 	if phase==Phase.STRIKE and _check_shark_contact(t):
 		return
 	if run.skiff.mode==0 and body.position.y>.45 and body.position.z<24.:
-		run._finish()
-		run.notice("已登岸脱离三头鲨海域",2.2)
+		run.withdraw("已登岸脱离三头鲨海域")
 		return
 	fill.position = actor.position+dir*3.6+Vector3.UP*1.94
 	if t<1.:

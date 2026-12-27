@@ -10,7 +10,11 @@ const Store := preload("res://scripts/save/save_store.gd")
 ## 10: write both together. A v9 build must not overwrite the other feature's data.
 ## 11: free-grill slots retain identity until plating. Returned gear has one owner.
 ## 12: territorial packs and their remaining respawn time share the loot snapshot.
-const SCHEMA_VERSION := 12
+## 13: twenty-minute days and per-day collection records.
+## 14: ordinary badgers store weapon damage instead of hit counts.
+const SCHEMA_VERSION := 14
+const BADGER_HP := 88
+const Clock := preload("exploration.gd")
 const Cooking := preload("island_cooking.gd")
 const Heat := preload("island_heat.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
@@ -19,9 +23,13 @@ const LEGACY := "user://coconut_bay_v2.json"
 const DEFAULT_PROOF := Vector3(38.6, 1.0, 3.45)
 enum Key { NONE, GROUND, HELD, USED }
 
+var shark_seen := false
 var crab_won := false
 var world_time := 0.0
 var last_night := -1
+var shell_day := -1
+var cache_day := -1
+var moonfin_day := -1
 var proof_position := DEFAULT_PROOF
 var sprint_enabled := true
 var boat_hull := 100.0
@@ -75,9 +83,13 @@ func reset_defaults() -> void:
 		data.clear()
 		for k in defaults:
 			data[k] = defaults[k]
+	shark_seen = false
 	crab_won = false
 	world_time = 0.0
 	last_night = -1
+	shell_day = -1
+	cache_day = -1
+	moonfin_day = -1
 	proof_position = DEFAULT_PROOF
 	sprint_enabled = true
 	boat_hull = 100.0
@@ -108,6 +120,8 @@ func reset_defaults() -> void:
 
 static func _validate_payload(content: Dictionary) -> bool:
 	var template := _default_data()
+	if content.get("shark_seen",false) is not bool:
+		return false
 	for key in template:
 		if not content.has(key):
 			return false
@@ -120,6 +134,12 @@ static func _validate_payload(content: Dictionary) -> bool:
 				return false
 	if int(content.key) > Key.USED or int(content.melee) > 2:
 		return false
+	for key in ["world_time","last_night","shell_day","cache_day","moonfin_day"]:
+		var value = content.get(key,0.)
+		if typeof(value) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(value)):
+			return false
+		if float(value)<(0. if key=="world_time" else -1.):
+			return false
 	var inv = content.get("inventory", {})
 	if inv is not Dictionary:
 		return false
@@ -139,12 +159,13 @@ static func _validate_payload(content: Dictionary) -> bool:
 		var serials := []
 		if not _valid_grill(content.get("cooking",{}),serials) or not serials.is_empty():
 			return false
+	var max_hp := BADGER_HP if int(content.get("schema_version",1))>=14 else 4
 	var dens = content.get("elites",{})
 	if dens is not Dictionary:
 		return false
 	for key in dens:
 		var den = dens[key]
-		if den is not Dictionary or not _integer(den.get("generation"),2147483647) or not _integer(den.get("index"),3) or not _integer(den.get("hp"),4):
+		if den is not Dictionary or not _integer(den.get("generation"),2147483647) or not _integer(den.get("index"),3) or not _integer(den.get("hp"),max_hp):
 			return false
 		if typeof(den.get("cool")) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(den.cool) or den.cool<0. or den.cool>56.:
 			return false
@@ -163,6 +184,21 @@ static func _valid_grade(value) -> bool:
 
 
 static func _valid_heat(content: Dictionary,inv: Dictionary) -> bool:
+	var food = inv.get("bait_food",{})
+	if food is not Dictionary:
+		return false
+	for key in food:
+		if key not in ["0","1","2","3","4","5"] or not inv.has("slots"):
+			return false
+		var row = food[key]
+		var item = inv.bait[int(key)]
+		if not _integer(item,2147483647):
+			return false
+		var id := int(item)
+		if row is not Dictionary or not Items.is_edible(id) or inv.counts[int(key)]!=1:
+			return false
+		if not _valid_grade(row.get("heat")) or int(row.heat)!=Heat.level(id,int(row.heat)) or row.get("need") is not Dictionary:
+			return false
 	var grades = inv.get("heat",{})
 	if grades is not Dictionary or (not grades.is_empty() and not inv.has("slots")):
 		return false
@@ -327,12 +363,32 @@ static func _vec3_from_array(raw, fallback: Vector3) -> Vector3:
 	return fallback
 
 
+static func migrate_clock(seconds: float) -> float:
+	# Old night was smoothstep(113,124,t)*(1-smoothstep(160,173,t)) > .65.
+	var threshold := .5+sin(asin(.3)/3.)
+	var dusk := 113.+11.*threshold
+	var dawn := 160.+13.*(1.-threshold)
+	var base := floorf(seconds/180.)*Clock.DAY
+	var t := fmod(seconds,180.)
+	if t <= dusk:
+		# Old days after the first started partway through a continuous light interval.
+		var morning := 180.-dawn if base>0. else 0.
+		return base + minf(Clock.SUNSET-.001,Clock.SUNSET*(morning+t)/(morning+dusk))
+	if t < dawn:
+		return base + Clock.SUNSET + (Clock.DAY-Clock.SUNSET)*(t-dusk)/(dawn-dusk)
+	# Already past the last night. Continue in the following morning.
+	return base + Clock.DAY + Clock.SUNSET*(t-dawn)/(180.-dawn+dusk)
+
+
 func _apply_content(content: Dictionary, status: int) -> void:
 	var template := _default_data()
 	for key in template:
 		data[key] = bool(content[key]) if template[key] is bool else int(content[key])
 	inventory = (content.get("inventory", {}) as Dictionary).duplicate(true)
 	elites = content.get("elites",{}).duplicate(true)
+	if int(content.get("schema_version",1))<14:
+		for den in elites.values():
+			den.hp = roundi(float(den.hp)*BADGER_HP/4.)
 	food_effects = content.get("food_effects",{}).duplicate()
 	var raw_cooking = content.get("cooking", {})
 	cooking = (raw_cooking as Dictionary).duplicate(true) if raw_cooking is Dictionary else {}
@@ -342,9 +398,15 @@ func _apply_content(content: Dictionary, status: int) -> void:
 		for item in raw_lore:
 			if item is String and not lore.has(item):
 				lore.append(item)
+	shark_seen = content.get("shark_seen",false)==true
 	crab_won = bool(content.get("crab_won", data.boat))
 	world_time = float(content.get("world_time", 0.0))
 	last_night = int(content.get("last_night", -1))
+	if int(content.get("schema_version",1)) < 13:
+		world_time = migrate_clock(maxf(0.,world_time))
+	shell_day = int(content.get("shell_day",-1))
+	cache_day = int(content.get("cache_day",-1))
+	moonfin_day = int(content.get("moonfin_day",-1))
 	proof_position = _vec3_from_array(content.get("proof_position"), DEFAULT_PROOF)
 	if data.key == Key.NONE and (data.lure or data.retry):
 		data.points += 20
@@ -472,9 +534,13 @@ func _write_snapshot(destination: String, slot: int, preserve_backup: bool) -> b
 	save["elites"] = elites
 	save["food_effects"] = food_effects
 	save["lore"] = lore.duplicate()
+	save["shark_seen"] = shark_seen
 	save["crab_won"] = crab_won
 	save["world_time"] = world_time
 	save["last_night"] = last_night
+	save["shell_day"] = shell_day
+	save["cache_day"] = cache_day
+	save["moonfin_day"] = moonfin_day
 	save["proof_position"] = [proof_position.x, proof_position.y, proof_position.z]
 	save["sprint_enabled"] = sprint_enabled
 	save["boat_hull"] = boat_hull

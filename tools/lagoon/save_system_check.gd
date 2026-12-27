@@ -22,6 +22,8 @@ func _cleanup_scratch() -> void:
 func _run() -> void:
 	_cleanup_scratch()
 	_test_store_safety_and_envelopes()
+	_test_world_clock()
+	_test_badger_health()
 	await _boot()
 	game.save_root_dir = TEST_ROOT
 	game.save_index_file = TEST_INDEX
@@ -87,6 +89,65 @@ func _test_store_safety_and_envelopes() -> void:
 	_require(st_rec.load_status == Store.LoadStatus.BACKUP_RECOVERED and st_rec.data.points == 77 and st_rec.using_backup and not st_rec.write_locked, "corrupted primary falls back to valid backup")
 	_require(st_rec.commit() and not st_rec.using_backup, "committing recovered backup heals primary slot")
 	State.delete_slot(2, TEST_ROOT)
+
+
+func _test_badger_health() -> void:
+	var shop := State.new()
+	shop.load_save("")
+	shop.data.points = 10
+	shop.buy(0)
+	_require(shop.data.points==10 and shop.data.melee==-1,"ten points cannot buy knife")
+	shop.buy(1)
+	shop.buy(1)
+	_require(shop.data.points==0 and shop.data.melee==1,"ten points buy one wooden stick")
+	var path := Store.slot_path(2,TEST_ROOT)
+	var old := Store.make_world_envelope("slot_2",13,1,State._default_data())
+	old.elites = {"west":{"hp":2,"index":0,"generation":3,"cool":0.},
+		"east":{"hp":0,"index":0,"generation":4,"cool":17.}}
+	Store.atomic_write_json(path,old)
+	var st := State.new()
+	st.load_slot(2,TEST_ROOT)
+	_require(st.elites.west.hp==44 and st.elites.east.hp==0 and st.elites.east.cool==17.,"v13 partial health and respawn")
+	st.elites.west.hp = 2
+	_require(st.commit(),"commit v14 health")
+	var again := State.new()
+	again.load_slot(2,TEST_ROOT)
+	_require(again.elites.west.hp==2 and again.elites.east.generation==4,"v14 low health not rescaled")
+	State.delete_slot(2,TEST_ROOT)
+
+
+func _test_world_clock() -> void:
+	var path := Store.slot_path(2,TEST_ROOT)
+	var previous := -1.
+	for step in 5400:
+		var seconds := step*.1
+		var t := fmod(seconds,180.)
+		var old_night := smoothstep(113.,124.,t)*(1.-smoothstep(160.,173.,t))>.65
+		var next := State.migrate_clock(seconds)
+		if next<previous or (fmod(next,1200.)>=600.)!=old_night:
+			_require(false,"old phase or ordering at "+str(seconds))
+			return
+		previous = next
+	_require(previous>3600.,"three old cycles stay ordered across dawn")
+	for sample in [[0.,0,false],[45.,0,false],[119.,0,false],[120.,0,true],[165.,0,true],[170.,1,false],[180.,1,false],[485.,2,true]]:
+		var old := Store.make_world_envelope("slot_2",12,1,State._default_data())
+		old.world_time = sample[0]
+		old.last_night = floori(sample[0]/180.) if sample[2] or sample[0]==170. else -1
+		var f := FileAccess.open(path,FileAccess.WRITE)
+		f.store_string(JSON.stringify(old))
+		f.close()
+		var st := State.new()
+		st.load_slot(2,TEST_ROOT)
+		var converted := st.world_time
+		_require(floori(converted/1200.)==sample[1] and (fmod(converted,1200.)>=600.)==sample[2] and st.last_night==old.last_night,"v12 clock "+str(sample[0]))
+		st.cache_day = 0
+		st.shell_day = 1
+		st.moonfin_day = 2
+		_require(st.commit(),"upgrade isolated clock")
+		var again := State.new()
+		again.load_slot(2,TEST_ROOT)
+		_require(again.schema_version==14 and is_equal_approx(again.world_time,converted) and again.last_night==old.last_night and again.shell_day==1 and again.cache_day==0 and again.moonfin_day==2,"no second conversion or daily reset")
+		State.delete_slot(2,TEST_ROOT)
 
 
 func _test_multi_slot_live_pose_and_boat() -> void:
@@ -206,6 +267,7 @@ func _test_protected_targets() -> void:
 	State.delete_slot(3, TEST_ROOT)
 	var previous: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(source))
 	previous.schema_version = 6
+	previous.erase("elites") # This field did not exist in v6.
 	previous.inventory.erase("meal_needs")
 	previous.cooking.erase("batch_need")
 	Store.atomic_write_json(target, previous)

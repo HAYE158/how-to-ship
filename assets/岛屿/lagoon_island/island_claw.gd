@@ -190,10 +190,18 @@ func _targets(p: Vector3,q: Vector3,dir: Vector3,sweep: bool) -> bool:
 			run.angling.damage_catch(f,power)
 			touched = true
 			if not sweep: return true
+	var tide = run.tides
+	if tide.stage==tide.Stage.ROAM:
+		var center: Vector3 = tide.crab.position+Vector3.UP*1.12
+		if _touches(p,q,dir,center,1.5,sweep) and tide.provoke_hit():
+			# The shared opening hit already dealt damage. Do not hit the
+			# newly transferred actor again with this sweep or bubble.
+			touched = true
+			if not sweep: return true
 	for i in run.fauna._sites.size():
 		var site = run.fauna._sites[i]
 		if site.health>0 and site.root.is_visible_in_tree() and _touches(p,q,dir,site.root.position+Vector3.UP*.32,.42,sweep):
-			run.fauna.damage(i,power,1)
+			run.fauna.strike_animal(i,power,not sweep)
 			touched = true
 			if not sweep: return true
 	for den in run.life.dens:
