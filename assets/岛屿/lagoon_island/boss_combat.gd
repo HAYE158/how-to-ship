@@ -1,7 +1,7 @@
 extends "boss_director.gd"
 ## Live adapter. This node belongs to one IslandEncounter and owns no rewards.
 ## Damage is provisional for the first F playtest. HP and weapon power stay in IslandEncounter.
-const POWER := {"前爪横扫":16., "冲锋":16., "弹球":27.5, "毒刺 · 中毒":6., "横行":22., "鱼弹":5., "陨石":28., "落印":32., "水刃":22., "跃砸":24., "蹦砸":16.}
+const POWER := {"前爪横扫":20., "冲锋":16., "弹球":27.5, "毒刺 · 中毒":6., "横行":22., "鱼弹":5., "陨石":28., "落印":32., "水刃":22., "跃砸":24., "蹦砸":16.}
 const TELLS := ["meteor","side","gun","cut"]
 const STRAFE_SPEED := 3.4
 const SEED := 20261225
@@ -251,7 +251,9 @@ func _track(dt: float) -> void:
 	var turn: float = duel._steer_yaw(target,5.8 if badger else 3.6,dt)
 	# The crab backs off at walking pace after a slam lands on top of the target,
 	# instead of snapping back to its preferred range in one frame.
-	var gap := maxf(0.,dist-3.15) if badger else maxf(dist-4.75,-dt*3.2)
+	# Keep the approach close enough for follow-up swipes after knockback.
+	var stop_distance: float = player.PAW_STOP if badger and not half and not pending else 3.15
+	var gap := maxf(0.,dist-stop_distance) if badger else maxf(dist-4.75,-dt*3.2)
 	var step := before.direction_to(target)*minf(gap,dt*(4.9 if badger else 4.1)*clampf(cos(turn),.25,1.))
 	if badger:
 		if not step.is_zero_approx() and arena.sweep(before,step,false).is_empty():

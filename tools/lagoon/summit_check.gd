@@ -17,6 +17,9 @@ func _run() -> void:
 		scene.set_process_unhandled_input(true)
 		await _battle(0,3)
 	else:
+		await _approach()
+		game.op.apply("op_live_badger")
+		await _frames(3)
 		_paw_and_chain()
 		_heights()
 		_rolls()
@@ -28,12 +31,49 @@ func _run() -> void:
 	quit(int(bad))
 
 
+func _approach() -> void:
+	# Start from the actual preset, without forcing the attack or placing the boss.
+	await _mode("paw",150)
+	_require(game.life.health==100. and d.actor.position.distance_to(game.body.position)<=d.combat.player.PAW_REACH,"walk into paw range from default spawn")
+	var b = d.combat.player
+	for hit in 3:
+		await _mode("paw",30)
+		var windup := .30 if hit==0 else .10
+		_require(b.left_paw==(hit%2==1) and d.span==windup,"alternate paw windup "+str(hit))
+		await _frames(roundi(windup*60)-1)
+		_require(b.mode=="paw" and game.life.health==100.-20.*hit,"no early swipe "+str(hit))
+		await _mode("swipe",3)
+		_require(game.life.health==100.-20.*(hit+1),"twenty per swipe "+str(hit))
+	await _mode("paw_rest",30)
+	_require(d.span==.8 and game.life.health==40.,"rest after three swipes")
+	game.body.position = d.actor.position+Vector3.RIGHT*1.2
+	await _frames(45)
+	_require(b.mode=="paw_rest" and game.life.health==40.,"rest has no contact damage")
+	await _mode("paw",6)
+	_require(b.left_paw and d.span==.30,"resume with opposite paw after rest")
+	game.body.position = d.actor.position+Vector3.RIGHT*3.2
+	await _mode("swipe",24)
+	await _mode("tell",30)
+	_require(game.life.health==40.,"leaving melee ends the chain")
+	game.op.apply("op_live_badger")
+	await _mode("paw_rest",300)
+	game.body.position = d.actor.position+Vector3.RIGHT*3.2
+	await _mode("tell",52)
+	_require(game.life.health==40.,"retreat during rest leads to charge")
+	game.op.apply("op_live_badger")
+	await _mode("track",120)
+	await _frames(24)
+	game.body.position.x += 3.1
+	await _mode("tell",60)
+	_require(game.life.health==100. and d.actor.position.distance_to(game.body.position)>d.combat.player.PAW_REACH,"out of reach goes straight to charge")
+
+
 func _paw_and_chain() -> void:
 	var b = d.combat.player
 	var center: Vector3 = d.MOUNTAIN
 	for case in ["hit","dodge","side","high","far"]:
 		game.life.health = 100.
-		game.body.position = center+Vector3.RIGHT*.95
+		game.body.position = center+Vector3.RIGHT*(2.85 if case=="hit" else .95)
 		d.actor.position = center
 		d.body_contact_cd = 0.
 		d.grace = 0.
@@ -48,11 +88,13 @@ func _paw_and_chain() -> void:
 			"high": game.body.position.y += 2.
 			"far": game.body.position = center+Vector3.RIGHT*3.
 		_require(_advance("swipe",4),"release front paw "+case)
-		_require(_advance("tell",28) and game.life.health==(84. if case=="hit" else 100.),"single directional hit then charge "+case)
+		game.body.position = center+Vector3.RIGHT*3.1
+		_require(_advance("tell",28) and game.life.health==(80. if case=="hit" else 100.),"single directional hit then charge "+case)
 	d.grace = 0.
-	d.combat.half = true
 	game.body.position = center+Vector3.RIGHT*2.
 	d.combat._next_attack()
+	d.combat.pending = true
+	_require(_advance("swipe",22) and _advance("tell",28) and d.combat.half,"half health breaks the swipe chain after the active paw")
 	_require(b.mode=="tell" and b.rolling,"second phase skips paw")
 	d.combat.half = false
 	game.body.position = center+Vector3.RIGHT*5.
@@ -100,10 +142,10 @@ func _heights() -> void:
 			game.life.health = 100.
 			d.actor.position = d.MOUNTAIN
 			b.begin_chain()
-			_require(_advance("bank") and game.life.health==84. and b.bumps==1,"real contact on ascent "+str(spot))
+			_require(_advance("bank") and game.life.health==84. and b.bumps==0 and b.wall_hits==0,"ascent hits player without a wall impact "+str(spot))
 			var target: Vector3 = d.lock
 			game.body.position = d.MOUNTAIN
-			_require(_advance("stun") and d.actor.position.is_equal_approx(target) and d.span==2.86,"fixed landing before stun")
+			_require(_advance("tell") and d.actor.position.is_equal_approx(target) and d.span==.30 and b.wall_hits==0 and b.bumps==0,"reacquire on landing without a wall impact")
 	var events: Array = d.combat.events
 	_require(_count(events,"回滚","场内")>0 and _count(events,"回滚","瞄准")>0,"seed covers both returns")
 	var rock: Vector3 = arena.summit(arena.targets[0])
@@ -116,7 +158,11 @@ func _heights() -> void:
 	_require(_advance("climb"),"chase locked ledge")
 	game.body.position = d.MOUNTAIN+Vector3.RIGHT*3.
 	_require(_advance("bank") and game.life.health==100.,"jump down clears locked arc")
-	_require(_advance("stun"),"first phase landing")
+	_require(_advance("tell") and _advance("run",24) and b.legs==2,"continue charging after jumping down")
+	b.clear_spikes()
+	d.actor.position = d.MOUNTAIN
+	b.heading = (arena.targets[0]-d.MOUNTAIN).slide(Vector3.UP).normalized()
+	_require(_advance("stun",90) and b.wall_hits==1 and d.span==2.86,"real wall after landing still stuns")
 	# Interpose a thin solid and keep both capsules within contact distance.
 	var wall := StaticBody3D.new()
 	var shape := CollisionShape3D.new()

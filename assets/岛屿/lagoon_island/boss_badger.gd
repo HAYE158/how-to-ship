@@ -15,8 +15,14 @@ var fallback := {}
 var arc := {}
 var mark: Node3D
 var rng := RandomNumberGenerator.new()
-const PAW_REACH := 2.45
+const PAW_REACH := 2.9
+const PAW_STOP := 1.85
 const PAW_WINDUP := .30
+const PAW_FOLLOWUP_WINDUP := .10
+const PAW_LIMIT := 3
+const PAW_REST := .8
+var paw_count := 0
+var left_paw := false
 const SPEED := 12.8
 const BALL_SPEED := 16.0
 var show
@@ -97,6 +103,7 @@ func cancel_attack() -> void:
 
 func begin_chain(allow_paw := false) -> void:
 	cancel_attack()
+	paw_count = 0
 	legs = 0
 	spin = 0.
 	free_travel = 20.
@@ -112,17 +119,20 @@ func _paw_reaches() -> bool:
 	return offset.length()<=PAW_REACH and absf(foot.y-at.y)<1.1 and (offset.length()<.1 or heading.dot(offset.normalized())>=.45) and show.run.ray(at+UP*.78,foot+UP*.78).is_empty()
 
 
-func try_paw() -> bool:
+func try_paw(left := false) -> bool:
 	heading = actor.position.direction_to(d._flat_player(actor.position))
 	if not _paw_reaches():
 		return false
+	left_paw = left
 	actor.rotation.y = atan2(-heading.x,-heading.z)
 	mode = "paw"
-	show.stage(d.Phase.TELL,PAW_WINDUP,"抬爪 · 横扫")
+	var windup := PAW_WINDUP if paw_count==0 else PAW_FOLLOWUP_WINDUP
+	show.stage(d.Phase.TELL,windup,"抬左爪 · 横扫" if left_paw else "抬右爪 · 横扫")
 	return true
 
 
 func _swipe() -> void:
+	paw_count += 1
 	mode = "swipe"
 	show.stage(d.Phase.STRIKE,.38,"前爪横扫")
 	var center := actor.position+UP*.8
@@ -134,7 +144,8 @@ func _swipe() -> void:
 			for j in 17:
 				var a := lerpf(-1.1,1.1,j/16.)
 				var width := .004+.055*sin(PI*j/16.)
-				pts.append(Vector3(sin(a),cos(a),0)*(1.9+i*.13-row*width))
+				var tilt := sin(a)*(-.1 if left_paw else .1)
+				pts.append(Vector3(sin(a),cos(a),tilt)*(PAW_REACH*.89-(2-i)*.13-row*width))
 				uv.append(Vector2(j/16.,row))
 		var trail: MeshInstance3D = fx._grid(1,16,pts,uv,fx._light("ffdb86",.8))
 		trail.transform = Transform3D(Basis(right,heading,UP),center+UP*(i-1)*.13)
@@ -373,7 +384,13 @@ func _fly(t: float) -> void:
 	free_travel = 20.
 	show.record("回滚","落地")
 	fx.grains(end,.5,2.,false,56)
-	if not rolling or _ready_to_stun():
+	if not rolling:
+		# A planned return lands on the platform, not against a wall.
+		if show.pending:
+			show.finish()
+		else:
+			_tell()
+	elif _ready_to_stun():
 		_stun()
 	else:
 		mode = "run"
@@ -386,7 +403,7 @@ func _run(dt: float) -> void:
 		return
 	if not high.is_empty() and (actor.position-high.position).slide(UP).length()<3.85:
 		if _launch(high.position):
-			score_on_top = true
+			score_on_top = rolling
 			return
 	var distance := (BALL_SPEED if rolling else SPEED)*dt
 	for n in 5:
@@ -416,6 +433,9 @@ func _run(dt: float) -> void:
 			if free_travel < .9:
 				continue
 			free_travel = 0.
+		# A close takeoff can reach the rock face before the proximity check.
+		if not rolling and not thorn and not high.is_empty() and _launch(high.position):
+			return
 		_score(thorn,hit.point)
 		if thorn and d.combat==show:
 			d.badger_self_hit(hit.point)
@@ -429,10 +449,10 @@ func _run(dt: float) -> void:
 				_stun()
 				return
 			continue
-		if not high.is_empty() and _launch(high.position):
-			return
 		if not rolling:
 			_stun()
+			return
+		if not high.is_empty() and _launch(high.position):
 			return
 		if wall_hits%2==0:
 			var rock := instance_from_id(hit.id) as Node3D
@@ -508,7 +528,9 @@ func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 	if mode in ["paw","swipe"]:
 		var raise := smoothstep(0.,.8,t) if mode=="paw" else 1.-smoothstep(.15,.9,t)
 		var sweep := -raise if mode=="paw" else lerpf(-1.,1.,smoothstep(0.,.38,t))*raise
-		var paw := form.get_node("ShortLegsAndPaws/FrontRightHip") as Node3D
+		if left_paw:
+			sweep = -sweep
+		var paw := form.get_node("ShortLegsAndPaws/FrontLeftHip" if left_paw else "ShortLegsAndPaws/FrontRightHip") as Node3D
 		paw.rotation.x += raise*1.28
 		paw.rotation.y += sweep*.93
 		actor.get_child(0).rotate_y(-sweep*.43)
@@ -547,9 +569,16 @@ func step(dt: float,t: float) -> void:
 		"paw":
 			if t>=1.:
 				_swipe()
-		"swipe":
+		"swipe","paw_rest":
 			if t>=1.:
-				_tell()
+				if show.pending:
+					show.finish()
+				elif paw_count>=PAW_LIMIT:
+					paw_count = 0
+					mode = "paw_rest"
+					show.stage(d.Phase.RECOVER,PAW_REST,"收爪 · 喘息")
+				elif not try_paw(not left_paw):
+					_tell()
 		"tell":
 			var aim: Vector3 = d._flat_player(actor.position)
 			if t<.72:

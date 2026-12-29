@@ -124,10 +124,12 @@ func _offshore_crab() -> void:
 	await _frames(5)
 	_require(game.skiff.mode==2,"rowing during offshore fight")
 	var crab = d.actor
-	crab.global_position = boat.seat.global_position+Vector3(0,-1.,50.)
+	# Offset toward the origin so float32 rounding at z > 100 cannot add distance.
+	crab.global_position = boat.seat.global_position+Vector3(0,-1.,-50.)
+	_require((crab.global_position-boat.seat.global_position).slide(Vector3.UP).length_squared()==2500.,"exact rower boundary fixture")
 	d.tick(1./60.)
 	_require(d.kind==1,"rower counts at 50m")
-	crab.position.z += .1
+	crab.position.z -= .1
 	_exit_in_place(false,"rowing past 50m ends paid fight in the seat")
 	_require(not game.life.hud.visible,"rower keeps rowing interface")
 	_require(tide.stage==tide.Stage.RETREAT and tide.crab==crab and not tide.can_call(),"paid crab goes to sea instead of returning to patrol")

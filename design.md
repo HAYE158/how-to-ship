@@ -1,5 +1,7 @@
 # 《如何开船》— 技术与系统设计文档（Design）
 
+**2026-12-29 · [工单 20 技术核对与候选设计](#424-工单-20-界面声音与操作)**　以当前首岛单人与 F6 测试场为基线。本轮只记录差异、输入边界和验收路径，未接入新界面、声音或玩法。
+
 **首岛 · [工单 19](docs/工单_19_熊铁匠手枪改装.md#潮印引爆与蜜獾复战)**　破甲钳对普通敌怪按整只叠层，Boss 按部位叠层。山巅蜜獾死亡后 180 秒刷新，复战允许手枪，每胜 20 点，仅首胜掉钥匙。洞窟与山坡精英可引出领地，死亡后回原巢刷新。
 
 > **[工单 18 第二轮](docs/工单_18_椰影湾水战与采集经济.md#第二轮试玩调整)**　用印召唤在破水处直接接战，夜间自然巡游继续登岸。半血落印之后二阶段还能随机施放。水上剪刀为双钳下砸后向外扩散的单次环波，岸上剪刀仍直推。
@@ -669,6 +671,31 @@ GameRoot (Node)
 - [世界时间](assets/岛屿/lagoon_island/exploration.gd)按 1200 秒取日内相位，前 600 秒白天，后 600 秒黑夜。晨昏光照在时段内过渡。[天气与快进](assets/岛屿/lagoon_island/voyage.gd)、[夜钓](assets/岛屿/lagoon_island/night_fishing.gd)、夜潮及日刷逻辑共同读取昼夜边界，避免亮度阈值缩短实际夜间。同步雨天、溪流漂枝和 OP 起点、切时、强制黎明及自动检查的目标时刻。
 - 不缩放物理帧时间。独立潮水周期仍为 55 秒，饥饿、炉火、技能冷却和战斗时间按实际秒数推进。
 - v13 按版本区分新旧时钟，首次加载旧档时只在内存换算，成功保存后不再重复。[首岛存档](assets/岛屿/lagoon_island/island_state.gd)保留旧档完整天数，按旧光照曲线判定的昼夜与阶段内相对进度换算 `world_time`。保留 `last_night`，保证已触发当夜事件不重复。旧曲线在约第 165.18 秒已过黎明，余下短暂亮天段映射到下一清晨，保留已过夜次。v13 另存 `shell_day / cache_day / moonfin_day`。旧档没有这些字段，无法反推出已领取的日刷物。用隔离样档覆盖白天、夜间、黎明、跨日和二次读回，遵守只读保护。
+
+### 4.24 工单 20 界面、声音与操作
+
+[体验目标](PRD.md#工单-20-系统界面与音效) · [工单与取舍](docs/工单_20_系统UI与音效优化.md) · [音效调用表](docs/工单_20_音效清单.md#代码定位表)。2026-12-29 静态核对和隔离取样。下列改法待审，不变更工单 08、10、16、18、19 的运行基线。
+
+#### 入口和复用
+
+- [测试场地](assets/水/测试场地.tscn) 的 Prototype 经 [shore_prototype](scripts/prototype/shore_prototype.gd) 在运行期连接 [shore_camp_panel](scripts/prototype/shore_camp_panel.gd) 的商店、领取手枪、向导与兑换蜜獾召唤物。可参考分区、返回和信号。F5 有独立首胜、收购、烤架及改装条件，不把 F6 的召唤物或商店流程搬进对话。
+- [首岛入口](assets/岛屿/lagoon_island/main.tscn) 由 [lagoon](assets/岛屿/lagoon_island/lagoon.gd) 创建 [island_run](assets/岛屿/lagoon_island/island_run.gd) 等运行期组件。[island_focus](assets/岛屿/lagoon_island/island_focus.gd) 负责可见、距离和骑乘限制，[island_camp](assets/岛屿/lagoon_island/island_camp.gd) 决定对象和长按，[island_hud](assets/岛屿/lagoon_island/island_hud.gd) 画界面。已确认教练 E 只聊，随进度说一句，留「聊聊野兔」「再问一句」。沿用 chat 一次领奖。移除 guide_deliver、单卖、全卖及对应返回分支，改写「点交付」提示。只允许 Q 抛物经嘴边检测按火候计价一次，区分就地放下和其他飞行掉落。
+- [island_cooking](assets/岛屿/lagoon_island/island_cooking.gd) 继续持有备料、成品和两单。确认取消空手 E 开板，注意 interact_grill 中空手与烤制共用分支，保留直取与退还出口待评。持钥匙时火堆按下锁焦，短按释放升营，长按单烤且取消不升营，同步调整 use、scan、_still_roasting。地基仍升营。熊铁匠 E 只聊，给工作台单独焦点，保留资格复核和 [装配预览](assets/岛屿/lagoon_island/island_smith.gd)。
+- 行囊继续用共用的 [shore_player_panel](scripts/prototype/shore_player_panel.gd)、[shore_hotbar](scripts/prototype/shore_hotbar.gd) 和 [shore_bait](scripts/prototype/shore_bait.gd)。当前左键松开可走 `chosen`，拖放走 `moved`，界面拖动有效范围小于 [shore_pack._swap](assets/岛屿/lagoon_island/shore_pack.gd) 的后台分支。拟以一次拿起对应一次放下或取消，拖动结束不得再发单击选用。校验两端版本与数量，当前指示引用实际饵位。F5 食物、火候、配比、临时手持和车箱仍由首岛维护，F6 只验证原有范围。
+
+**检视已确认**　删除场内和面板内两处 F → load_bait、手柄旧映射和提示，改装饵为行囊拖动、点击选用。F 只读手持快照，复用物品模型、火候材质、当前枪改件与旋转预览逻辑，不移动判伤实体。小卡读取 shore_pack.value 和实际武器伤害规则，按物品及火候取末行暗示。见[检视示例](docs/工单_20_系统UI与音效优化.md#02d-手持物检视)。
+
+#### 设置、标题与声音
+
+- 现在 [project.godot](project.godot) 直接指向首岛。正常 `island_run.setup` 立即读活动槽，测试元数据、`--op`、`--fresh` 各有分支。建议正式入口先载本机设置，标题只调用 [IslandState.slot_summaries](assets/岛屿/lagoon_island/island_state.gd) 展示三槽摘要，明确选择后再实例化世界、绑定目标槽。沿用 [save_store](scripts/save/save_store.gd) 的备份、旧档迁移和只读保护。回标题先核对保存结果，再释放场景、输入捕获和播放节点。调试及隔离脚本仍能直入原场景。
+- 本机配置拟用独立 ConfigFile，保留默认值、已应用值、编辑中副本。应用才写盘，取消恢复预览前状态，坏字段逐项回默认。显示模式有回退计时。首岛现为存档 v16，界面偏好不塞进世界槽。重绑要同时处理 InputMap、[手柄适配](assets/岛屿/lagoon_island/island_controls.gd)、直接物理键分支、鼠标和长按轮询。提示从同一动作映射读取，保留上下文、OP 和停运等保留键，拦截被菜单消费的松手事件。
+- [空间声](assets/岛屿/lagoon_island/island_sound.gd)、`island_run.tone` 和[滴水播放器](assets/岛屿/lagoon_island/exploration.gd)均需显式路由。拟按总线分动作战斗、环境、界面与语音播放。每个动作按阶段、结果、材质和对象选择声音，持续效果随来源清理，重要预警不被环境淹没。角色受伤统一观察 `health_lost`，替换重叠反馈，持续伤害按状态节流。麦克风单独管理本地输入生命周期，关闭或离页释放，不做录盘或联网发送。
+
+#### 两项差异与验证
+
+- **射击**　F6 已走 [firearm_rules](scripts/prototype/firearm_rules.gd) 的 `perturbed_direction`。F5 先判 `_strike_contact` 后在 [sidearm.play](assets/岛屿/lagoon_island/island_sidearm.gd) 更新射击状态。候选顺序为授权开火、取射前散布和累计后座、计算唯一方向、统一受击与遮挡、播放同一终点并扣弹一次。相机回弹与弹道状态分别测，保留手动压枪输入。原装和破甲钳固定视线 12 发同点，详见工单 06A。
+- **下沉**　F5 经 `lagoon._step` 调 [island_water](assets/岛屿/lagoon_island/island_water.gd)，与 F6 自带浮力分离。十点中八处已触底、仍显示游泳，水面到脚底只有 1.060–1.469 米，达不到没顶阈值。追加内湖、洞窟和溪流 8 组隔离对照，正常接触 Terrain_Body，临时移除角色碰撞后全部没顶扣血。玩家决定地形托底不改，06B 关闭。
+- **验证边界**　当前 `survival / pistol_upgrade / shore_firearm_check` 通过，作为修改前对照。若改共享资源，在两场景分别测相应交互；新声音要另做有声实机、改键与麦克风另做实体设备检查，标题用隔离槽。结果随[工单 20](docs/工单_20_系统UI与音效优化.md#分批验收和工作量)分批记录。
 
 ## 5. 数据结构与持久化设计
 

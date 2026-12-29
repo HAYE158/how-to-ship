@@ -123,6 +123,7 @@ func _test_land_boss_contact_and_agility() -> void:
 	# Exercise the live chain. A miss turns into a new windup.
 	for evade in [false,true]:
 		game.op.apply("op_live_badger")
+		game.body.position.x += 3.1 # Isolate charge damage from the opening swipe.
 		var badger = duel.combat.player
 		for i in 260:
 			await physics_frame

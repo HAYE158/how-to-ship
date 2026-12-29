@@ -432,7 +432,7 @@ func _check_land_body_contact() -> bool:
 	# defeated boss never hurt, and a strike resolves through the strike contact only.
 	if phase not in [Phase.TRACK, Phase.TELL, Phase.RECOVER]:
 		return false
-	if kind==0 and combat and combat.player.mode in ["paw","swipe","descend"]:
+	if kind==0 and combat and combat.player.mode in ["paw","swipe","paw_rest","descend"]:
 		return false
 	if body_contact_cd > 0.0 or grace > 0.0:
 		return false

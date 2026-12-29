@@ -69,6 +69,8 @@ func _press(code: Key) -> void:
 
 func _mountain() -> void:
 	game.op.apply("op_live_badger")
+	# Keep the poison and charge fixtures outside the opening swipe.
+	game.body.position.x += 3.1
 	await _mode("tell")
 	var live = d.combat
 	var b = live.player
@@ -86,6 +88,7 @@ func _mountain() -> void:
 	_require(d.combat!=live and d.combat.poison_left==0 and game.life.health==100.,"retry clears poison and counters")
 	live = d.combat
 	b = live.player
+	game.body.position.x += 3.1
 	await _mode("tell")
 	for i in 200:
 		if b.locked or b.mode!="tell":
@@ -95,7 +98,7 @@ func _mountain() -> void:
 	await _mode("run")
 	_require(b.legs==1,"the windup runs out before the charge and counts its leg")
 	d.grace = .48
-	await _frames(23)
+	await _frames(12)
 	_require(game.life.health==100. and _count(d.combat.events,"闪避","冲锋")==1,"one dodge consumes the charge")
 	b._drop(d.actor.position+b.heading*1.1,true)
 	await physics_frame
