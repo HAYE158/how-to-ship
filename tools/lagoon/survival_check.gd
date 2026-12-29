@@ -29,9 +29,10 @@ func check(ok: bool, label: String) -> void:
 		print("feet=",a.position," speed=",a.velocity," depth=",g.water.depth," stamina=",g.water.stamina," mode=",s.mode," page=",g.page," hull=",boat.hull)
 
 
-func key(k: Key) -> void:
+func key(k: Key, shift := false) -> void:
 	var e := InputEventKey.new()
 	e.physical_keycode = k
+	e.shift_pressed = shift
 	e.pressed = true
 	g.map._unhandled_input(e)
 
@@ -254,13 +255,25 @@ func _equipment_and_escape() -> void:
 	a.position = Vector3(18.,.1,24.)
 	a.velocity = Vector3.ZERO
 	g.data.board = true
-	key(KEY_Z)
+	key(KEY_R)
 	await frames(25)
 	check(g.ride and not a.first_person,"surfboard uses vehicle view")
+	Input.action_press("jump")
+	await frames(3)
+	Input.action_release("jump")
+	await frames(17)
+	check(g.ride and a.position.y>.81 and g.board.basis.y.y<-.8,"board rolls under airborne rider")
+	var vy: float = a.velocity.y
+	Input.action_press("jump")
+	await frames(3)
+	Input.action_release("jump")
+	check(a.velocity.y<vy and g.water.air>.3,"no air jump")
+	await frames(24)
+	check(g.ride and g.water.air<0. and g.board.basis.y.y>.99 and absf(a.position.y-.06)<.01,"level board after landing")
 	key(KEY_V)
 	await frames(20)
 	check(g.ride and a.first_person,"surfboard toggles")
-	key(KEY_Z)
+	key(KEY_R)
 	await frames(12)
 	check(not g.ride and a.first_person and not c.vehicle_third,"surfboard exit preserves both")
 	c.vehicle_third = true
@@ -336,7 +349,7 @@ func _repair() -> void:
 	key(KEY_E)
 	await frames(8)
 	g.damage_boat(30.,"test")
-	key(KEY_Q)
+	key(KEY_Q,true)
 	await frames(20)
 	check(s.mode==0 and boat.hull==70.,"mooring no longer restores hull")
 	var wait: float = g.repair_wait

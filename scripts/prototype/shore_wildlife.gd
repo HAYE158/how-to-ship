@@ -925,9 +925,14 @@ static func leap_point(start: Vector3, end: Vector3, rise: float, t: float) -> V
 	return p
 
 
+# A campaign may allow pursuit beyond the spawn area. Terrain checks still apply.
+func _within_roaming_area(site: Site, point: Vector3) -> bool:
+	return site.habitat.contains(point)
+
+
 func _plan_leap(site: Site, aim: Vector3, rise: float) -> bool:
 	var start := site.root.global_position
-	if not site.habitat.contains(aim) or _near_camp(aim) or absf(aim.y-start.y)>1.2:
+	if not _within_roaming_area(site,aim) or _near_camp(aim) or absf(aim.y-start.y)>1.2:
 		return false
 	var space := get_world_3d().direct_space_state
 	var ground := space.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -990,7 +995,7 @@ func _end_leap(site: Site) -> void:
 
 func _landed_near(site: Site, point: Vector3, radius: float) -> bool:
 	var feet := site.root.global_position
-	return _flat_distance_squared(feet,point)<=radius*radius and absf(feet.y-point.y)<.84 and site.habitat.contains(point) and not _near_camp(point) and _move_path_clear(feet,point,.08)
+	return _flat_distance_squared(feet,point)<=radius*radius and absf(feet.y-point.y)<.84 and _within_roaming_area(site,point) and not _near_camp(point) and _move_path_clear(feet,point,.08)
 
 
 func _advance_leap(site: Site, now: int, delta: float, players: Dictionary) -> bool:
@@ -1245,7 +1250,7 @@ static func _edible_drop(item: int) -> bool:
 func _probe_land_step(site: Site, position: Vector3, direction: Vector3, step_dist: float,
 		look_dist: float, margin: float) -> Dictionary:
 	var lookahead := position + direction * look_dist
-	if not site.habitat.contains(lookahead) or _near_camp(lookahead) \
+	if not _within_roaming_area(site,lookahead) or _near_camp(lookahead) \
 			or not _move_path_clear(position, lookahead, margin):
 		return {"ok": false}
 	var next := position + direction * step_dist

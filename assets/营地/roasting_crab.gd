@@ -17,7 +17,12 @@ static func apply_to(crab: Node3D) -> Array[ShaderMaterial]:
 			var finish := ShaderMaterial.new()
 			finish.shader = SHADER
 			finish.set_shader_parameter("shell_texture", texture)
-			part.set_surface_override_material(index, finish)
+			# The shell and each leg have one surface. Keep its finish on the
+			# instance so the dummy renderer can release the mesh safely.
+			if part.mesh.get_surface_count() == 1:
+				part.material_override = finish
+			else:
+				part.set_surface_override_material(index, finish)
 			finishes.append(finish)
 	return finishes
 

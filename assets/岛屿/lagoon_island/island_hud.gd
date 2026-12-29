@@ -61,6 +61,58 @@ func _gem(p: Vector2, r: float, c: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([p+Vector2.UP*r,p+Vector2.RIGHT*r*.73,p+Vector2.DOWN*r,p+Vector2.LEFT*r*.73]),c)
 
 
+# Presentation only. The ledger already includes the entire transaction.
+var shown_points := 0
+var point_scale := 1.
+var _from_points := 0
+var _to_points := 0
+var _count_time := 0.
+var _elapsed := -1.
+
+
+func reset_balance() -> void:
+	shown_points = run.data.points
+	point_scale = 1.
+	_elapsed = -1.
+
+
+func animate_income(amount: int) -> void:
+	var balance: int = run.data.points
+	if _elapsed<0. or _to_points!=balance-amount:
+		shown_points = balance-amount
+	_from_points = shown_points
+	_to_points = balance
+	_count_time = clampf(.24+.012*(balance-shown_points),.25,.60)
+	_elapsed = 0.
+
+
+func _process(dt: float) -> void:
+	if run.page=="smith":
+		smith.prepare(self)
+	if _elapsed<0. or run.data.points!=_to_points:
+		reset_balance()
+		return
+	_elapsed += dt
+	var t := minf(1.,_elapsed/_count_time)
+	shown_points = _from_points+floori((_to_points-_from_points)*t*(2.-t))
+	point_scale = 1.+.25*smoothstep(0.,.12,_elapsed)*(1.-smoothstep(.12,.40,_elapsed))
+	if _elapsed>=maxf(.40,_count_time):
+		reset_balance()
+	queue_redraw()
+
+
+func _balance() -> void:
+	if _elapsed<0. or run.data.points!=_to_points:
+		reset_balance()
+	var label := str(shown_points)
+	var width := face.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x
+	var factor := minf(point_scale,84./maxf(1.,width))
+	var center := Vector2(269.+minf(width,84.)*.5,62.)
+	draw_set_transform(center,0.,Vector2.ONE*factor)
+	_say(Vector2(-width*.5,0.),label,21,GOLD)
+	draw_set_transform(Vector2.ZERO)
+
+
 func _player() -> void:
 	var d: Dictionary = run.data
 	_box(Rect2(38,34,325,88),INK,22,Color("75ab9566"))
@@ -69,7 +121,7 @@ func _player() -> void:
 	_say(Vector2(125,62),"生命  %d"%maxi(0,ceili(run.life.health)),20)
 	draw_circle(Vector2(250,63),10,GOLD)
 	draw_circle(Vector2(250,63),5,Color("ad6526"))
-	_say(Vector2(269,62),str(d.points),21,GOLD)
+	_balance()
 	_bar(Vector2(124,93),209,run.life.health*.01,RED)
 	if run.feedback.danger:
 		var beat := .62 if run.feedback.reduced else .55+.33*sin(run.elapsed*4.1)
@@ -84,6 +136,16 @@ func _player() -> void:
 		_say(Vector2(57,152),status+"  %d 秒"%ceili(seconds),18,Color("e7baff") if run.food.nauseous() else LEAF)
 	var show_water: bool = run.water.stamina<run.water.FULL or run.body.swimming
 	var next_y := 174. if poisoned else 132.
+	if run.vehicles.mounted:
+		_box(Rect2(38,next_y,308,48),INK,14)
+		_say(Vector2(54,next_y+22),"油量 %d  ·  "%ceili(run.state.fuel)+("猛冲 · 减伤 50%" if run.vehicles.boosting else "Shift 猛冲 · R 下车"),17,LEAF)
+		_box(Rect2(54,next_y+32,276,6),Color("0b2228"),3)
+		_box(Rect2(54,next_y+32,2.76*run.state.fuel,6),Color("ffbc53"),3)
+		next_y += 54.
+	if run.state.moon_seconds>0.:
+		_box(Rect2(38,next_y,267,40),INK,14)
+		_say(Vector2(55,next_y+21),"月鳍鱼 · 攻速 +20%%   %d 秒"%ceili(run.state.moon_seconds),18,Color("74f7ff"))
+		next_y += 46.
 	if show_water:
 		var danger: bool = run.water.submerged
 		_box(Rect2(38,next_y,325,58),INK,16,RED if danger else LEAF)
@@ -135,24 +197,29 @@ func _player() -> void:
 		if d.dash:
 			_bar(Vector2(56,size.y-49),232,1.-run.recharge/1.48,LEAF,3.)
 		var stack_y := size.y - 164.
-		if pack.held() == Items.Id.PISTOL:
+		var pins: int = run.volley.count(run) if d.charm and pack.held()==Items.Id.PISTOL else 0
+		var primed: bool = pins>0 and run.tide_ready<=0.
+		if pack.held() == Items.Id.PISTOL and not run.vehicles.boosting:
 			var sa = run.sidearm
 			var low_ammo: bool = sa.mag <= 3 and not sa.is_reloading()
-			_box(Rect2(40, stack_y, 265, 48), INK, 14, RED if low_ammo else (Color("6cfaff") if run.tide_charge > 0. else Color.TRANSPARENT))
+			_box(Rect2(40, stack_y, 265, 48), INK, 14, RED if low_ammo else (Color("6cfaff") if primed else Color.TRANSPARENT))
 			if sa.is_reloading():
 				_say(Vector2(62, stack_y + 18), "换弹中 ...", 17, GOLD)
 				_bar(Vector2(62, stack_y + 37), 220, sa.reload_ratio(), GOLD, 5.)
 			else:
 				_say(Vector2(62, stack_y + 24), "弹匣  %d / ∞" % sa.mag, 19, RED if low_ammo else PAPER)
-				var sub := "瞄准中" if sa.ads_held else ("R 换弹" if sa.mag < sa.config.mag_size and not (d.charm and d.boat and run.tide_ready <= 0.) else "右键瞄准")
+				var sub := "瞄准中" if sa.ads_held else ("Z 换弹" if sa.mag < sa.config.mag_size and not primed else "右键瞄准")
 				_say(Vector2(182, stack_y + 24), sub, 16, LEAF if not sa.ads_held else GOLD)
 			stack_y -= 56.
-		if d.charm and d.boat and pack.held() == Items.Id.PISTOL:
-			_box(Rect2(40, stack_y, 265, 48), INK, 14, Color("6cfaff") if run.tide_charge > 0. else Color.TRANSPARENT)
-			var status := "生效 %.1f 秒" % run.tide_charge if run.tide_charge > 0. else ("恢复 %.1f 秒" % run.tide_ready if run.tide_ready > 0. else "已就绪")
-			_say(Vector2(62, stack_y + 24), "R   潮印    " + status, 18, Color("74f7ff") if run.tide_charge > 0. else LEAF)
+		if d.charm and run.state.crab_services() and pack.held() == Items.Id.PISTOL and not run.vehicles.boosting:
+			_box(Rect2(40, stack_y, 265, 48), INK, 14, Color("6cfaff") if primed else Color.TRANSPARENT)
+			var status := "引爆 %d 枚" % pins if primed else ("冷却 %.1f 秒" % run.tide_ready if run.tide_ready > 0. else "等待扎入")
+			_say(Vector2(62, stack_y + 24), "Z   潮印    " + status, 18, Color("74f7ff") if primed else LEAF)
 			stack_y -= 56.
-		if pack.overflow and run.life.selected < 0:
+		if run.skiff.mode!=0 and not run.angling.phase:
+			_box(Rect2(40, stack_y, 288, 46), INK, 14)
+			_say(Vector2(56, stack_y + 22), "B 放下 · L3+B 上岸" if run.controls.pad else "Q 放下 · Shift+Q 上岸", 18, GOLD)
+		elif pack.overflow and run.life.selected < 0:
 			_box(Rect2(40, stack_y, 265, 46), INK, 14)
 			_say(Vector2(62, stack_y + 22), "临时手持    Q  放下", 18, GOLD)
 	if run.duel.kind<0:
@@ -231,6 +298,12 @@ func _fight() -> void:
 			_center(Vector2(mid.x,71),boss.NAMES[boss.kind],26,PAPER)
 			_bar(Vector2(mid.x-278,106),556,0.,RED,13)
 		return
+	if boss.kind==1 and boss.combat and boss.combat.player and not boss.combat.finished:
+		var fish: Dictionary = boss.combat.player.aimed_fish(true)
+		if not fish.is_empty():
+			var at: Vector2 = run.cam.unproject_position(fish.at)
+			_box(Rect2(at-Vector2(22,33),Vector2(44,10)),INK,5)
+			_box(Rect2(at-Vector2(19,30),Vector2(38,4)),RED,2)
 	var p := Vector2(mid.x,93)
 	_box(Rect2(p-Vector2(307,57),Vector2(614,118)),INK,20)
 	_center(p-Vector2(0,27),boss.NAMES[boss.kind],27,PAPER)
@@ -251,7 +324,7 @@ func _fight() -> void:
 		elif boss.kind==0 and boss.phase==boss.Phase.OPEN:
 			hint = "眩晕中，近身追击"
 		elif boss.kind==0 and live.half:
-			hint = "眩晕  %d/%d 分 · %.1f/10 秒"%[live.player.bumps,live.player.GOAL,live.player.roll_time]
+			hint = "眩晕  %d/%d 分 或 %.1f/%d 秒"%[mini(live.player.bumps,live.player.GOAL),live.player.GOAL,live.player.roll_time,live.player.ROLL_LIMIT]
 		elif boss.kind==0:
 			hint = "引它撞岩或撞刺"
 		elif boss.phase==boss.Phase.OPEN:
@@ -267,6 +340,17 @@ func _fight() -> void:
 	var accent := RED if danger else (LEAF if boss.phase==boss.Phase.OPEN else GOLD)
 	_box(Rect2(mid.x-103,164,206,44),INK,17,accent)
 	_center(Vector2(mid.x,186),boss.text,21,accent)
+	if boss.marks.latest!="":
+		var part: String = boss.marks.latest
+		var mark: Dictionary = boss.marks.parts[part]
+		var ticking: bool = mark.next>0.
+		var tint := GOLD if ticking else LEAF
+		var label := "%s  %d/3  ·  +%d%%"%[part,mark.level,10*(mark.level-1)]
+		if ticking:
+			label += "  ·  持续伤害"
+		_box(Rect2(mid.x+116,164,288,44),INK,15,tint)
+		_center(Vector2(mid.x+260,186),label,17,tint,280)
+		_bar(Vector2(mid.x+132,202),256,(mark.expires-boss.marks.time)/boss.marks.EXPIRE,tint,2.)
 	var pistol_active: bool = run.bag.held() == Items.Id.PISTOL and run.skiff.mode != 2
 	if not pistol_active:
 		var focus := mid+Vector2(0,5)
@@ -296,7 +380,11 @@ func _header_pad() -> float:
 	return 128. if run.choices.size()>7 else 145.
 
 
+var smith := preload("island_smith.gd").new()
+
 func panel_rect() -> Rect2:
+	if run.page=="smith":
+		return Rect2(mid-Vector2(560,310),Vector2(1120,620))
 	if run.page == "map":
 		var h := clampf(size.y - 120.0, 500.0, 816.0)
 		var w := clampf(h + 444.0, 860.0, size.x - 96.0)
@@ -363,6 +451,8 @@ func close_area() -> Rect2:
 
 
 func at(p: Vector2) -> int:
+	if run.page=="smith":
+		return smith.at(p,panel_rect())
 	if run.page == "map":
 		var lr := map_list_rect()
 		var step := _row_step()
@@ -575,7 +665,7 @@ func _draw() -> void:
 		var anchor := Vector2(mid.x,size.y-154.)
 		_box(Rect2(anchor-Vector2(199,19),Vector2(398,38)),INK,14)
 		_center(anchor,msg,17,GOLD)
-	var boat_prompt: bool = run.prompt in ["爬回木舟","登上木舟","掌舵","掌舵 · Q 上岸","停舟","停舟 · Q 上岸","重新召出木舟"]
+	var boat_prompt: bool = run.prompt in ["爬回木舟","登上木舟","掌舵","掌舵 · Shift+Q 上岸","停舟","停舟 · Shift+Q 上岸","重新召出木舟"]
 	if (run.duel.kind<0 or (run.data.boat and boat_prompt)) and run.prompt!="" and run.page=="" and run.speech_left<=0.:
 		var tag := "A" if run.controls.pad else "E"
 		if run.angling.phase!=0:
@@ -599,7 +689,7 @@ func _draw() -> void:
 		_center(hint_p,"WASD 甲板走动  ·  空格跳水  ·  船尾按 E 掌舵",17,LEAF,400.)
 	if run.cooldown_hint>0.:
 		draw_rect(Rect2(Vector2.ZERO,size),Color(.86,.16,.1,run.cooldown_hint*.57))
-	if run.page=="" and run.speech_left>0.:
+	if run.page=="" and run.speech_left>0. and not run.vehicles.mounted:
 		var mouth: Vector3 = run.guide.to_global(Vector3(0,.82,-.41))
 		if not run.cam.is_position_behind(mouth) and run.ray(run.cam.position,mouth).is_empty():
 			var pt: Vector2 = run.cam.unproject_position(mouth)
@@ -617,11 +707,16 @@ func _draw() -> void:
 		_bar(mid+Vector2(-81,-59),162,float(fish.hp)/fish.max,LEAF,6.)
 	if run.page=="map":
 		_draw_map()
+	elif run.page=="smith":
+		smith.draw(self)
 	elif run.page!="":
 		_panel()
 	if run.duration>0. or run.state.io_issue or run.state.write_locked:
 		var msg: String = run.note if run.duration > 0. else ("存档异常只读 · 请按 Esc 管理槽位" if run.state.write_locked else "存档写入失败")
 		var w := clampf(msg.length() * 23. + 52., 418., size.x - 80.)
 		var p := Vector2(mid.x, size.y-75 if run.page!="" else size.y-230)
+		if run.page=="" and (run.ride or run.vehicles.mounted):
+			# Leave the boss move and damage reduction readable during mounted combat.
+			p.y = 246. if run.duel.kind>=0 else 155.
 		_box(Rect2(p-Vector2(w*.5,25),Vector2(w,50)),INK,18)
 		_center(p,msg,20 if w > 520. else 21,GOLD,w - 28.)

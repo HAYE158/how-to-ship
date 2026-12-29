@@ -9,6 +9,7 @@ var art
 var debris: Array[Dictionary] = []
 var lanes_made := 0
 var chip := SphereMesh.new()
+var breaker_patch: MeshInstance3D
 
 
 func setup(host) -> void:
@@ -157,6 +158,44 @@ func dune(at: Vector3, yaw: float, scale_factor := 1.) -> MeshInstance3D:
 	return obj
 
 
+# Replace only a grid-aligned square of the bay. Sharing its material keeps
+# the tide, light, plankton, depth tint and ordinary ripples in phase.
+func breaker(at: Vector3) -> MeshInstance3D:
+	var sea: MeshInstance3D = run.map.get_node("Water")
+	var bay: PlaneMesh = sea.mesh
+	var step := bay.size.x/(bay.subdivide_width+1)
+	var centre := Vector2(at.x,at.z).snapped(Vector2.ONE*step)
+	const CELLS := 21 # Odd like Bay. Half-width covers the outer crest and its slope.
+	var width := CELLS*step
+	if not breaker_patch:
+		var grid := PlaneMesh.new()
+		grid.size = Vector2.ONE*width
+		grid.subdivide_width = CELLS*10-1
+		grid.subdivide_depth = grid.subdivide_width
+		grid.material = bay.material
+		breaker_patch = MeshInstance3D.new()
+		breaker_patch.mesh = grid
+		breaker_patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		breaker_patch.extra_cull_margin = 3.
+		add_child(breaker_patch)
+	breaker_patch.global_position = Vector3(centre.x,0.,centre.y)
+	breaker_patch.set_instance_shader_parameter("breaker_grid",Vector4(centre.x,centre.y,width*.5,step))
+	breaker_patch.show()
+	sea.set_instance_shader_parameter("breaker_grid",Vector4(centre.x,centre.y,-width*.5,step))
+	return breaker_patch
+
+
+func clear_breaker() -> void:
+	if breaker_patch and breaker_patch.visible:
+		breaker_patch.hide()
+		run.map.get_node("Water").set_instance_shader_parameter("breaker_grid",Vector4.ZERO)
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(run) and is_instance_valid(run.map):
+		clear_breaker()
+
+
 func water(blade: bool) -> MeshInstance3D:
 	var pts := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -200,7 +239,7 @@ func boundary(at: Vector3, r: float, shadow := false, top := 3.4) -> MeshInstanc
 
 
 # A closed strip with five radial samples per spoke. Sample once, then lift and land the same grid.
-func seal_band(at: Vector3, radius: float, half_width: float, top: float, mat: Material) -> MeshInstance3D:
+func seal_band(at: Vector3, radius: float, half_width: float, top: float, mat: Material, at_sea := false) -> MeshInstance3D:
 	var pts := PackedVector3Array()
 	var uv := PackedVector2Array()
 	const STEPS := 144
@@ -209,7 +248,9 @@ func seal_band(at: Vector3, radius: float, half_width: float, top: float, mat: M
 		for j in STEPS+1:
 			var turn := float(j)/STEPS
 			var axis := Vector3(cos(TAU*turn),0,sin(TAU*turn))
-			var p := ground(at+axis*(radius+(2.*u-1.)*half_width),top)
+			var p := at+axis*(radius+(2.*u-1.)*half_width)
+			if not at_sea:
+				p = ground(p,top)
 			pts.append(p+UP*.072)
 			uv.append(Vector2(turn,float(i)/4.))
 	var ribbon := _grid(8,STEPS,pts,uv,mat)

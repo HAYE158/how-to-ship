@@ -1,8 +1,9 @@
 extends RefCounted
 ## One physical path for practice and live play. The director resolves hits.
 const UP := Vector3.UP
-const GOAL := 8
-const MIN_ROLL := 10.
+const GOAL := 12
+const ROLL_LIMIT := 10.
+var stun_arc_time := -1.
 const MAX_HITS := 2
 var roll_time := 0.
 var wall_hits := 0
@@ -14,6 +15,8 @@ var fallback := {}
 var arc := {}
 var mark: Node3D
 var rng := RandomNumberGenerator.new()
+const PAW_REACH := 2.45
+const PAW_WINDUP := .30
 const SPEED := 12.8
 const BALL_SPEED := 16.0
 var show
@@ -30,7 +33,8 @@ var bumps := 0
 var legs := 0
 var spin := 0.
 var free_travel := 20.
-var direct := false
+const SHORT_DASH := .32
+const LONG_DASH := 1.65
 var dust_delay := 0.
 var locked := false
 var wall_lock := false
@@ -46,7 +50,6 @@ func start(owner, id: String) -> void:
 	form = actor.get_child(0).get_node("Form")
 	if id!="live":
 		actor.position = d.MOUNTAIN - Vector3.RIGHT*3.9
-	direct = id=="wall"
 	if id in ["wall","bare","ball"]:
 		heading = (show.arena.targets[0]-d.MOUNTAIN).normalized()
 		actor.position = d.MOUNTAIN - heading*3.9
@@ -85,25 +88,68 @@ func cancel_attack() -> void:
 	score_on_top = false
 	high = {}
 	roll_time = 0.
+	stun_arc_time = -1.
 	wall_hits = 0
 	hits = 0
 	overlapping = false
 	bumps = 0
 
 
-func begin_chain() -> void:
+func begin_chain(allow_paw := false) -> void:
 	cancel_attack()
 	legs = 0
 	spin = 0.
 	free_travel = 20.
 	rolling = show.half
-	_tell()
+	if rolling or not allow_paw or not try_paw():
+		_tell()
+
+
+func _paw_reaches() -> bool:
+	var at: Vector3 = actor.position
+	var foot: Vector3 = show.run.body.position
+	var offset := (foot-at).slide(UP)
+	return offset.length()<=PAW_REACH and absf(foot.y-at.y)<1.1 and (offset.length()<.1 or heading.dot(offset.normalized())>=.45) and show.run.ray(at+UP*.78,foot+UP*.78).is_empty()
+
+
+func try_paw() -> bool:
+	heading = actor.position.direction_to(d._flat_player(actor.position))
+	if not _paw_reaches():
+		return false
+	actor.rotation.y = atan2(-heading.x,-heading.z)
+	mode = "paw"
+	show.stage(d.Phase.TELL,PAW_WINDUP,"抬爪 · 横扫")
+	return true
+
+
+func _swipe() -> void:
+	mode = "swipe"
+	show.stage(d.Phase.STRIKE,.38,"前爪横扫")
+	var center := actor.position+UP*.8
+	var right := heading.cross(UP)
+	for i in 3:
+		var pts := PackedVector3Array()
+		var uv := PackedVector2Array()
+		for row in 2:
+			for j in 17:
+				var a := lerpf(-1.1,1.1,j/16.)
+				var width := .004+.055*sin(PI*j/16.)
+				pts.append(Vector3(sin(a),cos(a),0)*(1.9+i*.13-row*width))
+				uv.append(Vector2(j/16.,row))
+		var trail: MeshInstance3D = fx._grid(1,16,pts,uv,fx._light("ffdb86",.8))
+		trail.transform = Transform3D(Basis(right,heading,UP),center+UP*(i-1)*.13)
+		var sweep := trail.create_tween()
+		sweep.tween_property(trail,"scale",Vector3.ONE*1.12,.19)
+		sweep.parallel().tween_property(trail,"transparency",1.,.19)
+		sweep.tween_callback(trail.queue_free)
+	if _paw_reaches():
+		show.predict("前爪横扫",actor.position)
 
 
 func _tell() -> void:
 	mode = "tell"
 	locked = false
-	show.stage(d.Phase.TELL,1.56 if legs==0 else 1.13,"蜷成一团" if rolling else "刨土 · 瞄准")
+	show.stage(d.Phase.TELL,1.56 if legs==0 else .30,"蜷成一团" if rolling else "刨土 · 瞄准")
 	show.run.sound.play_at("badger",actor.position)
 
 
@@ -197,12 +243,14 @@ func _sweep(travel: Vector3) -> Dictionary:
 
 
 func _ready_to_stun() -> bool:
-	return bumps>=GOAL and roll_time>=MIN_ROLL
+	return bumps>=GOAL or roll_time>=ROLL_LIMIT
 
 
 func _stun() -> void:
+	# An airborne timeout opens the weak window now. Finish only the motion.
+	stun_arc_time = d.clock if mode in ["climb","return"] and d.clock<d.span else -1.
 	mode = "stun"
-	show.stage(d.Phase.OPEN,2.86,"晕头转向")
+	show.stage(d.Phase.OPEN,4.29 if show.half else 2.86,"晕头转向")
 	d.ring.position = actor.position+UP*.09
 	d.ring.scale = Vector3.ONE*1.89
 
@@ -294,7 +342,16 @@ func _fly(t: float) -> void:
 	var start := actor.position
 	var end := points[floori(index)].lerp(points[ceili(index)],fmod(index,1.))
 	actor.position = end
+	if mode=="stun":
+		d.ring.position = end+UP*.09
+		if t>=1.:
+			stun_arc_time = -1.
+		return
 	spin -= start.distance_to(end)
+	if mode=="descend":
+		if t>=1.:
+			show.finish()
+		return
 	_contact(start,end)
 	if show.finished or t<1.:
 		return
@@ -303,6 +360,9 @@ func _fly(t: float) -> void:
 			score_on_top = false
 			_score(false,end)
 		show.record("跃岩","触顶")
+		if rolling and _ready_to_stun():
+			_stun()
+			return
 		_return_tell()
 		return
 	if rolling:
@@ -357,12 +417,24 @@ func _run(dt: float) -> void:
 				continue
 			free_travel = 0.
 		_score(thorn,hit.point)
-		if not thorn and not high.is_empty() and _launch(high.position):
-			return
-		if not rolling or _ready_to_stun():
+		if thorn and d.combat==show:
+			d.badger_self_hit(hit.point)
+			if show.finished:
+				return
+		if rolling and _ready_to_stun():
 			_stun()
 			return
-		if not thorn and wall_hits%2==0:
+		if thorn:
+			if not rolling:
+				_stun()
+				return
+			continue
+		if not high.is_empty() and _launch(high.position):
+			return
+		if not rolling:
+			_stun()
+			return
+		if wall_hits%2==0:
 			var rock := instance_from_id(hit.id) as Node3D
 			if rock and _launch(rock.global_position):
 				return
@@ -378,19 +450,34 @@ func _run(dt: float) -> void:
 			d.clock = 0.
 			show.record("转向","缺口")
 		actor.rotation.y = atan2(-heading.x,-heading.z)
-	elif (legs==1 and not direct and high.is_empty() and d.clock>.84) or (rel.length()>9.1 and heading.dot(rel)>0.) or d.clock>=d.span:
-		mode = "skid"
-		show.stage(d.Phase.RECOVER,.65,"急停收招")
-		show.run.sound.play_at("thump",actor.position)
+	elif mode=="short":
+		if d.clock>=d.span:
+			_tell()
+	elif (rel.length()>8.6 and heading.dot(rel)>0.) or d.clock>=d.span:
+		# Alternate a direct reacquisition and an oblique dash to break gap-to-gap loops.
+		if legs%2==1:
+			show.record("转向","再冲")
+			_tell()
+		else:
+			var inward := -rel.slide(UP).normalized()
+			if inward.is_zero_approx():
+				inward = -heading
+			heading = inward.rotated(UP,.85 if rng.randf()<.5 else -.85)
+			actor.rotation.y = atan2(-heading.x,-heading.z)
+			high = {}
+			hits = 0
+			mode = "short"
+			show.stage(d.Phase.STRIKE,SHORT_DASH,"斜向短冲")
+			show.record("转向","短冲")
 
 
 func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 	var gait = d.gait
-	var moving := mode in ["run","climb","return"]
+	var moving := mode in ["run","short","climb","return"]
 	var speed := (BALL_SPEED if rolling else SPEED) if moving else approach_speed
 	gait.step(dt,gait.State.CHASE if speed>.1 else gait.State.IDLE,speed,0.,show.elapsed)
 	var curl := 0.
-	if rolling:
+	if rolling and mode not in ["paw","swipe"]:
 		curl = smoothstep(.1,.87,t) if mode=="tell" else (1. if moving else 1.-smoothstep(0.,.23,t))
 	var sink := smoothstep(0.,.21,t) if mode in ["stun","down"] else 0.
 	var press := sin(t*PI)*.14 if mode=="tell" else 0.
@@ -418,6 +505,14 @@ func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 			hip.rotation.x += sign_dir*.73*sin(show.elapsed*18.)
 		if mode=="stun" and wall_lock and not front:
 			hip.rotation.x += sign_dir*sin(t*48.)*.84*(1.-t)
+	if mode in ["paw","swipe"]:
+		var raise := smoothstep(0.,.8,t) if mode=="paw" else 1.-smoothstep(.15,.9,t)
+		var sweep := -raise if mode=="paw" else lerpf(-1.,1.,smoothstep(0.,.38,t))*raise
+		var paw := form.get_node("ShortLegsAndPaws/FrontRightHip") as Node3D
+		paw.rotation.x += raise*1.28
+		paw.rotation.y += sweep*.93
+		actor.get_child(0).rotate_y(-sweep*.43)
+		form.get_node("HeadGroup").rotation.x -= raise*.2
 	for i in quills.size():
 		var q := quills[i]
 		var k := i/10.
@@ -438,16 +533,28 @@ func _pose(dt: float, t: float, approach_speed := 0.) -> void:
 func step(dt: float,t: float) -> void:
 	if rolling and mode in ["run","climb","bank","return"]:
 		roll_time += dt
+		if roll_time>=ROLL_LIMIT-.000001:
+			roll_time = ROLL_LIMIT
+			if mode in ["climb","return"] and t>=1.:
+				actor.position = arc.points[-1]
+			_stun()
+			t = 0.
 	dust_delay -= dt
-	if mode in ["run","tell","skid"] and dust_delay<=0.:
+	if mode in ["run","short","tell"] and dust_delay<=0.:
 		fx.grains(actor.position-heading*.78+UP*.13,.35,1.67,false,27)
 		dust_delay = .13
 	match mode:
+		"paw":
+			if t>=1.:
+				_swipe()
+		"swipe":
+			if t>=1.:
+				_tell()
 		"tell":
 			var aim: Vector3 = d._flat_player(actor.position)
 			if t<.72:
 				heading = actor.position.direction_to(aim)
-				actor.rotation.y = lerp_angle(actor.rotation.y,atan2(-heading.x,-heading.z),minf(1.,dt*8.))
+				actor.rotation.y = lerp_angle(actor.rotation.y,atan2(-heading.x,-heading.z),minf(1.,dt*(8. if legs==0 else 20.)))
 				d.lock = aim
 			elif not locked:
 				# The commit stays at the same moment; only the ground lane is gone.
@@ -463,25 +570,25 @@ func step(dt: float,t: float) -> void:
 			if t>=1.:
 				legs += 1
 				mode = "run"
-				show.stage(d.Phase.STRIKE,8. if rolling else 1.31,"疯狂弹球" if rolling else "直冲")
-		"run": _run(dt)
-		"climb","return": _fly(t)
+				show.stage(d.Phase.STRIKE,8. if rolling else LONG_DASH,"疯狂弹球" if rolling else "直冲")
+		"run","short": _run(dt)
+		"climb","return","descend": _fly(t)
 		"bank":
 			if t>=1.:
 				spin = 0.
 				mode = "return"
 				show.stage(d.Phase.STRIKE,arc.duration,"回滚")
-		"skid":
-			actor.rotation.y += dt*3.2*(1.-t)
-			if t>=1.:
-				if legs>=3 or show.pending:
-					show.finish()
-				else:
-					_tell()
 		"stun","down":
+			if stun_arc_time>=0.:
+				_fly(minf(1.,(stun_arc_time+d.clock)/arc.duration))
 			if mode=="down":
 				actor.rotation.z = smoothstep(0.,.77,t)*1.53
-			if t>=1.:
+			if t>=1. and mode=="stun" and rolling and not fallback.is_empty() and actor.position.is_equal_approx(fallback.points[0]):
+				# Recover from a summit stun along the validated path without a new attack.
+				arc = fallback
+				mode = "descend"
+				show.stage(d.Phase.RECOVER,arc.duration,"返回平台")
+			elif t>=1.:
 				show.finish()
 	if show.finished:
 		return

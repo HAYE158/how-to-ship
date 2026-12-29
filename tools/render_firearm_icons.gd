@@ -3,9 +3,15 @@ extends SceneTree
 ## 运行方式（窗口化 Forward+ 渲染）：
 ##   Godot_v4.7.2-stable_win64_console.exe --path <proj> --script res://tools/render_firearm_icons.gd
 
+## 仅生成原装或蟹骨手枪时，分别追加 -- --plain-pistol 或 -- --crab-pistol
+const CRAB_PISTOL := {
+	"scene": "res://assets/道具/pistol.tscn",
+	"out": "res://assets/UI/item_icons/crab_pistol.png",
+	"pad": 1.04,
+}
 const ICON_SIZE := 256
 const TARGETS := [
-	{"scene": "res://assets/道具/pistol.tscn", "out": "res://assets/UI/item_icons/pistol.png", "pad": 1.24},
+	{"scene": "res://assets/道具/pistol.tscn", "out": "res://assets/UI/item_icons/pistol.png", "pad": 1.04},
 	{"scene": "res://assets/道具/rifle.tscn", "out": "res://assets/UI/item_icons/rifle.png", "pad": 1.18},
 	{"scene": "res://assets/道具/sniper.tscn", "out": "res://assets/UI/item_icons/sniper.png", "pad": 1.14},
 ]
@@ -62,10 +68,26 @@ func _run() -> void:
 	var pivot := Node3D.new()
 	vp.add_child(pivot)
 
-	for item in TARGETS:
+	var crab_only := OS.get_cmdline_user_args().has("--crab-pistol")
+	var targets := [CRAB_PISTOL] if crab_only else TARGETS
+	if OS.get_cmdline_user_args().has("--plain-pistol"):
+		targets = [TARGETS[0]]
+	if OS.get_cmdline_user_args().has("--smith"):
+		targets = []
+		for variant in ["trigger", "extended"]:
+			var target: Dictionary = TARGETS[0].duplicate()
+			target.out = "res://assets/UI/item_icons/%s_pistol.png" % variant
+			target.variant = variant
+			targets.append(target)
+	for item in targets:
 		var packed := load(item["scene"]) as PackedScene
 		assert(packed != null, "Cannot load " + item["scene"])
 		var model := packed.instantiate() as Node3D
+		if crab_only:
+			model.get_node("Body").mesh = load("res://assets/岛屿/lagoon_island/crab_pistol_body.res")
+			model.get_node("Slide").mesh = load("res://assets/岛屿/lagoon_island/crab_pistol_slide.res")
+		if item.has("variant"):
+			model.get_node("Body").mesh = load("res://assets/岛屿/lagoon_island/%s_pistol_body.res" % item.variant)
 		pivot.add_child(model)
 		# 标准斜 45° 侧视，枪口朝右上方
 		model.rotation_degrees = Vector3(14.0, -78.0, 38.0)

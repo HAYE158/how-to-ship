@@ -7,7 +7,10 @@ const NAMES := ["山巅蜜獾","钳将军","夺命三头鲨"]
 const VITALITY := [1400.,1750.,182.]
 const LAND_REDUCTION := .42
 const MOUNTAIN := Vector3(-30.4,23.48,-30.4)
-const SUMMIT_EXIT := 11.8
+const SUMMIT_EXIT := 16.
+const SUMMIT_GRACE := 1.5
+const SUMMIT_NOTICE := "即将脱战  ·  返回山巅继续战斗"
+var outside_time := 0.
 const CRAB_PURSUIT := 50.
 const BEACH := Vector3(38.6,0,3.45)
 const BODY_CONTACT_CD := 0.95
@@ -67,6 +70,8 @@ var text := ""
 var strike_mark := 0.
 var last_head := 0
 var last_hit_crit := false
+const RoundFX := preload("island_claw_round.gd")
+var marks := preload("island_claw_marks.gd").new()
 var death_pose: Transform3D
 var death_push: Vector3
 var first_win := false
@@ -79,6 +84,7 @@ func start_fight(owner_run, which: int, rehearsal := false) -> void:
 	run = owner_run
 	art = run.art
 	kind = which
+	marks.clear()
 	hp = VITALITY[which]
 	pattern = 0
 	spin = false
@@ -110,6 +116,7 @@ func start_fight(owner_run, which: int, rehearsal := false) -> void:
 	combo = 0
 	strike_mark = 0.
 	last_hit_crit = false
+	outside_time = 0.
 	remaining = [180.,94.,180.][which]
 	match kind:
 		0:
@@ -197,6 +204,7 @@ func _next(p: Phase, length: float, label: String) -> void:
 
 
 func clear() -> void:
+	marks.clear()
 	if combat:
 		combat.close()
 		combat = null
@@ -235,15 +243,18 @@ func _targetable() -> bool:
 	return kind!=1 or run.tides.manual or run.tides.stage!=run.tides.Stage.FIGHT or run.skiff.night
 
 
-func hit(ranged := true) -> Vector3:
+func hit(ranged := true,meta := {}) -> Vector3:
 	last_hit_crit = false
 	if reload>0. or not _targetable():
 		return Vector3.INF
 	# Align pistol boss hit cadence (0.20s <= 0.222s pistol fire interval) so rapid shots are never swallowed.
-	reload = .20 if kind!=0 else [.31,.41,.51][maxi(0,run.data.melee)]
+	var weapon: int = run.melee_index(run.bag.held()) if kind==0 else -1
+	reload = (.20 if kind!=0 else [.31,.41,.51][maxi(0,weapon)])/run.food.attack_speed()
+	if ranged and not preview:
+		reload = minf(reload,run.sidearm.config.shot_interval_sec()*.90/run.food.attack_speed())
 	strike_mark = .22
 	var contact := actor.position+Vector3.UP*(.79 if kind==0 else 1.06)
-	var hit_target: bool = run.in_sight(contact,4.18 if kind==0 else 36.,1.06 if kind==0 else 1.82)
+	var hit_target: bool = run.in_sight(contact,4.18 if kind==0 and not ranged else 36.,1.06 if kind==0 else 1.82)
 	if kind==2:
 		for i in 3:
 			var head := actor.get_child(i) as Node3D
@@ -271,14 +282,44 @@ func hit(ranged := true) -> Vector3:
 				if run.in_sight(point,28.,1.18):
 					hit_target = true
 					contact = point
+	var surface := {}
+	if kind==1 and ranged and not preview and run.data.charm and (hit_target or run.state.crab_won):
+		surface = RoundFX.locate(actor,run.cam,contact if hit_target else Vector3.INF)
+		if run.state.crab_won and not surface.is_empty():
+			# Also check the player-to-target path when shooting over the shoulder.
+			var reach := 28. if surface.part in ["左钳","右钳"] else 36.
+			if not run.in_sight(surface.point,reach,1.82):
+				return Vector3.INF
+			contact = surface.point
+			hit_target = true
 	if not hit_target:
 		return Vector3.INF
 	var power := 8.
-	if kind==0 and run.data.melee>=0:
-		power = [12.,16.,21.][run.data.melee]
+	if kind==0 and weapon>=0:
+		power = [12.,16.,21.][weapon]
 	elif kind==1:
 		power = 7.25 if ranged else 11.5
-	return _resolve_hit(contact,power)
+	if ranged and not preview:
+		power *= run.sidearm.damage_scale
+		if run.data.charm:
+			if kind!=1:
+				surface = RoundFX.creature(actor,run.cam,contact,"躯干")
+				var parent: Node = surface.anchor.get_parent()
+				if kind==0:
+					var parts := {"HeadGroup":"头部","FrontLeftHip":"左前腿","FrontRightHip":"右前腿","HindLeftHip":"左后腿","HindRightHip":"右后腿"}
+					surface.part = parts.get(str(parent.name),"尾部" if surface.anchor.name=="ShortTail" else "躯干")
+				elif parent.get_parent()==actor and parent.get_index()<3:
+					surface.part = ["左头","中头","右头"][parent.get_index()]
+			if run.state.crab_won:
+				if surface.is_empty():
+					surface = {"part":"甲壳","anchor":actor,"point":contact}
+				power *= marks.strike(surface.part)
+				meta.marks = marks
+			meta.surface = surface
+	var resolved := _resolve_hit(contact,power)
+	if phase==Phase.DEFEATED:
+		meta.erase("surface")
+	return resolved
 
 
 # A fish that came down on dry sand keeps hopping; one shot or swing pops it.
@@ -294,10 +335,10 @@ func claw_hit(contact: Vector3,power: float) -> void:
 		return
 	last_hit_crit = false
 	strike_mark = .22
-	_resolve_hit(contact,power,false)
+	_resolve_hit(contact,power)
 
 
-func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
+func _resolve_hit(contact: Vector3,power: float) -> Vector3:
 	if not _targetable():
 		return Vector3.INF
 	if preview:
@@ -305,11 +346,18 @@ func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
 		return contact
 	if last_hit_crit:
 		power *= 1.28 if kind == 1 else 1.30
-	if can_charge and kind==2 and run.data.charm and run.tide_charge>0.:
-		power *= 1.8
-		run.tide_charge = 0.
 	if kind<2 and phase!=Phase.OPEN:
 		power *= 1. - LAND_REDUCTION
+	return _apply_power(contact,power,true)
+
+
+func badger_self_hit(contact: Vector3) -> void:
+	if kind==0 and combat and not combat.finished and not preview and _targetable():
+		_apply_power(contact,2.,false)
+
+
+# Self-damage bypasses player bonuses and armor but shares phase and victory handling.
+func _apply_power(contact: Vector3,power: float,player_hit: bool) -> Vector3:
 	var before := hp
 	hp = maxf(0.,hp-power)
 	if combat:
@@ -317,11 +365,14 @@ func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
 			combat.cancel("击败")
 		else:
 			combat.threshold(before)
-	combo += 1
+	if player_hit:
+		combo += 1
 	flash = .21
 	run.sound.play_at(["badger","crab","shark"][kind],contact,-3.,13.)
-	art.splash(self,contact,"ffe066" if last_hit_crit else "ffca54",3.1 if last_hit_crit else 2.4)
+	if player_hit:
+		art.splash(self,contact,"ffe066" if last_hit_crit else "ffca54",3.1 if last_hit_crit else 2.4)
 	if hp<=0.:
+		marks.clear()
 		_next(Phase.DEFEATED,1.43,"击败")
 		run._end_cast()
 		area.hide()
@@ -332,7 +383,7 @@ func _resolve_hit(contact: Vector3,power: float,can_charge := true) -> Vector3:
 			jet.hide()
 		death_pose = actor.transform
 		death_push = -run.cam.basis.z.slide(Vector3.UP).normalized()
-		first_win = not run.state.crab_won
+		first_win = not run.data.key if kind==0 else not run.state.crab_won
 		if kind==1 and first_win:
 			run.state.proof_position = actor.position+Vector3.UP
 			run.token.position = run.state.proof_position
@@ -380,6 +431,8 @@ func _check_land_body_contact() -> bool:
 	# whatever telegraph is on screen. The arrival show, the OPEN window (player-chosen safe output window) and a
 	# defeated boss never hurt, and a strike resolves through the strike contact only.
 	if phase not in [Phase.TRACK, Phase.TELL, Phase.RECOVER]:
+		return false
+	if kind==0 and combat and combat.player.mode in ["paw","swipe","descend"]:
 		return false
 	if body_contact_cd > 0.0 or grace > 0.0:
 		return false
@@ -560,12 +613,26 @@ func tick(dt: float) -> void:
 	if kind!=1 and remaining<=0.:
 		run.withdraw("挑战超时")
 		return
-	if kind==0 and body.position.distance_to(origin)>SUMMIT_EXIT:
-		run.withdraw("已离开山巅领地")
-		return
+	if kind==0:
+		if body.position.distance_to(origin)>SUMMIT_EXIT:
+			if outside_time==0.:
+				run.notice(SUMMIT_NOTICE,SUMMIT_GRACE)
+			outside_time += dt
+			if outside_time>=SUMMIT_GRACE-.00001:
+				run.withdraw("已离开山巅领地")
+				return
+		else:
+			if outside_time>0. and run.note==SUMMIT_NOTICE:
+				run.duration = 0.
+			outside_time = 0.
 	if kind==1 and not run.has_living_player_near(actor.global_position,CRAB_PURSUIT):
 		run.withdraw("已脱离钳将军的追击")
 		return
+	if not marks.parts.is_empty() and _targetable():
+		for i in marks.advance(dt):
+			_apply_power(actor.global_position+Vector3.UP,marks.DAMAGE,false)
+			if phase==Phase.DEFEATED:
+				return
 	if combat:
 		combat.tick(dt)
 		return

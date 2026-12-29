@@ -1,9 +1,15 @@
 extends RefCounted
 ## All phase boundaries are clock crossings. VFX refer to the locked world
 ## coordinates, never a second target sampled at impact.
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const Breakwater := preload("boss_breakwater.gd")
 const UP := Vector3.UP
 var splash: Breakwater
+const BREAKER_HEIGHT := 1.80 # Between the mounted tap (.875) and held jump (2.626).
+const BREAKER_SPEED := 9.6
+const BREAKER_SPAN := 1.37
+const BREAKER_SETTLE := .24
+var breaker: MeshInstance3D
 const SLAM := 5.
 const DROP := 2.62
 const METEOR_RISE := .50
@@ -29,6 +35,7 @@ var dir := Vector3.FORWARD
 var bank := BANK
 var water := SEA
 var far := false
+var water_move := false
 var paid := false
 var retreat := false
 var returning_to_bank := false
@@ -174,8 +181,13 @@ func start(owner, id: String) -> void:
 	begin_move(id)
 
 
+func on_water() -> bool:
+	return far or fx.ground(actor.position,_top(actor.position)).y<=.15
+
+
 func begin_move(id: String) -> void:
 	_clean()
+	water_move = on_water()
 	lifted = false
 	cooldown = 0.
 	actor.rotation.z = 0.
@@ -188,7 +200,10 @@ func begin_move(id: String) -> void:
 	match id:
 		"rise","sea":
 			actor.position = water-UP*2.85
-			dir = (bank-water).slide(UP).normalized() if not far else Vector3.BACK
+			var target: Vector3 = show.run.body.position if paid else bank
+			dir = (target-water).slide(UP).normalized()
+			if dir.is_zero_approx():
+				dir = Vector3.BACK
 			_face(dir)
 			actor.hide()
 			splash = Breakwater.new()
@@ -213,7 +228,14 @@ func begin_move(id: String) -> void:
 		"seal": transition()
 
 
+func _clear_breaker() -> void:
+	if breaker:
+		fx.clear_breaker()
+		breaker = null
+
+
 func _clean() -> void:
+	_clear_breaker()
 	if vfx:
 		vfx.hide()
 		vfx.queue_free()
@@ -346,6 +368,7 @@ func _clear_stamp() -> void:
 
 
 func release() -> void:
+	_clear_breaker()
 	_clear_stamp()
 	for i in shell.size():
 		shell[i].position = shell_home[i]
@@ -505,11 +528,14 @@ func _tides(t: float) -> void:
 			actor.position.y = water.y - 1.09*sin(PI*pow(t,.61))*(1.-t)
 			_pose(.15,.31,0.,.47)
 			if t>=1.:
-				_go("wade",d.Phase.ARRIVAL,3.79,"横行水面" if far else "涉水登岸")
+				if paid:
+					actor.position = water
+					show.status = "潮印 · 水面就位"
+					show.finish()
+				else:
+					_go("wade",d.Phase.ARRIVAL,3.79,"涉水登岸")
 		"wade","ebb":
 			var end := bank if mode=="wade" else water
-			if far and mode=="wade" and bank==BANK:
-				end = water+Vector3(0,0,4.2)
 			var from := water if mode=="wade" else origin
 			var q: Vector3 = show.route_point(from,end,smoothstep(0.,1.,t))
 			var walk := (q-actor.position).slide(UP).normalized()
@@ -531,7 +557,7 @@ func _tides(t: float) -> void:
 					fx.ripple(landing,2.45)
 			if t>=1.:
 				if mode=="wade":
-					show.status = "潮印 · 水面就位" if far else "登岸 · 中立"
+					show.status = "登岸 · 中立"
 					show.finish()
 				else:
 					_go("sink",d.Phase.ARRIVAL,1.97,"没入水中")
@@ -625,6 +651,20 @@ func _tell(t: float) -> void:
 				_go("shot",d.Phase.STRIKE,FISH_FLIGHT+2.*INTERVAL,"弹射")
 				_fire_wave()
 		"cut":
+			if water_move:
+				var raise := smoothstep(0.,.62,t)
+				var slam := smoothstep(.78,.98,t)
+				var claws := 1.55*raise-2.35*slam
+				_pose(claws,claws,.12+.4*slam,.08)
+				if t>=1.:
+					point = origin
+					point.y = show.run.angling.water_level(origin)+.08
+					breaker = fx.breaker(point)
+					_set_breaker(1.,0.)
+					fx.grains(point,1.65,3.6,true,74)
+					show.run.sound.play_at("crack",point)
+					_go("blade",d.Phase.STRIKE,BREAKER_SPAN,"潮汐剪刀 · 环浪")
+				return
 			_pose(-.66*prep,1.46*prep,.32*prep,.14)
 			if t>=1.:
 				projectile = _pin(fx.water(true))
@@ -675,7 +715,9 @@ func _aim_gun() -> void:
 	var aim: Vector3 = d._flat_player(origin)
 	point = aim+UP*.96
 	var feet: Vector3 = show.run.body.position
-	if absf(feet.y-origin.y)>1.2:
+	if water_move:
+		point = feet+UP*.93
+	elif absf(feet.y-origin.y)>1.2:
 		# A target on another level needs the real body, not the crab's own floor height.
 		point = feet+UP*.93
 	# A target inside the usual muzzle offset still needs the fish to pass through it.
@@ -760,7 +802,7 @@ func _land(shot: Dictionary) -> void:
 	var seat: Vector3 = fx.ground(at,_top(at))
 	var dry: bool = seat.y>MINION_DRY
 	fx.grains(seat,.42,3.41,not dry)
-	if not dry or far or show.channel()!=&"boss_combat" or minions.size()>=MINION_MAX:
+	if not dry or water_move or show.channel()!=&"boss_combat" or minions.size()>=MINION_MAX:
 		node.hide()
 		node.queue_free()
 		return
@@ -885,28 +927,55 @@ func clear_minions() -> void:
 	minions.clear()
 
 
-# One shot or swing pops the fish nearest the aim line. Returns the contact, or INF.
-func swat_minion(ranged: bool) -> Vector3:
-	if minions.is_empty():
-		return Vector3.INF
+# The HUD and the hit resolver use the same visible, nearest fish.
+func aimed_fish(ranged: bool) -> Dictionary:
+	if minions.is_empty() and shots.is_empty():
+		return {}
 	var eye: Vector3 = show.run.cam.global_position
 	var dir: Vector3 = -show.run.cam.global_basis.z
 	var reach := 36. if ranged else 3.6
-	var pick := -1
 	var best := INF
-	for i in minions.size():
-		var c: Vector3 = minions[i].node.position+UP*.3
-		var along := clampf((c-eye).dot(dir),0.,reach)
-		if (eye+dir*along).distance_to(c)>MINION_HIT_R:
-			continue
-		if along<best:
+	var result := {}
+	for group in [minions,shots] if ranged else [minions]:
+		for i in group.size():
+			var m: Dictionary = group[i]
+			if m.get("landed",false) or not is_instance_valid(m.node):
+				continue
+			var flying := m.has("wave")
+			var c: Vector3 = m.node.global_position+UP*(0. if flying else .3)
+			var along := (c-eye).dot(dir)
+			if along<=0. or along>=best or show.run.body.position.distance_to(c)>reach:
+				continue
+			if (eye+dir*along).distance_to(c)>MINION_HIT_R:
+				continue
+			var chest: Vector3 = show.run.body.global_position+UP*1.1
+			if not show.run.ray(eye,c).is_empty() or not show.run.ray(chest,c,1|Canoe.HULL_LAYER).is_empty():
+				continue
+			var shell: Vector3 = actor.global_position+UP*1.06
+			if (shell-eye).dot(dir)+.5<along and show.run.in_sight(shell,36.,1.82):
+				continue
 			best = along
-			pick = i
-	if pick<0:
+			result = {"at":c,"index":i,"flying":flying}
+	return result
+
+
+func swat_minion(ranged: bool) -> Vector3:
+	var hit := aimed_fish(ranged)
+	if hit.is_empty():
 		return Vector3.INF
-	var at: Vector3 = minions[pick].node.position+UP*.3
-	_pop_minion(pick)
-	return at
+	if hit.flying:
+		# Preserve the volley clock, but never let an intercepted fish land or bite.
+		var shot := shots[hit.index]
+		shot.landed = true
+		shot.node.hide()
+		shot.node.queue_free()
+		shot.node = null
+		fx.grains(hit.at,.3,2.6,true,32)
+		show.run.sound.play_at("pop",hit.at,-9.,9.,true)
+		show.record("清除","鱼弹",hit.at)
+	else:
+		_pop_minion(hit.index)
+	return hit.at
 
 
 func _attack(dt: float,t: float) -> void:
@@ -914,6 +983,9 @@ func _attack(dt: float,t: float) -> void:
 		"dash":
 			var before := actor.position
 			var after: Vector3 = fx.ground(origin.lerp(point,smoothstep(0.,1.,t)))
+			if water_move and (after.y-before.y>.5 or not show.run.ray(before+UP*.36,after+dir*1.05+UP*.36,1|Canoe.HULL_LAYER).is_empty()):
+				_recover()
+				return
 			if not show.run.ray(before+UP*.78,after+UP*.78).is_empty():
 				_recover()
 				return
@@ -926,9 +998,12 @@ func _attack(dt: float,t: float) -> void:
 			if cooldown<=0.:
 				cooldown = .11
 				fx.grains(after-dir*.6,.86,3.28,after.y<.15,71)
-				var chip: Node3D = art.item(vfx,art.Items.Id.SCALLOP_SHELL,.17)
-				chip.position = after+UP*.19
-				chip.rotation.z = t*11.
+				if water_move or after.y<=.15:
+					fx.ripple(after-dir*.6,1.37,"bcffff",.42)
+				else:
+					var chip: Node3D = art.item(vfx,art.Items.Id.SCALLOP_SHELL,.17)
+					chip.position = after+UP*.19
+					chip.rotation.z = t*11.
 			if t>=1.:
 				if charge_left>0:
 					# Next segment at once: no recovery, and the windup re-aims.
@@ -942,6 +1017,9 @@ func _attack(dt: float,t: float) -> void:
 					_recover()
 		"shot": _volley(t)
 		"blade":
+			if water_move:
+				_wave_cut(dt,t)
+				return
 			_pose(-.51,.98-1.32*smoothstep(0.,.21,t),.78*(1.-t),.18)
 			var a := projectile.position
 			var offset := UP*.56
@@ -994,6 +1072,33 @@ func _attack(dt: float,t: float) -> void:
 				actor.rotation.x = 0.
 				actor.position = point
 				_slam("跃砸" if mode=="leap_air" else "蹦砸",LEAP_DROP if mode=="leap_air" else HOP_DROP)
+
+
+func _set_breaker(radius: float,height: float) -> void:
+	breaker.set_instance_shader_parameter("breaker_front",Vector4(point.x,point.z,radius,height))
+
+
+func _wave_cut(dt: float,t: float) -> void:
+	var claws := -.8+.98*smoothstep(.05,.53,t)
+	_pose(claws,claws,.52*(1.-t),.15)
+	var radius := 1.+BREAKER_SPEED*BREAKER_SPAN*t
+	var height := BREAKER_HEIGHT*lerpf(.64,1.,smoothstep(0.,.12,t))
+	_set_breaker(radius,height)
+	var foot: Vector3 = show.run.body.position
+	var distance := (foot-point).slide(UP).length()
+	# Only the crest strikes. Use actual height, so a late hold or a low ceiling
+	# cannot grant immunity. Preserve the existing swimmer and deck hit envelope.
+	if distance>=radius-BREAKER_SPEED*dt-.48 and distance<=radius+.48:
+		var exposed := absf(foot.y-point.y)<2.1
+		if show.run.ride:
+			exposed = foot.y-show.run.water.board_level(foot)<=height
+		if exposed and show.run.ray(point+UP*.56,foot+UP*.74).is_empty():
+			show.predict("水刃",point)
+			if show.finished:
+				return
+	if t>=1.:
+		# Let the last crest sink during recovery, without extending the hit window.
+		_go("rest",d.Phase.RECOVER,rest_span,"收势")
 
 
 func _recover() -> void:
@@ -1179,14 +1284,15 @@ func _aim_air(reach: float, radius: float, peak: float, rise: float, crouch: flo
 func _escape_open(at: Vector3) -> bool:
 	var foot: Vector3 = show.run.body.position
 	var flat := (foot-at).slide(UP)
-	if not Seal.touches(flat.length()):
+	var radii := Seal.SEA_RADII if water_move else Seal.RADII
+	if not Seal.touches(flat.length(),radii):
 		return true
 	for side in [-1.,1.]:
 		var target: Vector3 = foot+flat.normalized()*side*1.45
 		var floor_at: Vector3 = fx.ground(target,_top(foot))
-		if Seal.touches((target-at).slide(UP).length()) or (target-origin).slide(UP).length()<1.9:
+		if Seal.touches((target-at).slide(UP).length(),radii) or (target-origin).slide(UP).length()<1.9:
 			continue
-		if absf(floor_at.y-foot.y)<.65 and show.run.ray(foot+UP*.48,floor_at+UP*.48).is_empty():
+		if (absf(floor_at.y-foot.y)<.65 or (water_move and floor_at.y<=.15)) and show.run.ray(foot+UP*.48,floor_at+UP*.48).is_empty():
 			return true
 	return false
 
@@ -1197,7 +1303,8 @@ func transition() -> void:
 	actor.position = origin
 	dir = origin.direction_to(d._flat_player(origin))
 	_face(dir)
-	ringed = not far
+	water_move = on_water()
+	ringed = true
 	if ringed and not _escape_open(origin+dir*1.98):
 		for angle in [.45,-.45,.9,-.9,1.57,-1.57,PI]:
 			var aim := dir.rotated(UP,angle)
@@ -1207,14 +1314,13 @@ func transition() -> void:
 				break
 	point = fx.ground(origin+dir*1.98)
 	d.lock = point
-	if ringed:
-		stamp = Seal.new()
-		vfx.add_child(stamp)
-		stamp.setup(fx,point,_top(point))
-		show.run.notice(Seal.NOTICE,LIFT_SPAN)
-	else:
-		warning = _pin(fx.boundary(point,SLAM))
-		veil = _pin(fx.water(false))
+	if water_move:
+		point.y = show.run.angling.water_level(origin)+.05
+		d.lock = point
+	stamp = Seal.new()
+	vfx.add_child(stamp)
+	stamp.setup(fx,point,_top(point),water_move)
+	show.run.notice("五重落印 · 躲到两环之间" if water_move else Seal.NOTICE,LIFT_SPAN)
 	for i in 2:
 		for j in 13:
 			var jet: MeshInstance3D = art.shape(vfx,Vector3.ZERO,Vector3.ONE,"6bdada" if j%3 else "d4fff8")
@@ -1224,21 +1330,15 @@ func transition() -> void:
 	for i in 9:
 		fish.append(_fish(.27+.034*(i%4)))
 	show.run.sound.play_at("pop_tide",origin)
-	_go("lift",d.Phase.TELL,LIFT_SPAN,"借海落印 · 三环" if ringed else "借海落印 · 五米")
+	_go("lift",d.Phase.TELL,LIFT_SPAN,"借海落印 · 五环" if water_move else "借海落印 · 三环")
 	show.record("锁定","落印",point)
 
 
 func _lift(t: float) -> void:
-	var gather := smoothstep(.06,.71,t)
-	var h := Seal.lift(t) if ringed else gather*(1.-smoothstep(.86,1.,t))
+	var h := Seal.lift(t)
 	_pose(-.62+h*2.14,-.62+h*2.14,.45-.32*h,0.)
-	var crown := point+UP*(.12+h*(Seal.HEIGHT if ringed else 4.41))
-	if ringed:
-		stamp.animate(t)
-	else:
-		veil.position = crown
-		veil.scale = Vector3.ONE*(.12+.88*gather)
-		veil.material_override.set_shader_parameter("progress",t)
+	var crown := point+UP*(.12+h*Seal.HEIGHT)
+	stamp.animate(t)
 	for i in 2:
 		var palm := arms[i].to_global(Vector3(i*2.-1.,.23,-1.22))
 		var rim := crown+actor.basis.x*(2.*i-1.)*2.63 + UP*.22
@@ -1259,7 +1359,7 @@ func _lift(t: float) -> void:
 		var a := i*TAU/9.+t*3.4
 		var axis := Vector3(cos(a),0,sin(a))
 		fish[i].visible = t>.16
-		var orbit: float = Seal.RADII[i%3] if ringed else (3.22+.43*sin(i))*gather
+		var orbit: float = stamp.radii[i%stamp.radii.size()]
 		fish[i].position = crown+axis*orbit+UP*(.35+.33*sin(3*a))
 		fish[i].rotation = Vector3(.27*sin(a*3.),-a+PI,0.)
 	if t>=.8 and not armed:
@@ -1301,9 +1401,9 @@ func _impact(seal: bool) -> void:
 		warning.hide()
 	if shade:
 		shade.hide()
-	var radius := SLAM if seal else DROP
+	var radius := DROP
 	show.record("接地","落印" if seal else "陨石",point)
-	var struck: bool = stamp.hits(show,show.run.body.position) if seal and ringed else show.in_disc(point,radius,show.run.body.position)
+	var struck: bool = stamp.hits(show,show.run.body.position) if seal else show.in_disc(point,radius,show.run.body.position)
 	if struck:
 		show.predict("落印" if seal else "陨石",point)
 		if show.finished:
@@ -1312,26 +1412,13 @@ func _impact(seal: bool) -> void:
 		show.status = "圈外或有遮挡"
 	show.run.sound.play_at("hut_land" if seal else "land",point,-2.,16.,true)
 	show.impact(point,1.18 if seal else (.83 if point.y<=.15 else 1.))
-	if seal and not ringed:
-		# The dust and fish finish independently of the claw pull.
-		var cloud_group: Node3D = show.run.effects.ground_burst(point,4.9,22,1.26)
-		cloud_group.reparent(fx)
-		for cloud in show.run.effects.rolling_clouds:
-			var p: Vector3 = fx.ground(point+cloud.dir*3.9)
-			if p.y<=.15:
-				cloud.mesh.hide()
-				cloud.mesh.scale = Vector3.ONE*.01
-				cloud.life = .001
-				fx.grains(p,1.,5.,true,82)
-			elif p.distance_to(show.run.cam.position)<2.23:
-				cloud.size *= .34
 	if seal:
 		for i in fish.size():
 			fish[i].position.y = point.y+3.47+i*.31
 			fish[i].set_meta("start",fish[i].position)
 	if seal and ringed:
 		# Keep impact spray independent of the number of rising droplets.
-		for ring in Seal.RADII.size():
+		for ring in stamp.radii.size():
 			for j in 9:
 				var at := stamp.sources[ring*Seal.COUNT+floori(j*Seal.COUNT/9.)]
 				fx.grains(at,.32,5.4,true,28)
@@ -1433,6 +1520,11 @@ func step(dt: float,t: float) -> void:
 				_clean()
 				show.finish()
 		"rest":
+			if breaker:
+				var fade := smoothstep(0.,BREAKER_SETTLE,d.clock)
+				_set_breaker(1.+BREAKER_SPEED*BREAKER_SPAN,BREAKER_HEIGHT*(1.-fade))
+				if fade>=1.:
+					_clear_breaker()
 			_pose(.16,.22,0.,.14)
 			if t>=1.:
 				show.finish()

@@ -123,7 +123,7 @@ func _paid_shore() -> void:
 	var actor = d.actor
 	var live = d.combat
 	_require(actor==tide.passage.actor and game.bag.held()==Items.Id.PISTOL and bait.counts[slot]==count-1,"auto equip and spend one seal")
-	for mode in ["jump","wash","wade"]:
+	for mode in ["jump","wash"]:
 		for frame in 180:
 			if not tide.passage or tide.passage.player.mode==mode:
 				break
@@ -135,7 +135,8 @@ func _paid_shore() -> void:
 		_click_weapon()
 		_require(is_equal_approx(hp-d.hp,4.205),"pistol damage during "+mode)
 	await _mode("track",660)
-	_require(not tide.passage and d.actor==actor and d.combat==live and d.combo==3 and is_equal_approx(d.VITALITY[1]-d.hp,12.615) and bait.counts[slot]==count-1,"landing preserves actor hits and seal count")
+	_require(actor.position.distance_to(tide.start)<.5,"paid crab fights at breach point")
+	_require(not tide.passage and d.actor==actor and d.combat==live and d.combo==2 and is_equal_approx(d.VITALITY[1]-d.hp,8.41) and bait.counts[slot]==count-1,"water entry preserves actor hits and seal count")
 	game.op.apply("op_crab")
 	await _frames(6)
 	_require(tide.call_seal(Vector3(28.5,.07,15.3)),"early victory setup")

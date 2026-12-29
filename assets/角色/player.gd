@@ -103,6 +103,7 @@ var _folding_left_hand := 0.0
 var claw_stream := false
 var _claw_lift := 0.
 var _claw_clock := 0.
+var _attack_rate := 1.0
 var _attack_elapsed := -1.0
 var _attack_visual_elapsed := -1.0
 var _attack_aim := Vector3.FORWARD
@@ -408,7 +409,7 @@ func _process(delta: float) -> void:
 			camera.fov = lerpf(camera.fov, _base_fov, clampf(delta * 14.0, 0.0, 1.0))
 		return
 	if _attack_elapsed >= 0.0:
-		var dur := MeleeAttack.duration(_held_item)
+		var dur := MeleeAttack.duration(_held_item)/_attack_rate
 		_attack_elapsed += delta
 		# 视觉微顿帧（35-50ms）仅冻结武器/镜头表现相位，不改变攻击时长与网络/物理时钟。
 		if _melee_hitstop > 0.0:
@@ -832,13 +833,14 @@ func can_melee_attack() -> bool:
 			and _melee_draw >= 1.0 and _attack_elapsed < 0.0
 
 
-func play_melee_attack(item: StringName, aim: Vector3) -> void:
+func play_melee_attack(item: StringName, aim: Vector3, rate := 1.0) -> void:
 	if _requested_item != item:
 		return
 	if _held_item != item:
 		_replace_held_item(item)
 	_melee_draw = 1.0
 	_pose_melee()
+	_attack_rate = maxf(rate,.01)
 	_attack_aim = aim
 	_attack_elapsed = 0.0
 	_attack_visual_elapsed = 0.0

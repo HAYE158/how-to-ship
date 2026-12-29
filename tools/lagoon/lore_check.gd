@@ -7,7 +7,7 @@ const Lore := preload("res://assets/岛屿/lagoon_island/island_lore.gd")
 const ChartMeta := preload("res://assets/岛屿/lagoon_island/island_chart_meta.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
 const OUT_DIR := "res://.checks/lagoon/"
-const TMP_SAVE := "user://lore_check_v14.json"
+const TMP_SAVE := "user://lore_check_v15.json"
 var world: Node3D
 var game
 var ok := true
@@ -58,7 +58,7 @@ func _run() -> void:
 	game.test = true
 	await _frames(8)
 
-	_require(State.SCHEMA_VERSION == 14, "save schema bumped to v14")
+	_require(State.SCHEMA_VERSION == 15, "save schema bumped to v15")
 	_require(game.lore.items.size() == 6 and game.lore.decor_nodes.size() == 4, "6 fragments and 4 silent props built")
 	_require(game.lore.discovered_chart_marks().is_empty(), "undiscovered fragments show zero chart marks")
 
@@ -166,7 +166,7 @@ func _run() -> void:
 	# Cold reload check + synthetic v8 migration check (zero duplicate rewards).
 	var reloaded := State.new()
 	reloaded.load_save(TMP_SAVE, "")
-	_require(not reloaded.write_locked and reloaded.schema_version == State.SCHEMA_VERSION and reloaded.lore.size() == 8 and reloaded.data.points == pts_before + 12, "v14 reload preserves lore and exact points")
+	_require(not reloaded.write_locked and reloaded.schema_version == State.SCHEMA_VERSION and reloaded.lore.size() == 8 and reloaded.data.points == pts_before + 12, "v15 reload preserves lore and exact points")
 
 	var v8_payload := {
 		"schema_version": 8,
@@ -183,7 +183,7 @@ func _run() -> void:
 	migrated.commit()
 	var after_mig := State.new()
 	after_mig.load_save(TMP_SAVE, "")
-	_require(after_mig.schema_version == State.SCHEMA_VERSION and after_mig.lore == ["camp_bill"], "migrated v8 upgrades to v14 with lore persisted")
+	_require(after_mig.schema_version == State.SCHEMA_VERSION and after_mig.lore == ["camp_bill"], "migrated v8 upgrades to v15 with lore persisted")
 
 	_test_split_v9(v8_payload)
 	_cleanup_tmp()

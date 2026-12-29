@@ -1,18 +1,21 @@
 extends RefCounted
 ## Scene adapter for the sidearm in Coconut Bay:
-## dynamic crosshair, mild RMB ADS, 12-round mag with auto/manual reload,
+## dynamic crosshair, mild RMB ADS, 12/18-round mag with auto/manual reload,
 ## spring camera recoil punch + return, tide-charge glow, and layered FX.
 const ShoreHUD := preload("res://scripts/prototype/shore_hud.gd")
 const Defs := preload("res://scripts/prototype/firearm_defs.gd")
 const Rules := preload("res://scripts/prototype/firearm_rules.gd")
 const ShotFX := preload("res://scripts/prototype/shore_shot_fx.gd")
 const Items := preload("res://scripts/prototype/shore_items.gd")
+const Pistol := preload("island_pistol.gd")
 const BASE_FOV := 67.0
 var crosshair := ShoreHUD.FirearmCrosshair.new()
 var config := Defs.base_def(&"pistol")
 var state := Rules.ShotState.new()
 var rng := RandomNumberGenerator.new()
 var run
+var fitting := "plain"
+var damage_scale := 1.0
 var mag: int = 12
 var reloading := false
 var reload_clock := 0.0
@@ -30,6 +33,18 @@ func setup(host) -> void:
 	crosshair.hide()
 	host.hud.add_child(crosshair)
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+func equipped() -> String:
+	return "charm" if run.data.charm else fitting
+
+
+func set_fitting(id: String) -> void:
+	run.data.charm = id=="charm"
+	fitting = "plain" if run.data.charm else id
+	config = Pistol.configuration(id)
+	damage_scale = config.base_damage / Defs.base_def(&"pistol").base_damage
+	mag = mini(mag,config.mag_size)
 
 
 func is_reloading() -> bool:
@@ -85,7 +100,7 @@ func cancel_reload() -> void:
 
 
 func set_ads(active: bool) -> void:
-	var allow: bool = active and run != null and run.bag.held() == Items.Id.PISTOL and not reloading and run.skiff.mode != 2 and not run.busy() and not run.map.voyage.book.visible and run.bag.throwing < 0.0
+	var allow: bool = active and run != null and run.bag.held() == Items.Id.PISTOL and not reloading and run.skiff.mode != 2 and not run.vehicles.boosting and not run.busy() and not run.map.voyage.book.visible and run.bag.throwing < 0.0
 	ads_held = allow
 	state.ads_active = allow
 	if run != null and is_instance_valid(run.body):
@@ -117,7 +132,7 @@ func _step_camera_recoil(dt: float) -> void:
 
 
 func update(dt: float) -> void:
-	var active: bool = run.bag.held() == Items.Id.PISTOL and run.skiff.mode != 2 and not run.busy() and not run.map.voyage.book.visible
+	var active: bool = run.bag.held() == Items.Id.PISTOL and run.skiff.mode != 2 and not run.vehicles.boosting and not run.busy() and not run.map.voyage.book.visible
 	var player: Player = run.body
 	_step_camera_recoil(dt)
 	var resting := BASE_FOV
@@ -164,7 +179,7 @@ func update(dt: float) -> void:
 	var spread := Rules.current_spread_deg(state, config)
 	var px: float = tan(deg_to_rad(spread)) * run.hud.size.y * 0.5 / tan(deg_to_rad(run.cam.fov * 0.5))
 	var settled: bool = state.settled_flash_until > run.elapsed
-	var charged: bool = run.tide_charge > 0.0
+	var charged: bool = run.data.charm and run.tide_ready<=0. and run.volley.count(run)>0
 	var open_ring: bool = run.duel.kind >= 0 and run.duel.phase == run.duel.Phase.OPEN
 	player.set_firearm_charge_glow(charged)
 	var dirty := (
@@ -216,8 +231,14 @@ func play(contact: Vector3, meta: Dictionary = {}) -> void:
 	_cam_kick_yaw = clampf(_cam_kick_yaw - deg_to_rad(cue.yaw_kick_deg * 0.45), -0.025, 0.025)
 	run.effects.shake(run.cam.position, 0.024 if tide_charged else 0.011)
 
+	var visual_end := end
+	if run.data.charm:
+		var round_fx := preload("island_claw_round.gd").new()
+		visual_end = round_fx.launch(run,start,end,false,meta.get("surface",{}))
+		if round_fx.anchor and meta.has("marks"):
+			meta.marks.pins.append(round_fx)
 	var eject := actor.firearm_eject_world_pose()
-	ShotFX.play(run, start, end, is_crit or tide_charged, {
+	ShotFX.play(run, start, visual_end, is_crit or tide_charged, {
 		"tide_charged": tide_charged,
 		"impact_kind": impact_kind,
 		"impact_normal": impact_normal,

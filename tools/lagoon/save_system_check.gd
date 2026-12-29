@@ -109,10 +109,14 @@ func _test_badger_health() -> void:
 	st.load_slot(2,TEST_ROOT)
 	_require(st.elites.west.hp==44 and st.elites.east.hp==0 and st.elites.east.cool==17.,"v13 partial health and respawn")
 	st.elites.west.hp = 2
-	_require(st.commit(),"commit v14 health")
+	_require(st.cargo==[0,0],"legacy scooter starts empty")
+	st.scooter_owned = true
+	st.cargo = [State.Items.Id.BADGER_MEAT,State.Items.Id.BERRY]
+	_require(st.commit(),"commit v15 health and scooter cargo")
 	var again := State.new()
 	again.load_slot(2,TEST_ROOT)
-	_require(again.elites.west.hp==2 and again.elites.east.generation==4,"v14 low health not rescaled")
+	_require(again.scooter_owned and again.cargo==st.cargo and not again.using_backup,"both scooter slots survive reload")
+	_require(again.elites.west.hp==2 and again.elites.east.generation==4,"v15 low health not rescaled")
 	State.delete_slot(2,TEST_ROOT)
 
 
@@ -146,7 +150,7 @@ func _test_world_clock() -> void:
 		_require(st.commit(),"upgrade isolated clock")
 		var again := State.new()
 		again.load_slot(2,TEST_ROOT)
-		_require(again.schema_version==14 and is_equal_approx(again.world_time,converted) and again.last_night==old.last_night and again.shell_day==1 and again.cache_day==0 and again.moonfin_day==2,"no second conversion or daily reset")
+		_require(again.schema_version==State.SCHEMA_VERSION and is_equal_approx(again.world_time,converted) and again.last_night==old.last_night and again.shell_day==1 and again.cache_day==0 and again.moonfin_day==2,"no second conversion or daily reset")
 		State.delete_slot(2,TEST_ROOT)
 
 
@@ -155,7 +159,6 @@ func _test_multi_slot_live_pose_and_boat() -> void:
 	_require(game.new_game_in_slot(1), "create fresh Slot 1")
 	game.data.key = State.Key.USED
 	game.state.crab_won = true
-	game.state.unlock_boat()
 	game.data.pole = true
 	game.data.rod = true
 	game.data.sidearm = true
@@ -184,7 +187,7 @@ func _test_multi_slot_live_pose_and_boat() -> void:
 	# Create fresh Slot 2 -> world hot-reloads cleanly to level 0, 0 pts, HOME, default MOOR boat.
 	_require(game.new_game_in_slot(2), "create fresh Slot 2")
 	await _frames(6)
-	_require(game.state.slot_index == 2 and game.state.level() == 0 and game.data.points == 0 and not game.data.boat, "Slot 2 hot-reloads clean level-0 state")
+	_require(game.state.slot_index == 2 and game.state.level() == 0 and game.data.points == 0 and game.data.boat and not game.state.crab_won, "Slot 2 hot-reloads clean level-0 state")
 	_require(not game.lodge.visible and is_equal_approx(game.life.health, 100.0) and absf(game.life.hunger - 55.0) < 0.5, "Slot 2 restores default survival stats and hides cabin")
 	_require(game.body.position.distance_to(game.HOME) < 0.6 and boat.global_position.distance_to(game.skiff.MOOR) < 0.8, "Slot 2 resets player to HOME and boat to MOOR")
 

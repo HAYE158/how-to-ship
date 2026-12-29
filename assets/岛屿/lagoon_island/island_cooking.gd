@@ -329,10 +329,16 @@ func tick(dt: float) -> void:
 		return
 	serving = maxf(0.,serving-dt)
 	var dirty := false
+	var countdown := false
 	for i in MAX_ORDERS:
 		if orders[i].is_empty():
 			if refill_timers[i] > 0.0:
+				var before := ceili(refill_timers[i])
 				refill_timers[i] = maxf(0.0, refill_timers[i] - dt)
+				if before!=ceili(refill_timers[i]):
+					countdown = true
+					if camp and refill_timers[i]>0.:
+						camp.show_refill(i)
 				if refill_timers[i] <= 0.0:
 					spawn_order(i, 0, {}, false)
 					dirty = true
@@ -345,12 +351,14 @@ func tick(dt: float) -> void:
 			_finish()
 			dirty = true
 	if dirty:
+		if countdown:
+			run.tone(830,.11)
 		_commit_transfer()
 		if camp != null:
 			camp.refresh_cooking_visuals()
 		if run.page == "grill":
 			run.menu("grill", 0)
-	elif cooking_meal_id > 0 and run.page == "grill":
+	elif (countdown or cooking_meal_id > 0) and run.page == "grill":
 		run.subtitle = menu_subtitle()
 		run.choices = menu_choices()
 
@@ -650,8 +658,7 @@ func deliver_to_ticket(slot_idx: int) -> bool:
 		return false
 	var gain := int(order.order_price)
 	var uid := int(order.uid)
-	run.data.points += gain
-	run.data.earned += gain
+	run.state.credit(gain)
 	_refund_old(order)
 	orders[slot_idx] = {}
 	refill_timers[slot_idx] = REFILL_SECONDS
@@ -662,7 +669,7 @@ func deliver_to_ticket(slot_idx: int) -> bool:
 	if camp != null:
 		camp.refresh_cooking_visuals()
 	run.tone(940, 0.34)
-	run.notice("订单交付 · %s  +%d 点（1.5 倍）" % [run.bag.label(taken), gain], 2.6)
+	run.notice("订单交付 · %s  +%d 点 · 20 秒后补单" % [run.bag.label(taken), gain], 2.6)
 	run.bag.settled.emit(taken, gain)
 	run.island_event.emit(&"order_delivered", {"uid": uid, "meal_id": taken, "points": gain, "slot": slot_idx})
 	return true

@@ -120,7 +120,7 @@ func _test_land_boss_contact_and_agility() -> void:
 	await _frames(24)
 	_require(is_equal_approx(game.life.health, 100.0), "badger body contact is disabled during OPEN")
 
-	# Exercise the live chain. A miss ends the leg in a skid, not a fabricated OPEN.
+	# Exercise the live chain. A miss turns into a new windup.
 	for evade in [false,true]:
 		game.op.apply("op_live_badger")
 		var badger = duel.combat.player
@@ -131,7 +131,7 @@ func _test_land_boss_contact_and_agility() -> void:
 		if evade: game.body.position.z+=3.6
 		for i in 120:
 			await physics_frame
-			if badger.mode in ["stun","skid"]: break
+			if badger.mode=="stun" or badger.legs>=1 and badger.mode=="tell": break
 		_require(is_equal_approx(game.life.health,100. if evade else 84.),"badger sidestep without Ctrl" if evade else "direct charge deals 16 once")
 	_require(duel.combat.cues.lanes_made==0,"badger chain never builds a lane")
 	# The meteor ring follows the target now, so a sidestep no longer avoids it.

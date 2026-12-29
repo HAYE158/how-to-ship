@@ -4,7 +4,7 @@ extends Node
 ## hull built from its own mesh, so the solid part always matches what is drawn. The hulls are built at
 ## start-up instead of being baked into the binary scene, so they cannot drift away from the scatter.
 
-const FAMILIES := ["SpringShale", "Calcite"]
+const FAMILIES := ["SpringShale", "Calcite", "PoolSlab"]
 
 var bodies: StaticBody3D
 var count := 0
@@ -24,6 +24,18 @@ func setup(island: Node) -> void:
 		if not node is MultiMeshInstance3D:
 			continue
 		var batch := node as MultiMeshInstance3D
+		# The offshore cluster is a single world-space mesh of separate rocks.
+		# One convex hull would fill the sea between them.
+		if batch.name.begins_with("FireflyReef"):
+			var reef := StaticBody3D.new()
+			reef.name = "OffshoreReef"
+			reef.collision_mask = 0
+			island.add_child(reef)
+			var skin := CollisionShape3D.new()
+			skin.shape = batch.multimesh.mesh.create_trimesh_shape()
+			skin.transform = batch.transform * batch.multimesh.get_instance_transform(0)
+			reef.add_child(skin)
+			continue
 		if not _wanted(batch.name) or batch.multimesh == null or batch.multimesh.mesh == null:
 			continue
 		var mesh: Mesh = batch.multimesh.mesh

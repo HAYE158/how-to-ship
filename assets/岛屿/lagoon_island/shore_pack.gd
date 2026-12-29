@@ -2,16 +2,18 @@ extends Node3D
 ## One ledger across the HUD, rotating preview, live catches, throw arcs and turn-ins.
 signal settled(item: int, value: int)
 const Items := preload("res://scripts/prototype/shore_items.gd")
+const Canoe := preload("res://scripts/vehicles/canoe.gd")
 const I := Items.Id
 const Bait := preload("res://scripts/prototype/shore_bait.gd")
 const Bar := preload("res://scripts/prototype/shore_hotbar.gd")
 const CrabAppearance := preload("res://assets/营地/roasting_crab.gd")
 const Cooking := preload("island_cooking.gd")
+const Pistol := preload("island_pistol.gd")
 const PRICE := {
-	I.SCALLOP_SHELL:2,I.JELLYFISH:4,I.FOX_MEAT:8,I.CRAB:6,I.LOBSTER:6,I.SEA_BOX:10,I.LAND_BOX:12,I.RABBIT:8,I.SQUIRREL:8,I.BADGER_MEAT:8,
+	I.SCALLOP_SHELL:2,I.JELLYFISH:4,I.FOX_MEAT:8,I.RACCOON_MEAT:8,I.CRAB:6,I.LOBSTER:6,I.SEA_BOX:10,I.LAND_BOX:12,I.RABBIT:8,I.SQUIRREL:8,I.BADGER_MEAT:8,
 	I.BERRY:1,I.COCONUT:3,I.TREE_FRUIT:2,I.FISH_DEEP_GRAY:10,I.FISH_DEEP_CYAN:14,I.FISH_DEEP_VIOLET:18,I.FISH_DEEP_GOLD:24,I.MOONFIN:16,I.FISH_SILVER:9,I.FISH_BLUE:12,I.FISH_RED:17,I.FISH_GOLD:23,
 	I.GOOD_CRAB:10,I.ORDINARY_CRAB:6,I.ROAST_BERRY:3,I.ROAST_COCONUT:5,I.ROAST_TREE_FRUIT:4,
-	I.ROAST_RABBIT:11,I.ROAST_SQUIRREL:11,I.ROAST_FOX_MEAT:11,I.ROAST_BADGER_MEAT:12,I.ROAST_LOBSTER:10,I.ROAST_FISH:14,
+	I.ROAST_RABBIT:11,I.ROAST_SQUIRREL:11,I.ROAST_FOX_MEAT:11,I.ROAST_BADGER_MEAT:12,I.ROAST_LOBSTER:10,I.ROAST_FISH:14,I.ROAST_MOONFIN:16,
 }
 const LAND := [I.FOX_MEAT,I.RABBIT,I.SQUIRREL,I.BADGER_MEAT]
 var run
@@ -25,6 +27,7 @@ var preview: Array[Node3D] = []
 var throwing := -1.
 var saved_id := -1
 var selected_id := -1
+var _shown_fitting := ""
 var overflow := 0
 # Slots 0..3 plus the extra hand at -1. String keys round-trip through JSON.
 var meal_needs := {}
@@ -53,6 +56,7 @@ func setup(host, layer: CanvasLayer) -> void:
 	panel._quickbar.allow_food = true
 	panel._bait_bar.allow_food = true
 	layer.add_child(panel)
+	run.vehicles.build_slots(panel._quickbar.get_parent())
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel._avatar.wear_outfit(preload("res://assets/角色/rain_vest.tscn"))
 	panel._avatar.equip(DockhandAvatar.EquipmentSlot.HEAD,preload("res://assets/角色/dock_cap.tscn"))
@@ -88,6 +92,7 @@ func reload_from_state(should_commit := false) -> void:
 	bait.active = -1
 	bait_food.clear()
 	var inv: Dictionary = run.state.inventory
+	run.sidearm.set_fitting("charm" if run.data.charm else inv.get("pistol_mod","plain"))
 	run.sidearm.mag = int(inv.get("pistol_mag",run.sidearm.config.mag_size))
 	if inv.has("slots"):
 		slots.assign(inv.slots.map(func(id): return int(id)))
@@ -114,7 +119,11 @@ func reload_from_state(should_commit := false) -> void:
 					_set_need(i, need)
 		for raw: Array in inv.get("dropped", []):
 			var need: Dictionary = raw[4] if raw.size() > 4 and raw[4] is Dictionary else {}
-			spawn(int(raw[0]), Vector3(raw[1], raw[2], raw[3]), Vector3.ZERO, need, int(raw[5]) if raw.size()>5 else 0, int(raw[6]) if raw.size()>6 else 0)
+			var saved := spawn(int(raw[0]), Vector3(raw[1], raw[2], raw[3]), Vector3.ZERO, need, int(raw[5]) if raw.size()>5 else 0, int(raw[6]) if raw.size()>6 else 0)
+			# The hull pose is restored after the inventory. Only trust explicit deck anchors.
+			saved.erase("deck")
+			if raw.size()>7:
+				saved.deck = Vector3(raw[7][0],raw[7][1],raw[7][2])
 	else:
 		var d: Dictionary = run.data
 		if d.pole:
@@ -149,7 +158,9 @@ func sync(commit := true) -> void:
 	for drop in drops:
 		var p: Vector3 = drop.node.position
 		var row := [drop.item,p.x,p.y,p.z]
-		if drop.heat>0:
+		if drop.has("deck") and not drop.air:
+			row.append_array([drop.need,drop.uid,drop.heat,[drop.deck.x,drop.deck.y,drop.deck.z]])
+		elif drop.heat>0:
 			row.append_array([drop.need,0,drop.heat])
 		elif drop.item==I.TIDE_CLAW:
 			row.append({})
@@ -168,12 +179,17 @@ func sync(commit := true) -> void:
 	run.state.inventory.claw_rack = claw_rack.duplicate()
 	if run.sidearm:
 		run.state.inventory.pistol_mag = run.sidearm.mag
+		run.state.inventory.pistol_mod = run.sidearm.fitting
 	_sync_slot_snapshot()
 	recent = str(slots)
 	if panel.visible:
+		run.vehicles.update_slots()
 		panel.update_inventory(PackedInt32Array(slots),life.selected,bait.items,bait.counts,bait.active)
 		for i in slots.size():
 			var cell = panel._quickbar._slots[i]
+			# The smith changes the finish without changing the slot's item ID.
+			if slots[i] == I.PISTOL:
+				cell.icon.texture = pistol_icon()
 			var grade := heat_at(i)
 			cell.icon.modulate = Heat.TINT[grade] if grade else Items.fish_tint(slots[i])
 			cell.quantity.text = Heat.SHORT[grade] if grade else ""
@@ -183,7 +199,7 @@ func sync(commit := true) -> void:
 			var grade := int(bait_food.get(str(i),{}).get("heat",0))
 			cell.icon.modulate = Heat.TINT[grade] if grade else Items.fish_tint(bait.items[i])
 			cell.tooltip_text = Heat.label(bait.items[i],grade) if bait.items[i] else ""
-		panel.show_notice((held_label() if held() else "空手")+"  ·  F 装饵，也可拖放食物")
+		panel.show_notice((held_label() if held() else "空手")+("  ·  点击箱格存取生鲜  ·  满包可交换" if run.vehicles.mounted else "  ·  F 装饵，也可拖放食物"))
 	if commit:
 		run.state.commit()
 
@@ -203,7 +219,7 @@ func carries(id: int) -> bool:
 
 
 func can_receive(id: int) -> bool:
-	return slots.has(0) or Items.can_hold_extra(id,overflow)
+	return slots.has(0) or Items.can_hold_extra(id,overflow) or (run.vehicles.accepts(id) and run.state.cargo.has(0))
 
 
 func _held_slot() -> int:
@@ -294,7 +310,15 @@ func held_heat() -> int:
 	return heat_at(_held_slot())
 
 
+func pistol_icon() -> Texture2D:
+	return Pistol.ICONS[run.sidearm.equipped()]
+
+
 func held_label() -> String:
+	if held() == I.PISTOL:
+		var id: String = run.sidearm.equipped()
+		if id!="plain":
+			return "手枪 · 破甲钳" if id=="charm" else "手枪 · "+Pistol.NAMES[id]
 	return Heat.label(held(),held_heat()) if held_heat() else label(held())
 
 
@@ -317,6 +341,7 @@ func _set_need(index: int, need: Dictionary) -> void:
 
 
 func select_slot(index: int) -> void:
+	run.fists.cancel()
 	run.claw.cancel()
 	if overflow:
 		var p: Vector3 = run.safe_ground(1.22,overflow==I.TIDE_CLAW)
@@ -348,6 +373,11 @@ func insert_item(id: int, need := {}, uid := 0, degree := 0) -> bool:
 			return false
 		claws[str(index)] = uid
 	if index<0:
+		if run.vehicles.accepts(id) and run.state.cargo.has(0):
+			var bin_index: int = run.state.cargo.find(0)
+			run.state.cargo[bin_index] = id
+			run.notice("%s · 放入随车箱 %d/2"%[label(id),2-run.state.cargo.count(0)])
+			return true
 		if Items.can_hold_extra(id,overflow):
 			overflow = id
 			_set_heat(-1,Heat.level(id,degree))
@@ -538,7 +568,13 @@ func cook(mixed := false) -> void:
 	run.tone(760)
 
 
-func value(id: int) -> int:
+func value(id: int, grade := 0) -> int:
+	if grade in [1,2] and Items.is_cooked(id):
+		var raw = Items.ROAST.find_key(id)
+		if raw!=null and PRICE.has(raw):
+			return roundi(PRICE[raw]*(1.25 if grade==1 else 1.5))
+	if Items.raw_fish(id)!=id:
+		return PRICE[I.ROAST_FISH]
 	if Items.is_feast(id):
 		return Cooking.base_price_for(id)
 	return 28 if id==I.MIX_BOX else PRICE.get(id,0)
@@ -587,7 +623,37 @@ func spawn(id: int, pos: Vector3, v := Vector3.ZERO, need := {}, uid := 0, degre
 	model.position = pos if v.length_squared()>0. else spaced(pos,null,id==I.TIDE_CLAW)
 	var drop := {"node":model,"uid":uid,"item":id,"heat":degree,"need":need.duplicate(),"v":v,"air":v.length_squared()>0.,"time":0.}
 	drops.append(drop)
+	if not drop.air and run.skiff.boat.is_over_deck(pos):
+		_anchor(drop,pos)
 	return drop
+
+
+func _anchor(drop: Dictionary, pos: Vector3) -> void:
+	var boat: Canoe = run.skiff.boat
+	var target := boat.clamp_deck_point(pos,.10)
+	for i in 17:
+		var offset := Vector3(cos(i*2.4),0,sin(i*2.4))*(.49+.07*i)
+		var candidate := target if i==0 else boat.clamp_deck_point(target+offset,.10)
+		var free := true
+		for other in drops:
+			if other.node!=drop.node and other.has("deck") and other.node.position.distance_to(candidate)<.45:
+				free = false
+				break
+		if free:
+			target = candidate
+			break
+	drop.deck = boat.to_local(target)
+	drop.node.position = target
+	drop.node.basis = boat.global_basis
+
+
+func place_on_deck() -> void:
+	if not Items.can_drop(held()) or run.life.eating>=0. or run.skiff.boat.sunk:
+		run.notice("当前物品无法放下")
+		return
+	run.claw.cancel()
+	throwing = 0.
+	release()
 
 
 func missing_equipment(id: int) -> bool:
@@ -612,6 +678,7 @@ func recall() -> void:
 			if drop.item==id:
 				drops.erase(drop)
 				drop.node.queue_free()
+				break
 		run.focus.clear()
 		receive(id)
 		run.notice("已找回  ·  "+label(id))
@@ -630,11 +697,15 @@ func pick(drop: Dictionary) -> void:
 	if not can_receive(id):
 		run.notice("物品栏和双手已满，按 Q 放下手中物品")
 		return
+	var stowed: bool = not slots.has(0) and run.vehicles.accepts(id) and run.state.cargo.has(0)
+	if not insert_item(id, drop.need, drop.uid, drop.heat):
+		return
 	drops.erase(drop)
 	drop.node.queue_free()
-	receive(id, drop.need, drop.uid, drop.heat)
+	sync()
 	run.tone(826)
-	run.notice(Heat.label(id,drop.heat)+"  ·  已拾取",.85)
+	if not stowed:
+		run.notice(Heat.label(id,drop.heat)+"  ·  已拾取",.85)
 
 
 func _origin() -> Vector3:
@@ -682,10 +753,9 @@ func _step_air(drop: Dictionary,dt: float) -> void:
 		next = hit.position
 	var mouth: Vector3 = run.BUNNY+Vector3.UP*.71
 	if Geometry3D.get_closest_point_to_segment(mouth,old,next).distance_to(mouth)<.83:
-		var gain := value(drop.item)
+		var gain := value(drop.item,drop.heat)
 		if gain>0:
-			run.data.points += gain
-			run.data.earned += gain
+			run.state.credit(gain)
 			drops.erase(drop)
 			node.queue_free()
 			if Items.is_feast(drop.item) and run.camp != null and run.camp.cooking != null:
@@ -704,6 +774,8 @@ func _step_air(drop: Dictionary,dt: float) -> void:
 		node.position.y = maxf(.08,node.position.y)
 		node.position = spaced(node.position,node)
 		drop.air = false
+		if run.skiff.boat.is_over_deck(next):
+			_anchor(drop,next)
 		sync()
 
 
@@ -735,13 +807,20 @@ func tick(dt: float) -> void:
 			life.equip(previous_slot)
 		last_mode = run.skiff.mode
 	var id := held()
-	if run.skiff.mode==2 or (life.hand and avatar.first_person):
+	if run.rest>=0 or (run.vehicles.mounted and not run.vehicles.can_use_item()) or run.skiff.mode==2 or (life.hand and avatar.first_person):
 		id = 0
 	var grade := held_heat() if id else 0
-	if id!=selected_id or grade!=selected_heat:
+	var fitting: String = run.sidearm.equipped() if id==I.PISTOL else ""
+	if id!=selected_id or grade!=selected_heat or fitting!=_shown_fitting:
+		_shown_fitting = fitting
 		selected_id = id
 		selected_heat = grade
 		avatar.show_held_item(Items.KEYS[id],true)
+		# Replace instance meshes only. Keep the shared sockets, recoil and charge effects.
+		if id==I.PISTOL:
+			for model in [avatar._hand_item, avatar._view_item]:
+				if is_instance_valid(model):
+					Pistol.fit(model,fitting)
 		if grade>0:
 			Heat.style(avatar._hand_item,id,grade)
 			Heat.style(avatar._view_item,id,grade)
@@ -763,4 +842,13 @@ func tick(dt: float) -> void:
 			p = next
 	for drop in drops.duplicate():
 		if drop.air:
+			drop.erase("deck")
 			_step_air(drop,dt)
+		elif drop.has("deck"):
+			var boat: Canoe = run.skiff.boat
+			if boat.sunk:
+				drop.erase("deck")
+				drop.node.position.y = .08
+			else:
+				drop.node.position = boat.to_global(drop.deck)
+				drop.node.basis = boat.global_basis

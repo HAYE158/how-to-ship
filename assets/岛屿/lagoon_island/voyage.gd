@@ -193,6 +193,9 @@ func _physics_process(delta: float) -> void:
 	var t := preview if preview>=0. else fmod(trails.time,trails.DAY)
 	_weather(t)
 	fishing.update(delta,t,t>=trails.SUNSET,trails.day)
+	trails.sea.set_shader_parameter("moon_school",float(fishing.night and fishing.caught_day!=fishing.day))
+	var hull := fishing.boat.position
+	trails.sea.set_shader_parameter("paddle_wake",Vector3(hull.x,hull.z,clampf(fishing.speed*.5,0.,1.)))
 	sheltered = false
 	if not life.walking or busy():
 		return

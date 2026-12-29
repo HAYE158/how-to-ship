@@ -22,6 +22,13 @@ func _run() -> void:
 	quit(1 if bad else 0)
 
 
+func _check_pistol_icon(slot: int, expected: Texture2D) -> void:
+	_require(game.bag.pistol_icon() == expected, "hotbar uses the equipped pistol finish")
+	game.bag.toggle()
+	_require(game.bag.panel._quickbar._slots[slot].icon.texture == expected, "bag refreshes unchanged pistol slot")
+	game.bag.toggle()
+
+
 func _rmb(pressed: bool) -> void:
 	var ev := InputEventMouseButton.new()
 	ev.button_index = MOUSE_BUTTON_RIGHT
@@ -38,6 +45,22 @@ func _test_ads_recoil_mag_reload_and_tide() -> void:
 	await _slot(pistol_slot)
 	await _frames(6)
 	var sa = game.sidearm
+	for model in [game.body._view_item, game.body._hand_item]:
+		_require(model.get_node("Body").mesh == game.bag.Pistol.BODIES.charm and model.get_node("Slide").mesh == game.bag.Pistol.CRAB_SLIDE, "crab pistol on both equipped models")
+		_require(model.get_node("MuzzleSocket").position.is_equal_approx(Vector3(0,.095,-.18)), "original muzzle socket retained")
+	_check_pistol_icon(pistol_slot, game.bag.Pistol.ICONS.charm)
+	game.menu("smith",1)
+	game.choose()
+	game._close()
+	await _frames(4)
+	_require(not game.data.charm and game.body._view_item.get_node("Body").mesh != game.bag.Pistol.BODIES.charm, "smith restores base pistol in place")
+	_check_pistol_icon(pistol_slot, game.bag.Bar.ICONS[Items.Id.PISTOL])
+	game.menu("smith",0)
+	game.choose()
+	game._close()
+	await _frames(6)
+	_require(game.data.charm and game.body._hand_item.get_node("Body").mesh == game.bag.Pistol.BODIES.charm, "smith reattaches crab bone on selected slot")
+	_check_pistol_icon(pistol_slot, game.bag.Pistol.ICONS.charm)
 	_require(sa.mag == 12 and sa.crosshair.visible, "pistol starts with 12 rounds and dynamic crosshair")
 
 	# Right-click mild ADS: zooms FOV and tightens crosshair spread.
@@ -52,27 +75,21 @@ func _test_ads_recoil_mag_reload_and_tide() -> void:
 	await _frames(20)
 	_require(not sa.ads_held and absf(game.cam.fov - 67.0) < 0.8, "releasing RMB restores hip FOV")
 
-	# Smart R: with charm + full mag + tide_ready==0 -> activates Tide Charm & barrel glow!
-	game.tide_ready = 0.0
-	game.tide_charge = 0.0
-	await _key(KEY_R)
+	game.tide_ready = 0.
+	await _key(KEY_Z)
 	await _frames(3)
-	_require(game.tide_charge > 3.5 and game.tide_ready > 7.5 and sa.crosshair.tide_charged, "smart R activates Tide Charm when ready")
-	var orb := game.body._view_item.get_node_or_null("TideChargeOrb") as Node3D
-	_require(orb != null and orb.visible, "Tide Charm enables glowing barrel orb on viewmodel")
-
-	# Camera recoil punch on Tide-charged shot + mag decrement + tide consumption.
+	_require(game.tide_ready==0. and not sa.crosshair.tide_charged,"no detonation without live pins")
 	var pitch_before: float = game.cam.rotation.x
 	await _bite()
 	await _frames(3)
-	_require(sa.mag == 11 and game.tide_charge <= 0.0 and game.cam.rotation.x > pitch_before + 0.002, "shot kicks camera pitch up, consumes tide charge and decrements mag")
+	_require(sa.mag == 11 and game.cam.rotation.x > pitch_before + 0.002, "shot kicks camera pitch up, decrements mag")
 	await _frames(26)
 	_require(absf(game.cam.rotation.x - pitch_before) < 0.012, "camera recoil springs cleanly back to aim baseline")
 
-	# Smart R while tide_ready > 0 and mag < 12 -> triggers manual reload; switching slot cancels reload WITHOUT refilling!
-	await _key(KEY_R)
+	# Smart Z while tide_ready > 0 and mag < 12 -> triggers manual reload; switching slot cancels reload WITHOUT refilling!
+	await _key(KEY_Z)
 	await _frames(12)
-	_require(sa.is_reloading() and sa.mag == 11, "R starts manual reload when charm is on cooldown")
+	_require(sa.is_reloading() and sa.mag == 11, "Z starts manual reload without pins")
 	await _slot(0)
 	await _frames(4)
 	_require(not sa.is_reloading() and sa.mag == 11, "switching slot mid-reload cancels reload without refilling mag")
@@ -95,14 +112,13 @@ func _test_ads_recoil_mag_reload_and_tide() -> void:
 	_require(shots_while_reloading == 0, "cannot fire while reloading")
 	# The smith can unlock the charm while the last battle left the mag empty.
 	game.tide_ready = 0.
-	await _key(KEY_R)
-	_require(sa.mag==0 and sa.is_reloading() and game.tide_charge<=0. and game.tide_ready<=0.,
+	await _key(KEY_Z)
+	_require(sa.mag==0 and sa.is_reloading() and game.tide_ready<=0.,
 		"empty magazine takes priority over a ready tide charm")
 	await _frames(100)
 	_require(not sa.is_reloading() and sa.mag == 12, "auto-reload completes and restores 12 rounds")
-	await _key(KEY_R)
-	_require(game.tide_charge>0. and game.tide_ready>7., "tide charm activates after reload")
-	game.tide_charge = 0.
+	await _key(KEY_Z)
+	_require(game.tide_ready==0., "full magazine with no pins leaves cooldown ready")
 
 
 func _test_environment_fruit_and_prop_shots() -> void:
@@ -232,12 +248,29 @@ func _test_boss_cadence_and_crits() -> void:
 	var crit_dmg: float = hp_before - duel.hp
 	_require(duel.last_hit_crit and sa.crosshair.hit_headshot and is_equal_approx(crit_dmg,9.28), "crab OPEN weakpoint hit crits with golden crosshair")
 
+	# Same opening and weak point, isolating the fitting from phase mitigation.
+	sa.set_fitting("trigger")
+	for i in 3:
+		await _frames(12)
+		await _aim(duel.actor.to_global(Vector3(0.0,1.56,-.78)))
+		hp_before = duel.hp
+		game._strike()
+		_require(is_equal_approx(hp_before-duel.hp,9.28*.88) and duel.reload<sa.config.shot_interval_sec(),"light trigger weakpoint damage and hit interval")
+	sa.set_fitting("plain")
+
+	# The moving target can pass under the pier. Fire from the beach side
+	# so this cadence check does not require shots to travel through planks.
+	game.body.position = Vector3(40.5,1.75,1.5)
+	game.body.velocity = Vector3.ZERO
+	await _frames(12)
 	# Rapid 3 shots spaced 15 physics frames (~0.25s, faster than old 0.34s lock!) -> ALL 3 must register!
 	var rapid_hits := 0
 	for i in 3:
 		await _frames(15)
 		var prev_hp: float = duel.hp
-		await _aim(duel.actor.position + Vector3.UP * 1.06)
+		var target: Vector3 = duel.actor.position + Vector3.UP * 1.06
+		await _aim(target)
+		_require(game.in_sight(target,36.,1.82),"clear body line before rapid shot")
 		await _bite()
 		await _frames(2)
 		if duel.hp < prev_hp - 0.1:

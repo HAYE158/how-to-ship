@@ -103,6 +103,8 @@ func _fire() -> void:
 	for grade in range(1,5):
 		await press(KEY_E,true)
 		await frames(150 if grade==1 else 78)
+		if b.held_heat()!=grade or g.camp.hold>=0.:
+			print("hold diagnostic ",g.camp.hold," grade ",b.held_heat()," focus ",g.camp.focus.get("key",""))
 		check(b.held()==I.ROAST_BERRY and b.held_heat()==grade and g.camp.hold<0.,"one step per hold %d"%grade)
 		var hand := g.life.hand as MeshInstance3D
 		check(hand and hand.get_active_material(0)!=skin and hand.get_active_material(0).shader==Heat.SURFACE and raw.get_active_material(0)==skin,"local material %d"%grade)

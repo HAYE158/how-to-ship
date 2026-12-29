@@ -12,7 +12,10 @@ const Store := preload("res://scripts/save/save_store.gd")
 ## 12: territorial packs and their remaining respawn time share the loot snapshot.
 ## 13: twenty-minute days and per-day collection records.
 ## 14: ordinary badgers store weapon damage instead of hit counts.
-const SCHEMA_VERSION := 14
+signal income(amount: int)
+
+## 15: two raw cargo slots owned by the scooter.
+const SCHEMA_VERSION := 16
 const BADGER_HP := 88
 const Clock := preload("exploration.gd")
 const Cooking := preload("island_cooking.gd")
@@ -58,6 +61,13 @@ var inventory := {}
 var cooking := {}
 var elites := {}
 var food_effects := {}
+var moon_seconds := 0.
+const SUMMIT_RESPAWN := 180.
+var summit_remaining := 0.
+var scooter_owned := false
+var cargo := [0,0]
+var fuel := 100.
+var fuel_delay := 0.
 var lore: Array[String] = []
 
 
@@ -68,7 +78,7 @@ func _init() -> void:
 static func _default_data() -> Dictionary:
 	return {
 		"pole": false, "points": 0, "earned": 0, "melee": -1, "lure": false, "retry": false,
-		"key": Key.NONE, "sidearm": false, "rod": false, "board": false, "boat": false, "pass": false,
+		"key": Key.NONE, "sidearm": false, "rod": false, "board": false, "boat": true, "pass": false,
 		"sea": 0, "land": 0, "creel": 0, "game": 0, "caught": 0, "rabbits": 0, "gift": false,
 		"deaths": 0, "receipt": false, "charm": false, "dash": true, "seconds": 0,
 	}
@@ -115,6 +125,12 @@ func reset_defaults() -> void:
 	cooking = {}
 	elites = {}
 	food_effects = {}
+	moon_seconds = 0.
+	summit_remaining = 0.
+	scooter_owned = false
+	cargo = [0,0]
+	fuel = 100.
+	fuel_delay = 0.
 	lore.clear()
 
 
@@ -142,6 +158,11 @@ static func _validate_payload(content: Dictionary) -> bool:
 			return false
 	var inv = content.get("inventory", {})
 	if inv is not Dictionary:
+		return false
+	var fitting = inv.get("pistol_mod","plain")
+	if fitting not in ["plain","trigger","extended"]:
+		return false
+	if fitting!="plain" and (not content.get("sidearm",false) or content.get("charm",false) or not inv.has("slots")):
 		return false
 	if inv.has("slots"):
 		if inv.slots is not Array or inv.slots.size() != 4:
@@ -210,6 +231,12 @@ static func _valid_heat(content: Dictionary,inv: Dictionary) -> bool:
 			return false
 	if inv.has("slots"):
 		for row in inv.get("dropped",[]):
+			if row.size()>7:
+				if row[7] is not Array or row[7].size()!=3:
+					return false
+				for axis in row[7]:
+					if typeof(axis) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(axis)) or absf(float(axis))>3.:
+						return false
 			if row.size()>6 and (not _valid_grade(row[6]) or int(row[6])!=Heat.level(int(row[0]),int(row[6]))):
 				return false
 	var grill = content.get("cooking",{})
@@ -224,6 +251,26 @@ static func _valid_heat(content: Dictionary,inv: Dictionary) -> bool:
 		var severity = grill.get("batch_heat",0)
 		if not _valid_grade(severity) or int(severity) not in [0,3,4]:
 			return false
+	if content.get("scooter_owned",false) is not bool:
+		return false
+	var box = content.get("scooter_cargo",[0,0])
+	if box is not Array or box.size()!=2:
+		return false
+	for item in box:
+		if typeof(item) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(item)) or item!=int(item):
+			return false
+		if item!=0 and (not content.get("scooter_owned",false) or Items.ingredient_category(int(item))==&""):
+			return false
+	for key in ["fuel","fuel_delay"]:
+		var n = content.get(key,0.)
+		if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(n)) or n<0 or n>(100 if key=="fuel" else 2):
+			return false
+	var moon = content.get("moon_seconds",0.)
+	var summit = content.get("summit_remaining",0.)
+	if typeof(summit) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(summit) or summit<0. or summit>SUMMIT_RESPAWN:
+		return false
+	if typeof(moon) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(float(moon)) or float(moon)<0. or float(moon)>20.:
+		return false
 	var status = content.get("food_effects",{})
 	if status is not Dictionary:
 		return false
@@ -308,7 +355,7 @@ static func _valid_equipment(inv: Dictionary,grill = {}) -> bool:
 	if typeof(last) not in [TYPE_FLOAT,TYPE_INT] or last<0 or int(last)!=last:
 		return false
 	var all: Array = rack.duplicate()
-	if not _valid_grill(grill,all) or not _integer(inv.get("pistol_mag",0),12):
+	if not _valid_grill(grill,all) or not _integer(inv.get("pistol_mag",0),18 if inv.get("pistol_mod")=="extended" else 12):
 		return false
 	var count := 0
 	for i in range(-1,4):
@@ -389,6 +436,13 @@ func _apply_content(content: Dictionary, status: int) -> void:
 	if int(content.get("schema_version",1))<14:
 		for den in elites.values():
 			den.hp = roundi(float(den.hp)*BADGER_HP/4.)
+	scooter_owned = content.get("scooter_owned",false)
+	var box = content.get("scooter_cargo",[0,0])
+	cargo = [int(box[0]),int(box[1])]
+	fuel = float(content.get("fuel",100.))
+	fuel_delay = float(content.get("fuel_delay",0.))
+	moon_seconds = float(content.get("moon_seconds",0.))
+	summit_remaining = float(content.get("summit_remaining",0.)) if data.key else 0.
 	food_effects = content.get("food_effects",{}).duplicate()
 	var raw_cooking = content.get("cooking", {})
 	cooking = (raw_cooking as Dictionary).duplicate(true) if raw_cooking is Dictionary else {}
@@ -399,7 +453,9 @@ func _apply_content(content: Dictionary, status: int) -> void:
 			if item is String and not lore.has(item):
 				lore.append(item)
 	shark_seen = content.get("shark_seen",false)==true
+	# Read legacy progress before enabling the starter canoe.
 	crab_won = bool(content.get("crab_won", data.boat))
+	data.boat = true
 	world_time = float(content.get("world_time", 0.0))
 	last_night = int(content.get("last_night", -1))
 	if int(content.get("schema_version",1)) < 13:
@@ -533,6 +589,12 @@ func _write_snapshot(destination: String, slot: int, preserve_backup: bool) -> b
 	save["cooking"] = cooking
 	save["elites"] = elites
 	save["food_effects"] = food_effects
+	save["scooter_owned"] = scooter_owned
+	save["scooter_cargo"] = cargo.duplicate()
+	save["fuel"] = fuel
+	save["fuel_delay"] = fuel_delay
+	save["moon_seconds"] = moon_seconds
+	save["summit_remaining"] = summit_remaining
 	save["lore"] = lore.duplicate()
 	save["shark_seen"] = shark_seen
 	save["crab_won"] = crab_won
@@ -584,18 +646,21 @@ func owned(i: int) -> bool:
 	return data.melee == i if i < 3 else data[["sidearm", "rod", "board"][i - 3]]
 
 
-func buy(i: int) -> String:
+func buy(i: int, bag = null) -> String:
 	var offer: Dictionary = Camp.SHOP_CATALOG[i]
 	if level() < offer.min_camp_level:
 		return "需先建成小屋"
-	if owned(i):
+	if i>=3 and owned(i):
 		return "已经领过了"
-	if i < 3 and data.melee >= 0:
-		return "本次航程已选定随身装备"
 	if data.points < offer.price:
 		return "还差 %d 点  ·  抛给兔子教练凑学费" % (offer.price - data.points)
+	if bag and i<4:
+		if not bag.insert_item(offer.item_id):
+			return "请先放下手中物品"
+		bag.sync(false)
 	data.points -= offer.price
 	if i < 3:
+		# The bag stores individual copies. This legacy field tracks the preferred fallback.
 		data.melee = i
 	else:
 		data[["sidearm", "rod", "board"][i - 3]] = true
@@ -603,26 +668,32 @@ func buy(i: int) -> String:
 	return "已获得  ·  " + offer.label
 
 
-func unlock_boat() -> void:
-	if level() and crab_won and not data.boat:
-		data.boat = true
+func crab_services() -> bool:
+	return level()==1 and crab_won
 
 
+func credit(amount: int) -> void:
+	if amount<=0:
+		return
+	data.points += amount
+	data.earned += amount
+	income.emit(amount)
+
+
+# Called once on the encounter's transition to DEFEATED, before the outro.
 func win(which: int) -> void:
 	match which:
 		0:
-			if data.key != Key.NONE:
-				return
-			data.retry = false
-			data.key = Key.GROUND
+			summit_remaining = SUMMIT_RESPAWN
+			if data.key == Key.NONE:
+				data.retry = false
+				data.key = Key.GROUND
+			credit(20)
 		1:
-			if crab_won:
-				return
-			crab_won = true
-			unlock_boat()
-			data.receipt = true
+			if not crab_won:
+				crab_won = true
+				data.receipt = true
+			credit(30)
 		2:
-			if not data.boat or not data.rod:
-				return
 			data.pass = true
 	commit()

@@ -16,9 +16,10 @@ const HP := preload("island_state.gd").BADGER_HP
 const WINDUP := .40
 const ROLL_SPEED := 8.
 const ROLL_REACH := .96
-const ALERT := 5.9
-const ENGAGE := 3.55
-const LEASH := 7.2
+const ROLL_RANGE := 5.9
+const ALERT := 8.5
+const ENGAGE := 7.10
+const DEN_RADIUS := 10.
 var run
 var fauna
 var dens := {}
@@ -65,7 +66,7 @@ func _ground(xz: Vector2, cave: bool) -> Vector3:
 
 
 func populate(host, wildlife) -> void:
-	if not dens.is_empty() or not wildlife.ready_island or host.state.level()<1:
+	if not dens.is_empty() or not wildlife.ready_island:
 		return
 	run = host
 	fauna = wildlife
@@ -98,7 +99,7 @@ func _add(key: String, home: Vector3, index: int) -> void:
 	border.rotation.x = PI*.5
 	var points := PackedVector2Array()
 	for i in 20:
-		points.append(Vector2.from_angle(TAU*i/20.)*LEASH)
+		points.append(Vector2.from_angle(TAU*i/20.)*DEN_RADIUS)
 	border.polygon = points
 	pen.add_child(border)
 	pen.read_outline()
@@ -257,9 +258,12 @@ func tick(site: Wildlife.Site, dt: float, player: Vector3, actors: Dictionary) -
 	if not near and not site.aggressor and not den.back and not site.pounce_until:
 		den.warn = 0.
 		return
-	var inside: bool = run.duel.kind<0 and actors.has(1) and site.habitat.contains(player) and absf(player.y-site.home.y)<1.6 and not fauna._near_camp(player)
-	var visible_target: bool = inside and distance<ALERT and fauna._move_path_clear(pos,player,.09)
-	if not inside:
+	# Track the player relative to the animal, even far below the den.
+	var can_pursue: bool = near and run.duel.kind<0 and actors.has(1) and not fauna._near_camp(player)
+	var visible_target: bool = can_pursue and distance<ALERT and absf(player.y-pos.y)<1.6 and fauna._move_path_clear(pos,player,.09)
+	if den.back and visible_target and distance<ENGAGE:
+		den.back = false
+	if not can_pursue:
 		if den.counter or not den.roll.is_empty():
 			_stop_roll(site,den)
 		if site.aggressor:
@@ -279,7 +283,7 @@ func tick(site: Wildlife.Site, dt: float, player: Vector3, actors: Dictionary) -
 		sign.show()
 		sign.modulate = Color("ff9c66")
 		sign.text = "蜜獾   %d / %d"%[site.health,HP]
-		var wants_roll: bool = den.counter or (distance>=3. and distance<ALERT)
+		var wants_roll: bool = den.counter or (distance>=3. and distance<ROLL_RANGE)
 		if not den.roll.is_empty():
 			_roll(site,den,player,dt)
 		elif wants_roll and now>=site.attack_ready_at and fauna._move_path_clear(pos,player,.09):

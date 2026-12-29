@@ -171,7 +171,7 @@ func exercise_cast() -> void:
 	start_at(POOL)
 	finish()
 	check(b.claw_serial==3 and b.held_claw()==3 and b.claws.size()==3 and b.current_bait()==0,"third catch after reload")
-	check(not g.state.crab_won and not g.data.boat and not g.data.charm and not g.data.receipt and not g.data.sidearm and g.data.melee<0,"no progression grants")
+	check(not g.state.crab_won and g.data.boat and not g.data.charm and not g.data.receipt and not g.data.sidearm and g.data.melee<0,"no progression grants")
 	b.bait.add(I.TIDE_SEAL,2)
 	start_at(POOL)
 	g.body.position = Vector3(197.,82.,191.)

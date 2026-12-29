@@ -13,6 +13,8 @@ func _aim_spot(key: String) -> void:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	await _boot()
+	var cooked_moon: int = Items.ROAST[Items.Id.MOONFIN]
+	_require(cooked_moon!=Items.Id.ROAST_FISH and Items.scene_for(cooked_moon)==Items.scene_for(Items.Id.MOONFIN) and Items.is_cooked(cooked_moon),"moonfin retains its own mesh after roasting")
 	await _key(KEY_H)
 	await _frames(8)
 	var life = game.life
@@ -118,6 +120,13 @@ func _run() -> void:
 	await _slot(roast_r_slot)
 	await _roast_held()
 	_require(game.bag.slots[roast_r_slot] == Items.Id.ROAST_RABBIT, "rabbit roasts in place")
+	await _slot(coco_slot)
+	game.bag.swap_held(Items.Id.MOONFIN,0)
+	await _roast_held()
+	_require(game.bag.held()==cooked_moon and game.bag.held_heat()==1,"moonfin first grade")
+	await _roast_held()
+	_require(game.bag.held()==cooked_moon and game.bag.held_heat()==2,"moonfin second grade")
+	game.bag.swap_held(Items.Id.ROAST_COCONUT,1)
 
 	game.capture_live_state()
 	game.state.commit()

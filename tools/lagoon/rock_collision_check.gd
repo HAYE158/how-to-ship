@@ -6,6 +6,7 @@ extends SceneTree
 
 const OUT := "res://.checks/lagoon/"
 const SHOTS := [
+	["offshore",Vector3(-78,4,87),Vector3(-85,1,80)],
 	["cave_mouth", Vector3(-26.9, 10.38, -9), Vector3(-30, 10.3, -23)],
 	["cave_stream", Vector3(-25.6, 11.5, -19.5), Vector3(-28.6, 9.9, -12.5)],
 	["cave_roof", Vector3(-27.2, 10.9, -17.5), Vector3(-34.5, 13.4, -14.6)],
@@ -33,12 +34,20 @@ func _run() -> void:
 	var bodies: StaticBody3D = rocks.bodies
 	var expected := 0
 	for node in scene.get_node("Island").get_children():
-		if node is MultiMeshInstance3D and (node.name.begins_with("SpringShale") or node.name.begins_with("Calcite")):
+		if node is MultiMeshInstance3D and (node.name.begins_with("SpringShale") or node.name.begins_with("Calcite") or node.name.begins_with("PoolSlab")):
 			expected += node.multimesh.instance_count
 	var built: int = rocks.count
 	var colliders := bodies.get_child_count()
 	ok = ok and built == expected and colliders == expected and bodies.collision_layer == 1
 	var space: PhysicsDirectSpaceState3D = scene.get_world_3d().direct_space_state
+	var reef := scene.get_node("Island/OffshoreReef") as StaticBody3D
+	for xy in [Vector2(-85,80),Vector2(-82,82),Vector2(-88,83),Vector2(-83,97),Vector2(-63,100),Vector2(-60,102)]:
+		var start := Vector3(xy.x,4.,xy.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start,start-Vector3.UP*5.,1))
+		ok = ok and hit.get("collider")==reef and hit.position.y>.08
+	var gap := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(-83,3,90),Vector3(-83,-1,90),1))
+	ok = ok and gap.get("collider")!=reef
+	print("ROCK offshore surface and gap ",ok)
 	var probe := SphereShape3D.new()
 	probe.radius = 0.05
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -143,7 +152,8 @@ func _on_skin(space: PhysicsDirectSpaceState3D, bodies: StaticBody3D, hull: Conv
 				if n.length() >= 0.00001:
 					faces.append([n.length(), (nodes[corner] + nodes[first] + nodes[second]) / 3.0, n.normalized()])
 	faces.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	for face: Array in faces.slice(0, 5):
+	# Small tide-pool rocks overlap; try all faces without changing the 6 cm tolerance.
+	for face: Array in faces:
 		var at: Vector3 = face[1]
 		var out: Vector3 = face[2] if face[2].dot(at - center) > 0.0 else -face[2]
 		for gap: float in [0.3, 0.08]:

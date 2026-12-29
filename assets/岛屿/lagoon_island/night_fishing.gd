@@ -17,6 +17,9 @@ var trail := 0.
 var found := false
 var fish: Array[MeshInstance3D] = []
 var motes: MultiMeshInstance3D
+const REEF_DOTS := 296
+const ROUTE_DOTS := 800
+var route_points := PackedVector3Array()
 var line: MeshInstance3D
 var cork: MeshInstance3D
 var rod: MeshInstance3D
@@ -52,7 +55,25 @@ func setup(world: Ecology) -> void:
 		fish.append(model)
 	var dots := MultiMesh.new()
 	dots.transform_format = MultiMesh.TRANSFORM_3D
-	dots.instance_count = 296
+	dots.instance_count = REEF_DOTS+ROUTE_DOTS
+	# Sample the mouth, bend and coast from lagoon_water.gdshader once.
+	for i in ROUTE_DOTS:
+		var d := (i+.5)*112./ROUTE_DOTS
+		var point: Vector3
+		var normal: Vector3
+		if d<26.:
+			var z := 30.+d
+			point = Vector3(19.55+3.*(1.-smoothstep(28.,38.,z))-3.55*smoothstep(46.,59.,z),0,z)
+			normal = Vector3.RIGHT
+		elif d<53.:
+			var angle := (d-26.)*PI/54.
+			normal = Vector3(cos(angle),0,sin(angle))
+			point = Vector3(-1.,0,56.)+normal*17.
+		else:
+			var west := d-52.
+			point = Vector3(-west,0,73.+12.*smoothstep(1.,26.,west)+5.*smoothstep(26.,55.,west))
+			normal = Vector3.BACK
+		route_points.append(point+normal*((1.17 if i%2 else -1.17)+.66*sin(i*37.1)))
 	var point := SphereMesh.new()
 	point.radius = .042
 	point.height = .085
@@ -232,7 +253,7 @@ func try_disembark_at_pier() -> String:
 		return "木舟已沉没"
 	if not is_moored_at_pier():
 		var dist := boat.global_position.distance_to(MOOR)
-		return "未靠泊栈桥（距泊位 %.1f 米），划回泊位按 Q 上岸或走到船边跳水" % dist
+		return "未靠泊栈桥（距泊位 %.1f 米），划回泊位按 Shift+Q 上岸或走到船边跳水" % dist
 	if speed > 1.8:
 		return "木舟尚未停稳，请先减速再离船"
 	mode = Mode.SHORE
@@ -365,21 +386,29 @@ func update(delta: float, clock: float, is_night: bool, today: int) -> void:
 	elapsed += delta
 	day = today
 	night = is_night
-	if not night:
+	var available := night and caught_day != day
+	if not available:
 		found = false
 		trail = 0.
 	lamp.visible = night
-	var near := life.cam.position.distance_to(SCHOOL)<79.
-	motes.visible = night and near
+	motes.visible = available
 	if motes.visible:
-		for i in motes.multimesh.instance_count:
+		for i in ROUTE_DOTS:
+			var q := route_points[i]
+			var drift := .65*sin((q.z-q.x)*.58-elapsed*.9)
+			q.x -= drift*(1.-smoothstep(55.,73.,q.z))
+			q.z -= drift*smoothstep(55.,73.,q.z)
+			q.y = wave(q)+.105+.051*sin(elapsed*2.+i)
+			var size := .72+.48*sin(i*2.37+elapsed*2.4)
+			motes.multimesh.set_instance_transform(REEF_DOTS+i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),q))
+		for i in REEF_DOTS:
 			var x := -58.-fmod(i*.121+elapsed*.28,19.)
 			var z := 90.-sin(x*.62+clock*.48)*.92+(1.44+1.32*sin(clock*.89+x*.37))*(1 if i%2 else -1)+sin(i*4.1)*.63
 			var s := .65+.46*sin(elapsed*2.4+i)
 			motes.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*s),Vector3(x,.09+.078*sin(elapsed*2.+i),z)))
 	for i in fish.size():
 		var f := fish[i]
-		f.visible = found and night and near
+		f.visible = available
 		if f.visible:
 			var a := i*2.4+elapsed*(.84+.12*cos(i))
 			var p := SCHOOL+Vector3(cos(a)*(2.62+.62*sin(i)),.036+.12*cos(a*2.7)+.47*pow(maxf(0.,sin(2.*a)),12.),sin(a)*(2.2+.89*cos(i*4.)))
@@ -394,7 +423,7 @@ func update(delta: float, clock: float, is_night: bool, today: int) -> void:
 	boat.set_rower(1 if rowing else 0)
 	var fast := Input.is_action_pressed("sprint")
 	var near_school := boat.position.distance_to(SCHOOL)<19.
-	boat.cruise_speed = 9.2 if fast else (1.84 if night and near_school else 6.75)
+	boat.cruise_speed = 9.2 if fast else (1.84 if available and near_school else 6.75)
 	var steering: bool = rowing and not (life.journey and life.journey.busy())
 	boat.drive = Vector2(Input.get_axis("move_left","move_right"),Input.get_axis("move_back","move_forward")) if steering else Vector2.ZERO
 	speed = 0.0 if boat.sunk else boat.linear_velocity.slide(Vector3.UP).length()
@@ -409,7 +438,7 @@ func update(delta: float, clock: float, is_night: bool, today: int) -> void:
 		elif mode == Mode.SHORE and life.player.is_on_floor() and boat.is_over_deck(p):
 			mode = Mode.DECK
 			_on_deck_phys = true
-	if rowing and night and near_school and speed<2.25 and absf(boat.drive.y)>.1:
+	if rowing and available and near_school and speed<2.25 and absf(boat.drive.y)>.1:
 		trail += (boat.position-last_pos).slide(Vector3.UP).length()
 		found = trail>=6.
 	last_pos = boat.position

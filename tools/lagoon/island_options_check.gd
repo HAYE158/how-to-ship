@@ -173,7 +173,7 @@ func _run() -> void:
 		game.data.lure = false
 		game.bag.slots.fill(0)
 		game.camp.refresh()
-		await _walk(game.SEATS[equipment],2.32)
+		await _walk(game.SEATS[game.SHOP_SEAT],2.1)
 		await _spot("buy"+str(equipment))
 		_require(ledger.melee==equipment,"alternate paid display "+str(equipment))
 		await _go(3)
@@ -187,6 +187,39 @@ func _run() -> void:
 		_require(ledger.key==State.Key.GROUND and not ledger.retry,"alternate summit clear")
 	scene.queue_free()
 	await process_frame
+	await _bench_shop()
+	scene.queue_free()
 	await create_timer(.45,true,false,true).timeout
 	print("ISLAND-OPTIONS-CHECK PASS")
 	quit(0)
+
+
+func _bench_shop() -> void:
+	await _boot()
+	await _walk(game.SEATS[game.SHOP_SEAT],2.1)
+	var bag = game.bag
+	ledger.points = 9
+	await _spot("buy1")
+	_require(ledger.points==9 and not bag.carries(Items.Id.WOODEN_STICK),"short funds keep balance")
+	ledger.points = 90
+	var expected := [Items.Id.FIELD_KNIFE,Items.Id.FIELD_KNIFE,Items.Id.WOODEN_STICK,Items.Id.BASEBALL_BAT]
+	for i in [0,0,1,2,2]:
+		await _spot("buy"+str(i))
+	_require(ledger.points==20 and bag.slots==expected and bag.overflow==Items.Id.BASEBALL_BAT,"repeat and mix bench gear through temporary hand")
+	await _spot("buy1")
+	_require(ledger.points==20 and bag.slots==expected and bag.overflow==Items.Id.BASEBALL_BAT,"full hands keep points and gear")
+	var count := 0
+	for entry in game.camp.props:
+		if entry.key in ["buy0","buy1","buy2"]:
+			var model: Node3D = entry.node
+			var tilt := model.basis.y.normalized().y
+			_require(model.is_visible_in_tree() and model.position.distance_to(game.SEATS[game.SHOP_SEAT])<1.0
+				and tilt>.7 and tilt<.98,"leaning permanent "+entry.key)
+			count += 1
+	_require(count==3,"one display per bench product")
+	await _boot(true)
+	_require(ledger.points==20 and game.bag.slots==expected and game.bag.overflow==Items.Id.BASEBALL_BAT,"copies survive isolated reload")
+	game.body.position=Vector3(38.66,1.65,-5.27)
+	await _frames(12)
+	await _spot("seat"+str(game.SHOP_SEAT))
+	_require(game.rest==game.SHOP_SEAT and ledger.points==20,"rest beside stocked bench")

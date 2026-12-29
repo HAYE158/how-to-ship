@@ -16,6 +16,9 @@ const COMBAT := {
 	"op_live_seal":"借海落印 · 半血",
 	"op_live_night":"自然夜潮 · 黎明",
 	"op_live_sea":"远海引潮 · 船侧",
+	"op_live_lake":"内湖钳将军 · 全程",
+	"op_live_lake_cut":"内湖钳将军 · 环浪",
+	"op_live_lake_pistol":"内湖 · 破甲钳复战",
 }
 const DANGER := {
 	"op_fox_jump":"狐狸跃扑",
@@ -92,6 +95,8 @@ func menu_choices() -> Array:
 		["快捷 · 栈桥试船钓鱼", "满耐久木舟 + 竿 / 刀 / 枪 / 蟹", "op_boat"],
 		["快捷 · 烤架双单食材", "1 级烤架 · 同名异配 + 食材", "op_grill"],
 		["快捷 · 洞湖钓蟹钳", "3 枚潮汐之印 · 直面洞湖", "op_claw"],
+		["快捷 · 内湖钳将军", "滑板 + 蟹钳 · 满血开战", "op_live_lake"],
+		["快捷 · 内湖破甲钳复战", "滑板 + 破甲钳手枪 · Z 潮印", "op_live_lake_pistol"],
 		["重置当前 OP 情境", _preset_label(), "op_reset"],
 	]
 
@@ -121,7 +126,8 @@ func water_choices() -> Array:
 
 
 func combat_choices() -> Array:
-	var notes := ["随时出刀 · 晕后追击","撞岩 1 分 · 碎刺 2 分","持续射击 · 卡沙打眼","五米外避开 · 接水刃","登岸后打一下 · 反斜杠天亮","甲板手枪 · 跨昼夜"]
+	var notes := ["随时出刀 · 晕后追击","撞岩 +1 · 碎刺 +2 · 12 分或 10 秒晕","持续射击 · 卡沙打眼","五米外避开 · 接水刃","登岸后打一下 · 反斜杠天亮","甲板手枪 · 跨昼夜",
+		"滑板 + 蟹钳 · 满血开战","滑板 + 蟹钳 · 首招环浪","滑板 + 破甲钳手枪 · Z 潮印"]
 	var rows := []
 	for id in COMBAT:
 		rows.append([COMBAT[id],notes[rows.size()],id])
@@ -132,6 +138,8 @@ func combat_choices() -> Array:
 func boss_choices() -> Array:
 	return [
 		["战斗调校 · 08 F", "小刀 / 手枪 / 半血 / 潮汐", "op_grp_combat"],
+		["内湖 · 钳将军大战", "滑板 + 蟹钳 · 按 ] 直试环浪", "op_live_lake"],
+		["内湖 · 破甲钳复战", "滑板 + 破甲钳手枪 · Z 潮印", "op_live_lake_pistol"],
 		["山巅 · 蜜獾实战前", "平台入口 · 棒球棍 / 小刀 / 满血", "op_badger_fight"],
 		["起点 2 · 夜岸 · 钳将军出场前", "潮汐之印已装饵 + 正式竿 / 手枪", "op_crab"],
 		["起点 3 · 深海 · 三头鲨迎战", "深海甲板 · 自动迎战", "op_shark"],
@@ -256,6 +264,7 @@ func _clear_runtime() -> void:
 	# Start every preset from the same empty, detached state. Use the slot loader's
 	# cleanup for boat, cutscenes, bait, drops and orders instead of keeping two lists.
 	run.state.load_save("")
+	run.tide_ready = 0.
 	run._apply_loaded_state(false)
 	run.life.hunger = 80.0
 
@@ -283,16 +292,32 @@ func _preset_combat(cmd: String) -> void:
 	last_preset = cmd
 	var badger := cmd in ["op_live_badger","op_live_ball"]
 	var sea := cmd=="op_live_sea"
+	var pistol_rematch := cmd=="op_live_lake_pistol"
+	var lake := pistol_rematch or cmd in ["op_live_lake","op_live_lake_cut"]
 	_set_camp_level(0 if badger else 1)
 	run.data.melee = 0
 	run.data.pole = true
 	run.data.dash = true
 	run.data.sidearm = not badger
-	run.data.boat = sea
-	_set_hotbar([I.FIELD_KNIFE,0 if badger else I.PISTOL,I.BERRY,I.ROD],0 if badger else 1)
+	run.data.boat = true
+	var weapon := 0 if badger else 1
+	if lake:
+		run.data.board = true
+		# Use a numbered claw so the encounter keeps it equipped when a pistol is present.
+		run.bag.slots.assign([I.ROD,I.FIELD_KNIFE,I.PISTOL,0])
+		run.bag.claw_serial = 1
+		run.bag.receive(I.TIDE_CLAW,{},run.bag.claw_serial)
+		weapon = 3
+		if pistol_rematch:
+			run.state.crab_won = true
+			run.sidearm.set_fitting("charm")
+			run.bag.sync(false)
+			weapon = run.bag.slots.find(I.PISTOL)
+	else:
+		_set_hotbar([I.FIELD_KNIFE,0 if badger else I.PISTOL,I.BERRY,I.ROD],weapon)
 	run.camp.refresh()
 	run.travel(3 if badger else 4)
-	run.life.equip(0 if badger else 1)
+	run.life.equip(weapon)
 	var at: Vector3 = run.Duel.MOUNTAIN+Vector3(5.7,0,0) if badger else Vector3(39.,0.,-1.45)
 	var target: Vector3 = run.Duel.MOUNTAIN if badger else Vector3(42.4,0,3.5)
 	if cmd=="op_live_night":
@@ -310,16 +335,27 @@ func _preset_combat(cmd: String) -> void:
 		run.tides.manual = true
 		run.tides.stage = run.tides.Stage.FIGHT
 		run.tides.crab = run.art.crab(run.tides,true)
-		target.y = run.floor_at(target)
-		# This preset skips the cast. Don't retreat to a previous offshore cast.
-		run.tides.start = run.tides.LAKE
+		if lake:
+			# Look west across open lake, away from both the moored boat and the pier.
+			at = Vector3(12.,0.,20.)
+			target = at+Vector3(-8.5,.13,0.)
+		else:
+			target.y = run.floor_at(target)
+		# These presets skip the cast. Retreat into the water at this encounter.
+		run.tides.start = target if lake else run.tides.LAKE
 		run.tides.bank = target
 		run.tides.crab.position = target
 	if not sea:
-		at.y = run.floor_at(at)+.045
+		at.y = run.water.board_level(at) if lake else run.floor_at(at)+.045
 		run.body.position = at
 	run.cam.position = run.controls.eye()
 	run.cam.look_at(target+Vector3.UP*(2.1 if sea or cmd=="op_live_night" else 1.05))
+	if lake:
+		run.burst = 0.
+		run.last_strike = 0.
+		run.body.avatar.rotation.y = run.cam.rotation.y
+		run.vehicles.toggle()
+		run.water.place_board()
 	if not sea and cmd!="op_live_night":
 		if badger:
 			run.tides.idle_badger.position = target
@@ -329,7 +365,20 @@ func _preset_combat(cmd: String) -> void:
 			var before: float = d.hp
 			d.hp *= .5
 			d.combat.threshold(before)
-	if cmd=="op_live_night":
+		elif cmd=="op_live_lake_cut":
+			# Skip the transition only for the wave drill. Normal AI resumes after the opener.
+			var live = run.duel.combat
+			run.duel.hp *= .5
+			live.half = true
+			live.half_count = 1
+			live.feinted = true
+			live.hand_over("cut")
+	if pistol_rematch:
+		run.notice("破甲钳复战   /   Z 潮印   /   连打同部位   /   J 重开",3.)
+	elif lake:
+		var swap := "] 直试环浪" if cmd=="op_live_lake" else "[ 满血开战"
+		run.notice("内湖钳将军   /   J 重开   /   "+swap,3.)
+	elif cmd=="op_live_night":
 		run.notice("上岸后攻击挑衅   /   反斜杠切黎明   /   J 重开",5.)
 	else:
 		run.notice("实战 · J 重开   /   [ ] 换场   /   Ctrl 闪避",3.)
@@ -464,7 +513,7 @@ func _preset_crab() -> void:
 	run.data.melee = 0
 	run.data.sidearm = true
 	run.data.rod = true
-	run.data.boat = false
+	run.data.boat = true
 	run.data.pass = false
 	run.data.points = 40
 	run.bag.bait.add(I.TIDE_SEAL)
@@ -535,7 +584,7 @@ func _preset_cabin() -> void:
 	run.data.melee = 0
 	run.data.sidearm = false
 	run.data.rod = false
-	run.data.boat = false
+	run.data.boat = true
 	run.data.pass = false
 	run.data.points = 30
 	_set_hotbar([I.ROD, I.FIELD_KNIFE, 0, 0], 0)
@@ -710,7 +759,7 @@ func _rehearse(id: String) -> void:
 	run.data.pole = true
 	run.data.dash = true
 	run.data.sidearm = crab
-	run.data.boat = sea
+	run.data.boat = true
 	_set_hotbar([I.FIELD_KNIFE, I.PISTOL if crab else 0, 0, 0])
 	run.travel(4 if crab else 3)
 	var at: Vector3 = Vector3(34.1,0.,-1.72) if crab else run.Duel.MOUNTAIN+Vector3(5.85,0.,0.)

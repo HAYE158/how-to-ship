@@ -58,7 +58,10 @@ func _posts() -> void:
 		if not shape.name.begins_with("Pile"):
 			continue
 		count += 1
-		for y in [0.,-1.35]:
+		var head := pier.to_global(Vector3(shape.position.x,.6,shape.position.z))
+		var top: Dictionary = game.ray(head+Vector3.UP*.08,head-Vector3.UP*.15)
+		_require(top.get("collider")==pier and top.position.distance_to(head)<.01,"solid pile cap "+str(count))
+		for y in [0.,-1.35,pier.global_position.y+.4]:
 			var at: Vector3 = shape.global_position
 			at.y = y
 			var axis := pier.global_basis.x

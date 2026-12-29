@@ -78,15 +78,11 @@ func setup(host) -> void:
 		var p: Vector3 = run.SEATS[i]+Vector3.UP*.53
 		var radial := Vector3(p.x-run.FIRE.x,0,p.z-run.FIRE.z).normalized()
 		var side := radial.cross(Vector3.UP)
-		spot(art.anchor(self,p+side*.57),"seat"+str(i),"坐下休息",Vector3.ZERO,2.4)
-		if i<3:
-			var offer: Dictionary = run.Camp.SHOP_CATALOG[i]
-			var model := display(self,offer.item_id,p-side*.39+Vector3.UP*.085,.86)
-			var b := Items.model_bounds(model,model)
-			var axis := Vector3.UP if b.size.y>b.size.z and b.size.y>b.size.x else (Vector3.RIGHT if b.size.x>b.size.z else Vector3.BACK)
-			model.quaternion = Quaternion(axis,side)
-			model.position -= model.basis*b.get_center()
-			spot(model,"buy"+str(i),"%s · %d 点"%[offer.label,offer.price],b.get_center(),3.15)
+		var rest_offset := .94 if i==run.SHOP_SEAT else .57
+		spot(art.anchor(self,p+side*rest_offset),"seat"+str(i),"坐下休息",Vector3.ZERO,3.15 if i==run.SHOP_SEAT else 2.4)
+		if i==run.SHOP_SEAT:
+			_stock_bench(run.SEATS[i],radial,side)
+	_stock_crates()
 	var pot: Node3D = art.anchor(self,Vector3(39.4,1.69,-6.24))
 	art.shape(pot,Vector3(0,.16,0),Vector3(.52,.32,.52),"276e6f",3)
 	art.shape(pot,Vector3(0,.34,0),Vector3(.57,.09,.57),"ffc267",3)
@@ -130,6 +126,52 @@ func setup(host) -> void:
 					entry.visual = part
 					break
 	refresh()
+
+
+func _stock_bench(center: Vector3, outward: Vector3, side: Vector3) -> void:
+	# The three display models stand along local +Y. Lean towards the rounded log.
+	var lean := Basis(side,Vector3.UP,-outward).rotated(side,-.50)
+	for i in 3:
+		var offer: Dictionary = run.Camp.SHOP_CATALOG[i]
+		var foot := center+side*((i-1)*.56)-outward*.45
+		foot.y = run.floor_at(foot)
+		var model := display(self,offer.item_id,foot,.86)
+		var bounds := Items.model_bounds(model,model)
+		model.basis = lean.scaled(model.scale)
+		model.position -= model.basis*(bounds.get_center()-Vector3.UP*bounds.size.y*.5)
+		spot(model,"buy"+str(i),"%s · %d 点"%[offer.label,offer.price],bounds.get_center(),3.15)
+
+
+func _place_crate(id: String, at: Vector3, yaw: float, stacked := false) -> Vector3:
+	# The island bake stores each crate's surface and collision as siblings.
+	var island: Node3D = run.map.get_node("Island")
+	var crate := island.get_node("P_Crate_i"+id) as MeshInstance3D
+	if not stacked:
+		at.y = run.floor_at(at)-.055
+	crate.rotation.y = yaw
+	crate.position = at
+	var solid := island.get_node(str(crate.name)+"_Body") as StaticBody3D
+	solid.transform = crate.transform
+	return at+Vector3.UP*crate.get_aabb().end.y*crate.scale.y
+
+
+func _stock_crates() -> void:
+	# Keep the low end by the beach and the handlebar against the tall end.
+	var base := Vector3(43.5,1.8,-2.26)
+	var yaw := -1.12
+	var frame := Basis(Vector3.UP,yaw)
+	var lid := _place_crate("",base,yaw)
+	_place_crate("_004",lid+frame*Vector3(-.095,0,-.035),yaw+.075,true)
+	_place_crate("_001",base+frame*Vector3(.09,0,.94),yaw+.07)
+	_place_crate("_002",base+frame*Vector3(.91,0,.49),yaw-.21)
+	var bike: Node3D = run.vehicles.model(self)
+	var foot := base+frame*Vector3(-.97,0,.34)
+	var front: float = run.floor_at(foot-frame.z*.52)
+	var rear: float = run.floor_at(foot+frame.z*.52)
+	foot.y = (front+rear)*.5
+	bike.position = foot
+	bike.basis = frame*Basis(Vector3.RIGHT,atan2(front-rear,1.04))*Basis(Vector3.FORWARD,.204)
+	spot(bike,"scooter","小电驴 · 20 点",Vector3(0,.58,-.21),3.15)
 
 
 # Both garlands are baked into the same Rigging mesh. Only the uprights are solid.
@@ -353,9 +395,11 @@ func refresh() -> void:
 	pole.visible = not run.data.pole
 	wall.visible = not run.data.sidearm
 	for entry in props:
+		if entry.key=="scooter":
+			entry.label = "小电驴 · 已装备 · R 骑行" if run.state.scooter_owned else "小电驴 · 20 点"
 		if entry.key.begins_with("buy") and entry.key!="buy3":
 			var i := int(entry.key.right(1))
-			entry.node.visible = not (run.data.melee>=0 if i<3 else run.state.owned(i))
+			entry.node.visible = i<3 or not run.state.owned(i)
 	if fixtures.visible and Features.COOKING_V2:
 		cooking.ensure_orders(false)
 	refresh_cooking_visuals()
@@ -380,7 +424,11 @@ func refresh_cooking_visuals() -> void:
 			var card: Dictionary = order_cards[i]
 			var order: Dictionary = cooking.order_at(i)
 			var card_root: Node3D = card.root
-			card_root.visible = not order.is_empty()
+			card_root.visible = true
+			if order.is_empty():
+				card.badge.scale.y = .032
+				card.stripe.scale.y = .032
+				show_refill(i)
 			if not order.is_empty():
 				var sel := int(order.uid) == cooking.selected_uid
 				var lbl: Label3D = card.label
@@ -398,6 +446,14 @@ func refresh_cooking_visuals() -> void:
 		run.focus.invalidate(grill_node)
 
 
+func show_refill(i: int) -> void:
+	if i>=order_cards.size():
+		return
+	var card := order_cards[i]
+	card.label.text = "补单中\n%d 秒\n即将挂单"%ceili(cooking.refill_timers[i])
+	card.back.text = card.label.text
+
+
 func _still_roasting(aimed: Dictionary) -> bool:
 	if aimed.get("key")!="cook" or run.busy() or run.data.key==run.State.Key.HELD or not _pressing():
 		return false
@@ -410,8 +466,8 @@ func _still_roasting(aimed: Dictionary) -> bool:
 func scan(dt: float) -> void:
 	var aimed: Dictionary = focus
 	focus = {}
+	cooking.tick(dt)
 	if fixtures.visible:
-		cooking.tick(dt)
 		grill_display.animate()
 		if is_instance_valid(grill_node) and run.body.position.distance_squared_to(grill_node.global_position) < 32.0 * 32.0:
 			for ticket in tickets:
@@ -492,28 +548,36 @@ func use() -> void:
 		run.sidearm.set_ads(false)
 		run.rest = int(key.right(1))
 		run.body.velocity = Vector3.ZERO
-		run.cam.position = run.SEATS[run.rest]+Vector3.UP*1.26
+		run.cam.position = run.controls.eye()
 		run.cam.look_at(run.FIRE+Vector3.UP*.63)
+	elif key=="scooter":
+		run.vehicles.toggle(true)
+		refresh()
+		return
 	elif key.begins_with("buy"):
 		var idx := int(key.right(1))
-		if idx<4 and not run.bag.can_receive(run.Camp.SHOP_CATALOG[idx].item_id):
-			run.notice("请先放下手中物品")
-			return
-		var owned: bool = run.state.owned(idx)
-		var message: String = run.state.buy(idx)
-		if not owned and run.state.owned(idx) and idx<4:
-			run.bag.receive(run.Camp.SHOP_CATALOG[idx].item_id)
-		run.notice(message)
+		run.notice(run.state.buy(idx,run.bag))
+		if idx==5 and run.data.board:
+			run.notice("已装备冲浪板 · 走进浅海按 R")
+			run.vehicles.remind = true
+		refresh()
+		run.tone(772)
+		return
 	elif key=="key":
 		run.data.key = run.State.Key.HELD
 		run.key_model.hide()
 		run.notice("营地钥匙 · 已收入行囊")
 	elif key=="proof":
 		run._receipt()
-		run.notice("熊铁匠已开工" if run.state.level() else "首胜已记录 · 升营后开放木舟")
+		run.notice("熊铁匠已开工" if run.state.level() else "首胜已记录 · 升营后开放铁匠")
 	elif key=="smith":
-		if run.data.boat:
-			run.menu("smith")
+		if run.state.crab_services():
+			if not run.data.sidearm:
+				run.notice("先领取小屋里的免费手枪。")
+			elif run.duel.kind>=0 or run.ride or run.sidearm.reloading:
+				run.notice("请在脱战、下船并完成换弹后再改装。")
+			else:
+				run.menu("smith")
 		else:
 			run.notice("等钳将军的潮印到了再来吧。")
 	run.state.commit()

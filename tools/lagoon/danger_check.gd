@@ -199,7 +199,7 @@ func _dens() -> void:
 	check(e.dens.size()==5 and e.dens.west.site.health==88 and b.drops.is_empty(),"preset replay resets all sites once")
 	g.op.apply("op_wound")
 	await frames(4)
-	check(e.dens.is_empty() and f._sites.size()==count-5 and g.state.path=="","clean unupgraded reset")
+	check(g.state.level()==0 and e.dens.size()==5 and f._sites.size()==count and e.dens.west.site.health==88 and g.state.path=="","unupgraded reset restores five starting dens once")
 
 
 func _rolls() -> void:
@@ -245,8 +245,15 @@ func _rolls() -> void:
 		e.tick(s,1./60.,pos,actors)
 		check(absf((s.root.global_position-start).slide(Vector3.UP).length()*60.-8.)<.004,"horizontal roll speed")
 		if dist==6.5:
-			e.tick(s,1./60.,s.home+Vector3.FORWARD*10.,actors)
-			check(den.roll=="" and not s.aggressor,"leash interrupts roll")
+			# A polygon vertex belongs to the habitat. Cross it before checking retreat.
+			var outside: Vector3 = s.home+Vector3.FORWARD*(e.DEN_RADIUS+.1)
+			check(not s.habitat.contains(outside),"roll target leaves the habitat")
+			e.tick(s,1./60.,outside,{1:[outside]})
+			check(den.roll=="rush" and s.aggressor==1,"crossing the den edge keeps the charge active")
+			e.tick(s,1./60.,outside+Vector3.DOWN*3.,{1:[outside+Vector3.DOWN*3.]})
+			check(s.aggressor==1 and not den.back,"lower ground does not reset pursuit")
+			e.tick(s,1./60.,outside,{})
+			check(den.roll=="" and not s.aggressor,"lost player stops the roll")
 		elif dist==3.5:
 			for i in 25:
 				e.tick(s,1./60.,pos,actors)

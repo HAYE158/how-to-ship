@@ -14,6 +14,8 @@ enum Id {
 	MEAL_FRUIT_BBQ, MEAL_FRUIT_SEAFOOD, MEAL_FRUIT_FEAST, MEAL_MEAT_BBQ,
 	TIDE_CLAW,
 	MEAL_SEA_FEAST, MEAL_SURF_TURF, MEAL_ISLAND, MEAL_ODD,
+	ROAST_MOONFIN,
+	ROAST_SILVER, ROAST_BLUE, ROAST_RED, ROAST_GOLD, ROAST_DEEP_GRAY, ROAST_DEEP_CYAN, ROAST_DEEP_VIOLET, ROAST_DEEP_GOLD,
 }
 
 const SLOT_COUNT := 8
@@ -39,6 +41,8 @@ const KEYS: Array[StringName] = [
 	&"meal_fruit_bbq", &"meal_fruit_seafood", &"meal_fruit_feast", &"meal_meat_bbq",
 	&"tide_claw",
 	&"meal_sea_feast", &"meal_surf_turf", &"meal_island", &"meal_odd",
+	&"roast_moonfin",
+	&"roast_silver", &"roast_blue", &"roast_red", &"roast_gold", &"roast_deep_gray", &"roast_deep_cyan", &"roast_deep_violet", &"roast_deep_gold",
 ]
 const LABELS := [
 	"", "木杆", "生蟹", "良好烤蟹", "普通烤蟹", "蝴蝶刀", "军刀", "折刀", "木棍", "球棍",
@@ -52,8 +56,19 @@ const LABELS := [
 	"水果烧烤大餐", "水果海鲜大餐", "水果大餐", "肉类烧烤",
 	"洞窟蟹钳",
 	"海鲜大餐", "海鲜烤肉大餐", "海陆水果大餐", "奇妙的便当",
+	"烤月鳍鱼",
+	"烤银纹飞鱼", "烤蓝鳍飞鱼", "烤赤尾飞鱼", "烤金鳍飞鱼", "烤深水灰鳍飞鱼", "烤深水青纹飞鱼", "烤深水紫鳍飞鱼", "烤深水金背飞鱼",
 ]
 const FOOD := {
+	Id.ROAST_SILVER: {"satiety": 34, "health": 12},
+	Id.ROAST_BLUE: {"satiety": 34, "health": 12},
+	Id.ROAST_RED: {"satiety": 34, "health": 12},
+	Id.ROAST_GOLD: {"satiety": 34, "health": 12},
+	Id.ROAST_DEEP_GRAY: {"satiety": 34, "health": 12},
+	Id.ROAST_DEEP_CYAN: {"satiety": 34, "health": 12},
+	Id.ROAST_DEEP_VIOLET: {"satiety": 34, "health": 12},
+	Id.ROAST_DEEP_GOLD: {"satiety": 34, "health": 12},
+
 	Id.MEAL_SEA_FEAST: {"satiety": 65, "health": 35},
 	Id.MEAL_SURF_TURF: {"satiety": 70, "health": 38},
 	Id.MEAL_ISLAND: {"satiety": 70, "health": 38},
@@ -82,6 +97,7 @@ const FOOD := {
 	Id.ROAST_FOX_MEAT: {"satiety": 36, "health": 12},
 	Id.ROAST_BADGER_MEAT: {"satiety": 40, "health": 14},
 	Id.ROAST_FISH: {"satiety": 34, "health": 12},
+	Id.ROAST_MOONFIN: {"satiety": 34, "health": 12},
 	# 旧便当与拼盒（兼容旧存档，可读可食可卖）
 	Id.SEA_BOX: {"satiety": 35, "health": 15},
 	Id.LAND_BOX: {"satiety": 38, "health": 16},
@@ -104,15 +120,15 @@ const ROAST := {
 	Id.FOX_MEAT: Id.ROAST_FOX_MEAT,
 	Id.RACCOON_MEAT: Id.ROAST_FOX_MEAT,
 	Id.BADGER_MEAT: Id.ROAST_BADGER_MEAT,
-	Id.MOONFIN: Id.ROAST_FISH,
-	Id.FISH_SILVER: Id.ROAST_FISH,
-	Id.FISH_BLUE: Id.ROAST_FISH,
-	Id.FISH_RED: Id.ROAST_FISH,
-	Id.FISH_GOLD: Id.ROAST_FISH,
-	Id.FISH_DEEP_GRAY: Id.ROAST_FISH,
-	Id.FISH_DEEP_CYAN: Id.ROAST_FISH,
-	Id.FISH_DEEP_VIOLET: Id.ROAST_FISH,
-	Id.FISH_DEEP_GOLD: Id.ROAST_FISH,
+	Id.MOONFIN: Id.ROAST_MOONFIN,
+	Id.FISH_SILVER: Id.ROAST_SILVER,
+	Id.FISH_BLUE: Id.ROAST_BLUE,
+	Id.FISH_RED: Id.ROAST_RED,
+	Id.FISH_GOLD: Id.ROAST_GOLD,
+	Id.FISH_DEEP_GRAY: Id.ROAST_DEEP_GRAY,
+	Id.FISH_DEEP_CYAN: Id.ROAST_DEEP_CYAN,
+	Id.FISH_DEEP_VIOLET: Id.ROAST_DEEP_VIOLET,
+	Id.FISH_DEEP_GOLD: Id.ROAST_DEEP_GOLD,
 }
 const ROAST_TINT := Color(0.86, 0.56, 0.34, 1.0)
 const MELEE_SCENES: Dictionary[StringName, PackedScene] = {
@@ -167,6 +183,7 @@ const PICKUP_SCENES: Dictionary[int, PackedScene] = {
 	Id.MEAL_MEAT_BBQ: preload("res://assets/岛屿/lagoon_island/meal_meat_bbq.scn"),
 	Id.TIDE_OPAL: preload("res://assets/岛屿/lagoon_island/TideOpal.scn"),
 	Id.MOONFIN: preload("res://assets/岛屿/lagoon_island/Moonfin.scn"),
+	Id.ROAST_MOONFIN: preload("res://assets/岛屿/lagoon_island/Moonfin.scn"),
 }
 
 
@@ -179,7 +196,7 @@ static func is_roastable(item: int) -> bool:
 
 
 static func is_cooked(item: int) -> bool:
-	return ROAST.values().has(item) or item == Id.ORDINARY_CRAB
+	return ROAST.values().has(item) or item in [Id.ORDINARY_CRAB,Id.ROAST_FISH]
 
 
 static func is_feast(item: int) -> bool:
@@ -277,11 +294,17 @@ static func fish_tier(item: int) -> int:
 	return (item - Id.FISH_SILVER) % 4 + 1
 
 
+static func raw_fish(item: int) -> int:
+	return Id.FISH_SILVER+item-Id.ROAST_SILVER if item>=Id.ROAST_SILVER and item<=Id.ROAST_DEEP_GOLD else item
+
+
 static func fish_tint(item: int) -> Color:
+	item = raw_fish(item)
 	return FISH_TINTS[item - Id.FISH_SILVER] if fish_tier(item) > 0 else Color.WHITE
 
 
 static func tint_fish(model: Node3D, item: int) -> void:
+	item = raw_fish(item)
 	if model == null or fish_tier(item) == 0:
 		return
 	var body := model.get_node("Form/BlueAndSilverBody") as MeshInstance3D
@@ -295,7 +318,7 @@ static func scene_for(item: int) -> PackedScene:
 		return ROD_SCENE
 	if is_shop_bait(item):
 		return BAIT_PACKET
-	if fish_tier(item) > 0:
+	if fish_tier(item) > 0 or item in range(Id.ROAST_SILVER,Id.ROAST_DEEP_GOLD+1):
 		return FLYING_FISH
 	if item == Id.GOOD_CRAB or item == Id.ORDINARY_CRAB:
 		return PICKUP_SCENES[Id.CRAB]

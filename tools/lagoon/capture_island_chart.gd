@@ -24,6 +24,102 @@ func _run() -> void:
 		await physics_frame
 		await process_frame
 
+	if "--board-only" not in OS.get_cmdline_user_args():
+		await _capture_images(world)
+
+	var space := world.get_world_3d().direct_space_state
+	var heights := []
+	var shallow_flags := []
+	var land_min_x := INF
+	var land_max_x := -INF
+	var land_min_z := INF
+	var land_max_z := -INF
+	var wz = world.get("water_zones")
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 1
+	for gz in GRID_RES:
+		var row_h := []
+		var row_s := []
+		var vz := (float(gz) + 0.5) / float(GRID_RES)
+		var wz_pos := CAM_CENTER.z + (vz - 0.5) * ORTHO_SIZE
+		for gx in GRID_RES:
+			var ux := (float(gx) + 0.5) / float(GRID_RES)
+			var wx_pos := CAM_CENTER.x + (ux - 0.5) * ORTHO_SIZE
+			q.from = Vector3(wx_pos, 90.0, wz_pos)
+			q.to = Vector3(wx_pos, -40.0, wz_pos)
+			var hit := space.intersect_ray(q)
+			var y := -12.0
+			if not hit.is_empty():
+				y = float(hit.position.y)
+				if y > 0.05:
+					land_min_x = minf(land_min_x, wx_pos)
+					land_max_x = maxf(land_max_x, wx_pos)
+					land_min_z = minf(land_min_z, wz_pos)
+					land_max_z = maxf(land_max_z, wz_pos)
+			row_h.append(snappedf(y, 0.01))
+			var is_shallow := 0
+			if y <= 0.05 and wz != null:
+				if wz.depth_at(Vector3(wx_pos, 0.0, wz_pos)) == 0:
+					is_shallow = 1
+				elif y > SHALLOW_MAX_DEPTH:
+					is_shallow = 1
+			row_s.append(is_shallow)
+		heights.append(row_h)
+		shallow_flags.append(row_s)
+
+	_save_board_zone(heights,shallow_flags)
+	var meta := {
+		"center_x": CAM_CENTER.x,
+		"center_z": CAM_CENTER.z,
+		"ortho_size": ORTHO_SIZE,
+		"grid_res": GRID_RES,
+		"capture_px": CAPTURE_PX,
+		"land_bounds": [land_min_x, land_min_z, land_max_x, land_max_z],
+		"heights": heights,
+		"shallow": shallow_flags,
+		"landmarks": [
+			{"name": "篝火营地", "x": 41.6, "z": -3.5},
+			{"name": "兔子教练", "x": 37.75, "z": -6.28},
+			{"name": "木舟栈桥", "x": 33.7, "z": 13.68},
+			{"name": "山巅平台", "x": -30.4, "z": -30.4},
+			{"name": "落潮沙滩", "x": 38.6, "z": -1.32},
+			{"name": "瀑布洞口", "x": -26.9, "z": -9.0},
+			{"name": "西岸潮池", "x": -113.0, "z": 3.65},
+			{"name": "沉船海岸", "x": 59.2, "z": 59.45},
+			{"name": "小屋地基", "x": 30.3, "z": -15.5},
+			{"name": "林间树径", "x": 31.87, "z": -28.57},
+			{"name": "北坡观景台", "x": -32.35, "z": -43.97},
+		],
+	}
+	var f := FileAccess.open(OUT_DIR + "chart_data.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(meta))
+	f.close()
+	print("CHART-CAPTURE OK land_bounds=", meta.land_bounds, " out=", OUT_DIR)
+	quit(0)
+
+
+# Match build_island_chart.py's outer coastal contour (48 chart pixels).
+# Pad the sampled shelf so the chart crop doesn't cut off the east cape.
+func _save_board_zone(heights: Array, shallow: Array) -> void:
+	const R := 48 * GRID_RES / CAPTURE_PX
+	var side := GRID_RES + 2 * R
+	var zone := Image.create_empty(side, side, false, Image.FORMAT_L8)
+	zone.set_meta("chart_cells",GRID_RES)
+	zone.fill(Color.BLACK)
+	for z in GRID_RES:
+		for x in GRID_RES:
+			if shallow[z][x]:
+				zone.set_pixel(x+R,z+R,Color.WHITE)
+			if heights[z][x] <= .08:
+				continue
+			for dz in range(-R,R+1):
+				var span := floori(sqrt(R*R-dz*dz))
+				zone.fill_rect(Rect2i(x+R-span,z+R+dz,2*span+1,1),Color.WHITE)
+	var result := ResourceSaver.save(zone,"res://assets/岛屿/lagoon_island/board_zone.res",ResourceSaver.FLAG_COMPRESS)
+	assert(result==OK)
+
+
+func _capture_images(world: Node3D) -> void:
 	var env_node: WorldEnvironment = world.get_node("Environment")
 	if env_node and env_node.environment:
 		env_node.environment.fog_enabled = false
@@ -84,72 +180,3 @@ func _run() -> void:
 	dry_img.save_png(ProjectSettings.globalize_path(OUT_DIR + "overhead_dry.png"))
 	if water_node:
 		water_node.visible = true
-
-	var space := world.get_world_3d().direct_space_state
-	var heights := []
-	var shallow_flags := []
-	var land_min_x := INF
-	var land_max_x := -INF
-	var land_min_z := INF
-	var land_max_z := -INF
-	var wz = world.get("water_zones")
-	var q := PhysicsRayQueryParameters3D.new()
-	q.collision_mask = 1
-	for gz in GRID_RES:
-		var row_h := []
-		var row_s := []
-		var vz := (float(gz) + 0.5) / float(GRID_RES)
-		var wz_pos := CAM_CENTER.z + (vz - 0.5) * ORTHO_SIZE
-		for gx in GRID_RES:
-			var ux := (float(gx) + 0.5) / float(GRID_RES)
-			var wx_pos := CAM_CENTER.x + (ux - 0.5) * ORTHO_SIZE
-			q.from = Vector3(wx_pos, 90.0, wz_pos)
-			q.to = Vector3(wx_pos, -40.0, wz_pos)
-			var hit := space.intersect_ray(q)
-			var y := -12.0
-			if not hit.is_empty():
-				y = float(hit.position.y)
-				if y > 0.05:
-					land_min_x = minf(land_min_x, wx_pos)
-					land_max_x = maxf(land_max_x, wx_pos)
-					land_min_z = minf(land_min_z, wz_pos)
-					land_max_z = maxf(land_max_z, wz_pos)
-			row_h.append(snappedf(y, 0.01))
-			var is_shallow := 0
-			if y <= 0.05 and wz != null:
-				if wz.depth_at(Vector3(wx_pos, 0.0, wz_pos)) == 0:
-					is_shallow = 1
-				elif y > SHALLOW_MAX_DEPTH:
-					is_shallow = 1
-			row_s.append(is_shallow)
-		heights.append(row_h)
-		shallow_flags.append(row_s)
-
-	var meta := {
-		"center_x": CAM_CENTER.x,
-		"center_z": CAM_CENTER.z,
-		"ortho_size": ORTHO_SIZE,
-		"grid_res": GRID_RES,
-		"capture_px": CAPTURE_PX,
-		"land_bounds": [land_min_x, land_min_z, land_max_x, land_max_z],
-		"heights": heights,
-		"shallow": shallow_flags,
-		"landmarks": [
-			{"name": "篝火营地", "x": 41.6, "z": -3.5},
-			{"name": "兔子教练", "x": 37.75, "z": -6.28},
-			{"name": "木舟栈桥", "x": 33.7, "z": 13.68},
-			{"name": "山巅平台", "x": -30.4, "z": -30.4},
-			{"name": "落潮沙滩", "x": 38.6, "z": -1.32},
-			{"name": "瀑布洞口", "x": -26.9, "z": -9.0},
-			{"name": "西岸潮池", "x": -113.0, "z": 3.65},
-			{"name": "沉船海岸", "x": 59.2, "z": 59.45},
-			{"name": "小屋地基", "x": 30.3, "z": -15.5},
-			{"name": "林间树径", "x": 31.87, "z": -28.57},
-			{"name": "北坡观景台", "x": -32.35, "z": -43.97},
-		],
-	}
-	var f := FileAccess.open(OUT_DIR + "chart_data.json", FileAccess.WRITE)
-	f.store_string(JSON.stringify(meta))
-	f.close()
-	print("CHART-CAPTURE OK land_bounds=", meta.land_bounds, " viewport=", Vector2i(w, h), " out=", raw_path)
-	quit(0)

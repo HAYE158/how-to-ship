@@ -74,7 +74,7 @@ func clear() -> void:
 
 
 func _available() -> bool:
-	return not run.busy() and not run.map.voyage.book.visible and run.skiff.mode!=2 and run.fauna.stun<=0. and run.bag.throwing<0.
+	return not run.vehicles.boosting and not run.busy() and not run.map.voyage.book.visible and run.skiff.mode!=2 and run.fauna.stun<=0. and run.bag.throwing<0.
 
 
 func press(down: bool) -> void:
@@ -92,9 +92,10 @@ func press(down: bool) -> void:
 			cancel()
 		else:
 			aim = -run.cam.basis.z
-			run.body.play_melee_attack(&"tide_claw",aim)
-			run.last_strike = run.elapsed+Melee.SWING_TIME
-			sweep_left = Melee.SWING_TIME*.45
+			var rate: float = run.food.attack_speed()
+			run.body.play_melee_attack(&"tide_claw",aim,rate)
+			run.last_strike = run.elapsed+Melee.SWING_TIME/rate
+			sweep_left = Melee.SWING_TIME*.45/rate
 			run.sound.play_at("shell",run.body.position,-6.)
 
 

@@ -335,8 +335,9 @@ func _update_oars(delta: float) -> void:
 
 func _pose_oar(oar: Node3D, pivot: Vector3, side: float, stroke: float) -> void:
 	# 前后划都在同一阶段让桨叶入水，负行程反转拨水方向。
-	var lift := maxf(0.05, 0.30 + 0.36 * cos(_phase) * absf(stroke))
-	var sweep := -0.37 * sin(_phase) * stroke
+	# Keep the handles inside the seated arm span. The locks and drive stay fixed.
+	var lift := 0.43 + 0.19 * cos(_phase) * absf(stroke)
+	var sweep := -0.22 * sin(_phase) * stroke
 	var shaft_up := Vector3(-side * 0.64, lift, sweep).normalized()
 	var shaft_right := shaft_up.cross(Vector3.BACK).normalized()
 	oar.transform = Transform3D(Basis(shaft_right, shaft_up, shaft_right.cross(shaft_up)), pivot)

@@ -110,11 +110,17 @@ func _pick_spawn_point(site: Site) -> bool:
 	return true
 
 
+func _within_roaming_area(site: Site, point: Vector3) -> bool:
+	if elites.keys.has(site) and (site.aggressor or elites.dens[elites.keys[site]].back):
+		return true
+	return super._within_roaming_area(site,point)
+
+
 func _probe_land_step(site: Site, position: Vector3, direction: Vector3, step_dist: float, look_dist: float, margin: float) -> Dictionary:
 	var result := super._probe_land_step(site,position,direction,step_dist,look_dist,margin)
 	if result.ok and elites.keys.has(site):
 		var next: Vector3 = result.pos
-		if absf(next.y-site.home.y)>1.3 or next.y<host.angling.water_level(next)+.08:
+		if next.y<host.angling.water_level(next)+.08:
 			return {"ok":false}
 	return result
 
@@ -297,7 +303,7 @@ func advance(dt: float) -> void:
 	if host.page in ["pause","saves","slot_detail","slot_confirm"] or host.page.begins_with("op"):
 		return
 	var player: Vector3 = host.body.position
-	if host.state.level() and elites.dens.is_empty():
+	if elites.dens.is_empty():
 		host._wildlife()
 	var actors := {1:[player]} if host.revival<=0. and not host.skiff.mode and not host.ride and host.rest<0 and not host.duel.preview else {}
 	for site in _sites:
@@ -361,13 +367,13 @@ func _mark_landing(site: Site) -> void:
 		super._mark_landing(site)
 
 
-func tag_animal(index: int, ranged := false) -> void:
+func tag_animal(index: int, ranged := false, multiplier := 1.) -> void:
 	var site := _sites[index]
 	if elites.keys.has(site):
-		var power: int = roundi(host.sidearm.config.base_damage) if ranged else BADGER_MELEE.get(host.bag.held(),0)
+		var power: int = roundi(host.sidearm.config.base_damage*multiplier) if ranged else BADGER_MELEE.get(host.bag.held(),0)
 		strike_animal(index,power,ranged)
 	else:
-		damage(index,6 if site.item==Item.FOX_MEAT else 10,1)
+		damage(index,roundi((6 if site.item==Item.FOX_MEAT else 10)*(host.sidearm.damage_scale*multiplier if ranged else 1.)),1)
 	_visuals()
 
 

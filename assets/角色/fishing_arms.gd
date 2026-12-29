@@ -8,6 +8,7 @@ const WRIST_FLEX_WEIGHT := 0.42
 var right_grip := Vector3.ZERO
 var left_grip := Vector3.ZERO
 var use_left_hand := true
+var use_right_hand := true
 var use_right_socket := false
 var palm_up := false
 var right_socket_basis := Basis.IDENTITY
@@ -27,9 +28,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	var rig := get_skeleton()
 	var wrist_target := rig.to_local(right_grip)
-	if use_right_socket:
+	if use_right_hand and use_right_socket:
 		_solve_right_socket(rig, _chains[0], wrist_target)
-	else:
+	elif use_right_hand:
 		_solve(rig, _chains[0], wrist_target, Vector3(1.0, -0.7, 0.15))
 	if use_left_hand:
 		_solve(rig, _chains[1], rig.to_local(left_grip), Vector3(-1.0, -0.7, 0.15))

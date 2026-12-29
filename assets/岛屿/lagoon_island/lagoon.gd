@@ -548,7 +548,14 @@ func _physics_process(delta: float) -> void:
 	var axis := Input.get_vector("move_left","move_right","move_forward","move_back")
 	var dir := Vector3(axis.x,0,axis.y).rotated(Vector3.UP,camera.rotation.y)
 	var pace := campaign.pace() if campaign else (6.7 if Input.is_action_pressed("sprint") else 3.85)
-	_step(walker,(campaign.move_velocity(dir) if campaign else dir * pace),delta,Input.is_action_just_pressed("jump") and (not campaign or campaign.fauna.stun<=0.))
+	var old := walker.position
+	var jump: bool = Input.is_action_just_pressed("jump") and (not campaign or campaign.fauna.stun<=0.)
+	if campaign:
+		campaign.controls.move_direction = dir
+		campaign.vehicles.before_step(dir,jump)
+	_step(walker,(campaign.move_velocity(dir) if campaign else dir * pace),delta,jump)
+	if campaign:
+		campaign.vehicles.after_step(old,delta)
 	if not campaign:
 		camera.position = walker.position + Vector3.UP*(1.62+.026*axis.length()*sin(elapsed*11))
 
@@ -557,10 +564,16 @@ func _step(body: CharacterBody3D, vel: Vector3, delta: float, jump: bool) -> voi
 	var previous_y := body.position.y
 	var on_boat_deck: bool = campaign != null and body == walker and campaign.skiff.mode == 1
 	var current := Vector3.ZERO if on_boat_deck else flow.current(body.position)
-	if current.length_squared()>.001:
-		vel += current.limit_length(1.45)*.62
-	body.velocity.x = move_toward(body.velocity.x,vel.x,delta*22)
-	body.velocity.z = move_toward(body.velocity.z,vel.z,delta*22)
+	if campaign and body==walker and campaign.ride and campaign.water.beached:
+		# No steering, currents or propulsion once the board touches land.
+		var drift := Vector2(body.velocity.x,body.velocity.z).move_toward(Vector2.ZERO,delta*22.)
+		body.velocity.x = drift.x
+		body.velocity.z = drift.y
+	else:
+		if current.length_squared()>.001:
+			vel += current.limit_length(1.45)*.62
+		body.velocity.x = move_toward(body.velocity.x,vel.x,delta*22)
+		body.velocity.z = move_toward(body.velocity.z,vel.z,delta*22)
 	if campaign and body==walker:
 		campaign.water.vertical(delta,jump)
 	elif jump and (body.is_on_floor() or (body.position.y<=-.25 and body.velocity.y<=1.5)):

@@ -28,9 +28,12 @@ func _summit() -> void:
 	old.poison_left = 2
 	game.life.health = 61.
 	game.life.hunger = 32.
+	var pose: Transform3D = badger.get_child(0).transform
 	_exit_in_place(true,"Esc leaves summit with health and loadout intact")
 	_require(old.finished and not old.poison_left and tide.idle_badger==badger,"patrol takes the same badger and combat stops")
+	_require(tide.return_time>0. and badger.get_child(0).transform.is_equal_approx(pose),"withdrawal starts at last combat pose")
 	await _frames(85)
+	_require(tide.return_pose.is_empty() and tide.return_time<=0.,"settled into patrol")
 	_require(not is_instance_valid(old) and d.kind<0 and game.life.health==61.,"no lingering spikes, poison or immediate second fight")
 	# Rebuild the world from the in-memory OP snapshot without touching a save slot.
 	game.capture_live_state()
@@ -44,7 +47,7 @@ func _summit() -> void:
 	game.body.position = d.MOUNTAIN+Vector3.RIGHT*5.
 	await _frames(4)
 	_require(d.kind<0,"inner edge does not rearm summit")
-	game.body.position = d.MOUNTAIN+Vector3.RIGHT*12.2
+	game.body.position = d.MOUNTAIN+Vector3.RIGHT*(d.SUMMIT_EXIT+.5)
 	await _frames(5)
 	game.body.position = d.MOUNTAIN+Vector3.RIGHT*5.
 	await _frames(5)
@@ -54,7 +57,16 @@ func _summit() -> void:
 	await _frames(16)
 	_require(d.kind<0,"timeout also waits for a full exit")
 	game.op.apply("op_live_badger")
-	game.body.position = d.MOUNTAIN+Vector3.RIGHT*12.2
+	game.body.position = d.MOUNTAIN+Vector3.RIGHT*(d.SUMMIT_EXIT+.5)
+	d.tick(.1)
+	_require(d.kind==0 and d.outside_time>0.,"brief excursion keeps duel")
+	game.body.position = d.MOUNTAIN+Vector3.RIGHT*13.
+	d.tick(.1)
+	_require(d.kind==0 and d.outside_time==0.,"return inside expanded arena clears timer")
+	game.body.position = d.MOUNTAIN+Vector3.RIGHT*(d.SUMMIT_EXIT+.5)
+	for i in 89:
+		d.tick(1./60.)
+	_require(d.kind==0,"full grace period before leaving")
 	_exit_in_place(false,"crossing summit boundary preserves position")
 	game.body.position = d.MOUNTAIN+Vector3.RIGHT*5.
 	await _frames(5)

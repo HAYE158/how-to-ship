@@ -47,6 +47,10 @@ function Invoke-LagoonCheck {
         ($Name -eq 'voyage' -and $report -notmatch 'VOYAGE-CHECK PASS') -or
         ($Name -eq 'reef' -and $report -notmatch 'REEF-CHECK PASS') -or
         ($Name -eq 'view' -and $report -notmatch 'VIEW-CHECK PASS') -or
+        ($Name -eq 'board_lap' -and $report -notmatch 'BOARD-LAP-CHECK PASS') -or
+        ($Name -eq 'board' -and $report -notmatch 'BOARD-CHECK PASS') -or
+        ($Name -eq 'cargo' -and $report -notmatch 'CARGO-CHECK PASS') -or
+        ($Name -eq 'vehicle' -and $report -notmatch 'VEHICLE-CHECK PASS') -or
         ($Name -eq 'survival' -and $report -notmatch 'SURVIVAL-CHECK PASS') -or
         ($Name -eq 'boat_op' -and $report -notmatch 'BOAT-OP-CHECK PASS') -or
         ($Name -eq 'boss_rework' -and $report -notmatch 'BOSS-REWORK-CHECK PASS') -or
@@ -59,6 +63,10 @@ function Invoke-LagoonCheck {
         ($Name -eq 'crab_lifecycle' -and $report -notmatch 'CRAB-LIFECYCLE-CHECK PASS') -or
         ($Name -eq 'disengage' -and $report -notmatch 'DISENGAGE-CHECK PASS') -or
         ($Name -eq 'save_system' -and $report -notmatch 'SAVE-SYSTEM-CHECK PASS') -or
+        ($Name -eq 'claw_marks' -and $report -notmatch 'CLAW-MARKS-CHECK PASS') -or
+        ($Name -eq 'volley' -and $report -notmatch 'VOLLEY-CHECK PASS') -or
+        ($Name -eq 'claw_round' -and $report -notmatch 'CLAW-ROUND-CHECK PASS') -or
+        ($Name -eq 'smith' -and $report -notmatch 'SMITH-CHECK PASS') -or
         ($Name -eq 'pistol_upgrade' -and $report -notmatch 'PISTOL-UPGRADE-CHECK PASS') -or
         ($Name -eq 'vitals' -and $report -notmatch 'VITALS-CHECK PASS') -or
         ($Name -eq 'rabbit_quest' -and $report -notmatch 'RABBIT-QUEST-CHECK PASS') -or
@@ -93,6 +101,10 @@ Invoke-LagoonCheck -Name "explore" -Options @("--fixed-fps", "60", "--quit-after
 Invoke-LagoonCheck -Name "voyage" -Options @("--fixed-fps", "60", "--quit-after", "18000", "--script", "res://tools/lagoon/voyage_check.gd", "--", "--verify-540p")
 Invoke-LagoonCheck -Name "reef" -Options @("--fixed-fps", "60", "--quit-after", "9500", "--script", "res://tools/lagoon/reef_check.gd", "--", "--verify-540p")
 Invoke-LagoonCheck -Name "view" -Options @("--headless", "--fixed-fps", "180", "--quit-after", "3600", "--script", "res://tools/lagoon/view_check.gd", "--", "--op", "--water-lab")
+Invoke-LagoonCheck -Name "board" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "1600", "--script", "res://tools/lagoon/board_check.gd")
+Invoke-LagoonCheck -Name "board_lap" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "8000", "--script", "res://tools/lagoon/board_lap_check.gd")
+Invoke-LagoonCheck -Name "cargo" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "3200", "--script", "res://tools/lagoon/cargo_check.gd", "--", "--op")
+Invoke-LagoonCheck -Name "vehicle" -Options @("--fixed-fps", "60", "--quit-after", "1500", "--script", "res://tools/lagoon/vehicle_check.gd", "--", "--verify-offscreen", "--verify-540p")
 Invoke-LagoonCheck -Name "survival" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "7200", "--script", "res://tools/lagoon/survival_check.gd", "--", "--op", "--water-lab")
 Invoke-LagoonCheck -Name "boat_op" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/boat_op_check.gd")
 Invoke-LagoonCheck -Name "boss_rework" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "9800", "--script", "res://tools/lagoon/boss_rework_check.gd")
@@ -119,6 +131,10 @@ Invoke-LagoonCheck -Name "map" -Options @("--headless", "--fixed-fps", "60", "--
 Invoke-LagoonCheck -Name "map_window" -Options @("--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/map_check.gd", "--", "--verify-720p")
 Invoke-LagoonCheck -Name "lore" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/lore_check.gd")
 Invoke-LagoonCheck -Name "save_system" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/save_system_check.gd")
+Invoke-LagoonCheck -Name "claw_marks" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/claw_marks_check.gd")
+Invoke-LagoonCheck -Name "volley" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/volley_check.gd")
+Invoke-LagoonCheck -Name "claw_round" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/claw_round_check.gd")
+Invoke-LagoonCheck -Name "smith" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/smith_check.gd")
 Invoke-LagoonCheck -Name "pistol_upgrade" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/pistol_upgrade_check.gd")
 Invoke-LagoonCheck -Name "vitals" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/vitals_check.gd")
 Invoke-LagoonCheck -Name "rabbit_quest" -Options @("--headless", "--fixed-fps", "60", "--quit-after", "6000", "--script", "res://tools/lagoon/rabbit_quest_check.gd")

@@ -179,12 +179,12 @@ func _run() -> void:
 				break
 		require(lab.finished and not lab.looping and g.cam.rotation.is_equal_approx(rot) and g.life.health==h and g.state.path=="" and not g.state.crab_won,"single take "+id)
 		match id:
-			"charge": require(count("落刺")>0 and count("分段","直冲")>=2,"skid and return")
+			"charge": require(count("落刺")>0 and count("分段","直冲")>=1 and count("撞岩")+count("碎刺")==1,"first impact ends the charge")
 			"wall": require(count("撞岩")==1 and count("分段","晕头转向")==1,"real wall stun")
-			"spike": require(count("碎刺")==1 and lab.player.spikes.size()==1,"thorn stun leaves launch spike")
-			"ball": require(count("碎刺")>0 and count("撞岩")>0 and lab.player.bumps>=lab.player.GOAL,"combined impacts")
+			"spike": require(count("碎刺")==1 and count("撞岩")==0 and count("分段","晕头转向")==1,"first phase thorn stun")
+			"ball": require(count("碎刺")>0 and count("撞岩")>0 and (lab.player.bumps>=12 or lab.player.roll_time==10.),"combined impacts")
 			"bare":
-				require(count("撞岩")+2*count("碎刺")>=lab.player.GOAL and count("掉刺")>=2 and count("分段","晕头转向")==1,"empty start stun")
+				require(count("撞岩")+2*count("碎刺")==lab.player.bumps and (lab.player.bumps>=12 or lab.player.roll_time==10.) and count("掉刺")>=2 and count("分段","晕头转向")==1,"empty start stun")
 				var lane: Dictionary = lab.arena.sweep(d.MOUNTAIN,Vector3.RIGHT*11.8,false)
 				var valid := 0
 				for goal: Vector3 in lab.arena.targets:
@@ -223,7 +223,7 @@ func _run() -> void:
 			d.tick(1./60.)
 		require(water.sheets[1].visible and water.sheets[2].visible and water.droplets.visible and d.actor.visible,"column and crown "+id)
 		require(until("wash") and count("水柱","回落")==1 and not water.sheets[1].visible and water.sheets[2].visible,"low re-entry fan "+id)
-		require(until("wade") and not water.droplets.visible and not water.sheets[3].visible,"spray drains "+id)
+		require(until("end" if id=="sea" else "wade") and not water.droplets.visible and not water.sheets[3].visible,"spray drains "+id)
 	await play("rise")
 	require(until("jump"),"breach before dawn")
 	var spray = lab.player.splash
@@ -305,9 +305,12 @@ func _run() -> void:
 	key(KEY_BACKSPACE)
 	require(until("end") and count("预计命中")==0 and not g.state.crab_won,"defeat clears projectile, no reward")
 	await play("charge")
-	require(until("skid"),"first skid")
+	require(until("run"),"first charge")
+	require(until("stun"),"impact before half transition")
+	lab.player._drop(d.MOUNTAIN+Vector3.FORWARD*3.,true)
+	var remaining: int = lab.player.spikes.size()
 	key(KEY_SEMICOLON)
-	require(until("tell") and lab.player.rolling and lab.player.spikes.size()==1,"retained thorn")
+	require(until("tell") and lab.player.rolling and lab.player.spikes.size()==remaining,"retained thorns across transition")
 	key(KEY_BACKSLASH)
 	require(lab.player.spikes.is_empty(),"manual clear")
 	g.op.apply("op_boat")

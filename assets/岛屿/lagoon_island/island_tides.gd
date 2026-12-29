@@ -16,6 +16,10 @@ var idle_badger: Node3D
 var badger_motion := Motion.new()
 var badger_home := Vector3.ZERO
 var wait_for_summit_exit := false
+var return_pose := {}
+var return_time := 0.
+var return_height := 0.
+const UNWIND := .48
 var crab: Node3D
 var start := LAKE
 var bank := BANK
@@ -24,6 +28,7 @@ var lake: MultiMesh
 var wake: MultiMesh
 var seeds := PackedVector3Array()
 var scatter := 0.
+var reef_hint := ""
 var shake := 0.
 var neutral_goal := BANK
 var recover := 0.
@@ -72,8 +77,13 @@ func _particles(count: int, size: float, tint: Color, parent: Node = self) -> Mu
 
 
 func _idle_badger() -> void:
-	if host.data.key or host.duel.kind==0 or is_instance_valid(idle_badger):
+	# A campaign reset restores the first fight even if the old timer was active.
+	if not host.data.key:
+		host.state.summit_remaining = 0.
+	if host.state.summit_remaining>0. or host.duel.kind==0 or is_instance_valid(idle_badger):
 		return
+	return_pose.clear()
+	return_time = 0.
 	idle_badger = host.art.item(self,Items.Id.BADGER_MEAT,1.46,host.Art.BADGER)
 	idle_badger.position = badger_home
 	badger_motion = Motion.new()
@@ -83,29 +93,61 @@ func _idle_badger() -> void:
 func resume_summit_patrol() -> void:
 	idle_badger = host.duel.actor
 	idle_badger.reparent(self)
+	# Blend out of the actual roll, crouch or stun before turning home.
+	return_pose.clear()
+	return_height = idle_badger.position.y
+	return_time = UNWIND
+	for node in idle_badger.find_children("*","Node3D",true,false):
+		return_pose[node] = node.transform
 	idle_badger.get_child(0).transform = host.duel.model_rest
 	badger_motion.reset_pose()
+	for node: Node3D in return_pose.keys():
+		var rest: Transform3D = node.transform
+		if rest.is_equal_approx(return_pose[node]):
+			return_pose.erase(node)
+		else:
+			node.transform = return_pose[node]
+			return_pose[node] = [node.transform,rest]
 	wait_for_summit_exit = host.body.position.distance_to(badger_home)<=host.Duel.SUMMIT_EXIT
 
 
 func _mountain(dt: float) -> void:
+	if host.state.summit_remaining>0. and host.page not in ["pause","saves","slot_detail","slot_confirm"]:
+		host.state.summit_remaining = maxf(0.,host.state.summit_remaining-dt)
 	_idle_badger()
 	if not is_instance_valid(idle_badger):
 		return
-	if host.data.key:
+	if host.state.summit_remaining>0.:
 		idle_badger.queue_free()
 		idle_badger = null
 		return
+	if return_time>0.:
+		return_time = maxf(0.,return_time-dt)
+		var weight := 1.-smoothstep(0.,UNWIND,return_time)
+		for node: Node3D in return_pose:
+			var pair: Array = return_pose[node]
+			node.transform = pair[0].interpolate_with(pair[1],weight)
+		idle_badger.position.y = lerpf(return_height,badger_home.y,weight)
+		if return_time>0.:
+			_check_summit_entry()
+			return
+		return_pose.clear()
 	var t: float = host.elapsed*.43
 	var walk := smoothstep(-.46,.3,cos(t*.9))
 	patrol_clock += dt*.54*walk
 	var p := badger_home+Vector3(1.94*cos(patrol_clock),0,1.41*sin(patrol_clock))
 	var dir := idle_badger.position.direction_to(p)
-	idle_badger.position = idle_badger.position.move_toward(p,dt*1.19)
 	if dir.length_squared()>.3:
-		idle_badger.rotation.y = lerp_angle(idle_badger.rotation.y,atan2(-dir.x,-dir.z),minf(1.,dt*4.))
-	idle_badger.rotation.x = (1.-walk)*(.14+.07*sin(t*7.))
+		idle_badger.rotation.y = rotate_toward(idle_badger.rotation.y,atan2(-dir.x,-dir.z),dt*4.)
+		var aligned := maxf(0.,dir.dot(-idle_badger.basis.z))
+		walk = maxf(walk,smoothstep(.2,1.,idle_badger.position.distance_to(p)))*aligned
+		idle_badger.position = idle_badger.position.move_toward(p,dt*1.19*walk)
+	idle_badger.rotation.x = lerpf(idle_badger.rotation.x,(1.-walk)*(.14+.07*sin(t*7.)),1.-exp(-dt*9.))
 	badger_motion.step(dt,Motion.State.WANDER if walk>.12 else Motion.State.IDLE,walk,0.,host.elapsed)
+	_check_summit_entry()
+
+
+func _check_summit_entry() -> void:
 	var player: Vector3 = host.body.position
 	if wait_for_summit_exit:
 		if player.distance_to(badger_home)<=host.Duel.SUMMIT_EXIT:
@@ -126,32 +168,8 @@ func call_seal(at: Vector3) -> bool:
 	var surface := _clear_water(at)
 	if not surface.is_finite():
 		return false
-	at = surface
-	var landing := at
-	# A strip of beach 20 m behind the boat is not a reachable landing for a deep cast.
-	var boat_cast: bool = host.skiff.mode!=0 and host.map.water_zones.depth_at(at)==WaterZone.Depth.DEEP
-	var radii := [2.5,4.5,7.,10.] if boat_cast else [2.5,4.5,7.,10.,14.,19.,24.]
-	var best := INF
-	var toward: Vector3 = (host.body.position-at).slide(Vector3.UP).normalized()
-	if toward.length_squared()<.3:
-		toward = Vector3.FORWARD
-	for i in 16:
-		var d := toward.rotated(Vector3.UP,TAU*i/16.)
-		for r in radii:
-			var pos: Vector3 = at+d*r
-			var hit: Dictionary = host.ray(pos+Vector3.UP*2.6,pos-Vector3.UP*.6)
-			if hit and hit.collider.name=="Terrain_Body" and hit.normal.y>.72 and hit.position.y>at.y+.03 and hit.position.y<at.y+1.9:
-				var score: float = r+hit.position.distance_to(host.body.position)*1.3
-				if score<best:
-					best = score
-					landing = hit.position
-				break
-	# On the open sea the crab can swim alongside the boat.
-	if best==INF:
-		# Keep the landing outside the boat, even if the cast is very close.
-		var dist := at.distance_to(host.body.position)
-		landing = at+toward*clampf(dist-5.,-3.,3.)
-	_trigger(at,landing,true,best==INF)
+	# A seal starts combat at the clear breach point. Only natural night visits march ashore.
+	_trigger(surface,surface,true,host.map.water_zones.depth_at(surface)==WaterZone.Depth.DEEP)
 	return true
 
 
@@ -250,12 +268,12 @@ func provoke(reach: float) -> bool:
 
 # Call after confirming contact. A moving bubble can land after the player
 # turns away, so only instant attacks use the current crosshair above.
-func provoke_hit() -> bool:
+func provoke_hit(power := 10.) -> bool:
 	if stage!=Stage.ROAM or host.duel.kind>=0 or not host.skiff.night:
 		return false
 	stage = Stage.FIGHT
 	host._begin(1)
-	host.duel.hp -= 10.
+	host.duel.hp -= power
 	host.sound.play_at("crab",host.duel.actor.position,-4.,9.)
 	host.duel.flash = .21
 	host.art.splash(self,host.duel.actor.position+Vector3.UP,"ffca54",2.6)
@@ -266,6 +284,10 @@ func transfer(which: int,parent: Node3D) -> Node3D:
 	var model := idle_badger if which==0 else crab
 	model.reparent(parent)
 	if which==0:
+		for node: Node3D in return_pose:
+			node.transform = return_pose[node][1]
+		return_pose.clear()
+		return_time = 0.
 		idle_badger = null
 	else:
 		crab = null
@@ -337,7 +359,33 @@ func _lights(dt: float) -> void:
 			wake.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*(1.-a/6.)),p))
 
 
+func _guide_reef() -> void:
+	var boat = host.skiff
+	if not boat.night or boat.caught_day==boat.day or boat.mode==0:
+		reef_hint = ""
+		return
+	if host.duel.kind>=0 or host.busy() or host.duration>0. or host.angling.phase:
+		return
+	var pos: Vector3 = boat.boat.position
+	var distance := pos.distance_to(boat.SCHOOL)
+	var next := ""
+	if distance<19.:
+		if not boat.found:
+			next = "松开 Shift，沿蓝光慢划引出月鳍鱼"
+		elif distance>=5.7:
+			next = "靠近跃出水面的月鳍鱼"
+		else:
+			next = "停桨按 E 起身，持竿抛钩" if boat.mode==2 else "用空钩钓月鳍鱼 · 每晚一尾"
+	elif pos.z>26. and pos.z<48. and absf(pos.x-20.)<6.:
+		next = "沿蓝光去西南外礁，慢划找月鳍鱼"
+	if next!=reef_hint:
+		reef_hint = next
+		if not next.is_empty():
+			host.notice(next,2.4)
+
+
 func tick(dt: float) -> void:
+	_guide_reef()
 	var trails = host.map.trails
 	host.state.world_time = trails.time
 	var night: bool = fmod(trails.time,trails.DAY)>=trails.SUNSET

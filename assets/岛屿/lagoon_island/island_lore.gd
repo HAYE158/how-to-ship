@@ -456,8 +456,7 @@ func collect(entry_id: String) -> bool:
 	run.state.add_lore(entry_id)
 	var reward := int(def.reward_points)
 	if reward > 0:
-		run.data.points += reward
-		run.data.earned += reward
+		run.state.credit(reward)
 	run.state.commit()
 	book.sync_owned(run.state.lore)
 	sync_from_state()

@@ -12,6 +12,20 @@ func _run() -> void:
 	await _test_deck_walk_swim_climb_and_q()
 	await _test_shark_fight_boarding()
 	await _test_hull_sink_reload_and_resummon()
+	game.op.apply("op_boat")
+	await _frames(8)
+	await _key(KEY_E)
+	await _frames(12)
+	await _slot(3)
+	await _key(KEY_Q)
+	_require(game.skiff.mode==1 and game.bag.drops.size()==1,"moored Q places cargo without disembarking")
+	var landing: Vector3 = game.skiff.boat.to_global(Vector3(.5,Canoe.DECK_HEIGHT+.10,-1.))
+	game.angling.spawn(Items.Id.MOONFIN,landing)
+	game.angling.damage_catch(game.angling.creatures.back(),99)
+	await _frames(24)
+	game.skiff.sit_to_row()
+	await _frames(5)
+	_require(game.skiff.mode==2 and game.angling.creatures.is_empty() and game.bag.drops.size()==2 and game.bag.drops.back().has("deck"),"uncollected defeated moonfin stays on board")
 	if is_instance_valid(scene):
 		scene.queue_free()
 		await _frames(6)
@@ -37,10 +51,13 @@ func _test_op_isolation_and_presets() -> void:
 	await _frames(3)
 	_require(game.page == "op" and game.op.active and game.state.path == "", "Numpad * opens OP and detaches save path")
 
-	# Exercise all 5 presets + HP/hunger cycles + reset.
+	await _test_lake_combat()
+	await _test_lake_pistol()
+
+	# Other presets, HP/hunger cycles and reset.
 	game.op.apply("op_crab")
 	await _frames(6)
-	_require(game.state.level() == 1 and not game.data.boat and game.bag.current_bait() == Items.Id.TIDE_SEAL, "OP preset 2 crab ready")
+	_require(game.state.level() == 1 and game.data.boat and not game.state.crab_won and game.bag.current_bait() == Items.Id.TIDE_SEAL, "OP preset 2 crab ready")
 
 	game.data.gift = true
 	game.data.rabbits = 10
@@ -73,6 +90,77 @@ func _test_op_isolation_and_presets() -> void:
 	game.state.commit()
 	var after_sha := FileAccess.get_sha256(PROBE_SAVE)
 	_require(before_sha == after_sha, "OP mode never writes or pollutes normal save")
+
+
+func _test_lake_combat() -> void:
+	var row: int = game.choices.map(func(entry): return entry[2]).find("op_live_lake")
+	_require(row>=0, "lake fight available on OP home")
+	if row<0:
+		return
+	await _pick(row)
+	await _frames(6)
+	var duel = game.duel
+	_require(game.page=="" and duel.kind==1 and duel.hp==duel.VITALITY[1] and game.life.health==100., "full health lake fight from OP shortcut")
+	if duel.kind!=1:
+		return
+	_require(game.ride and game.board.visible and not game.water.beached and game.skiff.mode==0 and duel.combat.player.on_water(), "player on board facing a water encounter")
+	var delta: Vector3 = duel.actor.position-game.body.position
+	_require(absf(delta.length()-8.5)<.1 and -game.cam.basis.z.dot(delta.normalized())>.95, "lake opener in view at 8.5 metres")
+	_require(game.bag.held_claw()==1 and game.life.selected==3 and game.bag.current_bait()==0, "numbered claw ready without casting")
+	await _bite()
+	_require(game.claw.sweep_left>0., "equipped claw can swing on first click")
+	await _key(KEY_J)
+	await _frames(4)
+	_require(game.ride and game.bag.held_claw()==1 and game.bag.claws.size()==1 and game.claw.owner_id==0 and duel.hp==duel.VITALITY[1], "J restores full lake fight with one fresh claw")
+	var button := InputEventMouseButton.new()
+	button.button_index = MOUSE_BUTTON_LEFT
+	button.pressed = true
+	_send(button)
+	await _frames(68)
+	_require(game.claw.spraying and duel.hp<duel.VITALITY[1], "holding attack hits the general from the starting position")
+	button.pressed = false
+	_send(button)
+	await _key(KEY_BRACKETRIGHT)
+	_require(game.claw.shots.is_empty() and not game.claw.spraying, "changing preset clears claw bubbles")
+	await _frames(110)
+	_require(game.ride and game.bag.held_claw()==1 and duel.combat.half and duel.combat.player.mode=="blade" and duel.combat.player.breaker!=null, "next scenario opens with lake wave")
+	await _key(KEY_J)
+	await _frames(4)
+	var bay: MeshInstance3D = game.map.get_node("Water")
+	_require(duel.combat.player.mode=="cut" and bay.get_instance_shader_parameter("breaker_grid")==Vector4.ZERO and game.bag.held_claw()==1, "restart clears old wave before new windup")
+	await _key(KEY_BRACKETLEFT)
+	await _frames(4)
+	_require(game.op.last_preset=="op_live_lake" and duel.hp==duel.VITALITY[1] and game.ride and game.bag.held_claw()==1 and game.state.path=="", "previous scenario restores detached full fight")
+
+
+func _test_lake_pistol() -> void:
+	await _key(KEY_KP_MULTIPLY)
+	var rows: Array = game.choices.map(func(entry): return entry[2])
+	var row := rows.find("op_live_lake_pistol")
+	_require(game.page=="op" and row>=0,"separate pistol rematch shortcut")
+	if row<0:
+		return
+	for i in posmod(game.index-row,rows.size()):
+		await _key(KEY_UP)
+	await _key(KEY_ENTER)
+	await _frames(6)
+	var duel = game.duel
+	_require(game.ride and game.board.visible and duel.kind==1 and duel.hp==duel.VITALITY[1] and game.life.health==100., "full lake rematch on surfboard")
+	_require(game.state.path=="" and game.state.crab_services() and game.sidearm.equipped()=="charm" and game.bag.held()==Items.Id.PISTOL and game.sidearm.mag==12,"detached pistol rematch starts equipped")
+	await _key(KEY_Z)
+	await _bite()
+	await _frames(6)
+	_require(game.sidearm.mag==11 and game.tide_ready==0. and duel.marks.latest!="" and duel.marks.parts[duel.marks.latest].level==1,"first shot pins one round")
+	var before_z: float = duel.hp
+	await _key(KEY_Z)
+	_require(duel.hp==before_z-3. and game.tide_ready>7. and duel.marks.parts.is_empty(),"surfboard detonation deals fixed damage")
+	await _key(KEY_J)
+	await _frames(5)
+	_require(game.op.last_preset=="op_live_lake_pistol" and game.ride and game.bag.held()==Items.Id.PISTOL and game.sidearm.mag==12 and game.tide_ready==0. and duel.marks.parts.is_empty() and duel.hp==duel.VITALITY[1],"J restores magazine and tide without stale marks")
+	await _key(KEY_Z)
+	game.op.apply("op_live_lake")
+	await _frames(5)
+	_require(game.bag.held_claw()==1 and not game.state.crab_won and not game.data.charm and game.state.path=="","original claw scenario remains independent")
 
 
 func _test_deck_walk_swim_climb_and_q() -> void:
@@ -114,22 +202,27 @@ func _test_deck_walk_swim_climb_and_q() -> void:
 	await _frames(18)
 	Input.action_release("move_forward")
 
-	# While still in ROW off-berth, Q must refuse disembark with reason and NOT drop anything.
-	await _key(KEY_Q)
+	# While still in ROW off-berth, Shift+Q must refuse disembark with reason and NOT drop anything.
+	await _shift_q()
 	await _frames(4)
-	_require(skiff.mode == 2 and game.bag.drops.is_empty() and game.note.contains("未靠泊"), "off-berth Q in ROW explains reason without dropping")
+	_require(skiff.mode == 2 and game.bag.drops.is_empty() and game.note.contains("未靠泊"), "off-berth Shift+Q in ROW explains reason without dropping")
 
 	# Stand up while boat is still drifting -> player stays on deck and rides the drift!
 	await _key(KEY_E)
 	await _frames(22)
 	_require(skiff.mode == 1 and boat.rower_id == 0 and boat.is_over_deck(game.body.position), "stand up during drift stays safely on deck")
 
-	# Off-berth Q on deck while holding an item (CRAB in slot 3) must NOT drop item into sea.
+	# Deck Q places the crab on the moving hull without throwing it overboard.
 	await _slot(3)
 	_require(game.bag.held() == Items.Id.CRAB, "holding crab on deck")
 	await _key(KEY_Q)
 	await _frames(6)
-	_require(skiff.mode == 1 and game.bag.held() == Items.Id.CRAB and game.bag.drops.is_empty() and game.note.contains("未靠泊"), "off-berth Q on deck with item explains reason and prevents accidental drop")
+	_require(skiff.mode==1 and game.bag.drops.size()==1 and game.bag.drops[0].has("deck"),"Q stows crab on deck")
+	if not game.bag.drops.is_empty():
+		var cargo: Dictionary = game.bag.drops[0]
+		await _frames(20)
+		_require(boat.to_local(cargo.node.position).distance_to(cargo.deck)<.06,"cargo follows hull")
+		game.bag.pick(cargo)
 
 	# Cast rod from opposite (port) side of deck; pressing Q while casting cancels line without dropping rod.
 	await _slot(0)
@@ -224,16 +317,16 @@ func _test_deck_walk_swim_climb_and_q() -> void:
 	_require(skiff.mode == 0 and game.note.contains("钳将军"), "locked boat in water gives unlock notice")
 	game.data.boat = true
 
-	# Dock back near pier while holding an item and press Q -> disembark cleanly keeping item.
+	# Dock back near pier while holding an item and press Shift+Q -> disembark cleanly keeping item.
 	boat.global_position = skiff.MOOR + Vector3.UP * 0.16
 	boat.linear_velocity = Vector3.ZERO
 	boat.angular_velocity = Vector3.ZERO
 	game.body.position = boat.boarding.global_position
 	await _frames(8)
 	await _slot(3)
-	await _key(KEY_Q)
+	await _shift_q()
 	await _frames(6)
-	_require(skiff.mode == 0 and game.body.position.distance_to(skiff.PIER) < 1.2 and game.bag.slots.has(Items.Id.CRAB) and game.bag.drops.is_empty(), "moored Q disembarks cleanly while keeping held item")
+	_require(skiff.mode == 0 and game.body.position.distance_to(skiff.PIER) < 1.2 and game.bag.slots.has(Items.Id.CRAB) and game.bag.drops.is_empty(), "moored Shift+Q disembarks cleanly while keeping held item")
 
 
 func _test_shark_fight_boarding() -> void:
@@ -274,7 +367,6 @@ func _test_hull_sink_reload_and_resummon() -> void:
 	var boat: Canoe = skiff.boat
 	ledger.key = game.State.Key.USED
 	game.state.crab_won = true
-	game.state.unlock_boat()
 	ledger.rod = true
 	ledger.sidearm = true
 	ledger.points = 35

@@ -97,12 +97,13 @@ func _mountain() -> void:
 	d.grace = .48
 	await _frames(23)
 	_require(game.life.health==100. and _count(d.combat.events,"闪避","冲锋")==1,"one dodge consumes the charge")
-	await _mode("skid")
-	_require(d.phase==d.Phase.RECOVER and not d.ring.visible,"empty skid gives no stun")
-	await _mode("stun")
-	_require(d.combat.player.bumps==1 and _count(d.combat.events,"碎刺","1")==1,"turnback hits planted thorn")
+	b._drop(d.actor.position+b.heading*1.1,true)
+	await physics_frame
+	await physics_frame
+	_require(b.mode=="stun" and b.wall_hits==0 and _count(live.events,"碎刺","1")==1,"a thorn immediately stops the first phase charge")
+	_require(d.hp==d.VITALITY[0]-2. and d.span==2.86 and d.phase==d.Phase.OPEN,"one planted thorn costs exactly two and opens the full stun")
 	var half: float = d.VITALITY[0]*.5
-	d._resolve_hit(d.actor.position,half-1.)
+	d._resolve_hit(d.actor.position,d.hp-half-1.)
 	_require(d.hp==half+1. and not d.combat.pending,"above half continues")
 	d._resolve_hit(d.actor.position,1.)
 	_require(d.hp==half and d.combat.pending and d.phase==d.Phase.OPEN,"exact half preserves stun")
@@ -117,7 +118,7 @@ func _mountain() -> void:
 	await _mode("stun",2200)
 	live = d.combat
 	_require(live.cues.lanes_made==0,"rolling badger never builds a lane")
-	_require(live.player.bumps>=8 and live.player.roll_time>=10. and live.player.sequence>=2 and live.player.bumps==live.player.wall_hits+2*live.events.filter(func(e):return e.event=="碎刺").size(),"empty start needs eight points and ten seconds")
+	_require((live.player.bumps>=12 or live.player.roll_time==10.) and live.player.sequence>=2 and live.player.bumps==live.player.wall_hits+2*live.events.filter(func(e):return e.event=="碎刺").size(),"empty start stops on score or timeout")
 	var last := Vector3.INF
 	for e in live.events:
 		if e.event=="撞岩":
@@ -130,7 +131,7 @@ func _mountain() -> void:
 	for i in 2:
 		b._drop(b.actor.position+Vector3.RIGHT*(2.6+i*2.3),true)
 	await _mode("stun",2200)
-	_require(b.bumps>=8 and b.roll_time>=10. and b.bumps>=b.wall_hits+4 and b.bumps==b.wall_hits+2*d.combat.events.filter(func(e):return e.event=="碎刺").size(),"two broken spikes add four points")
+	_require((b.bumps>=12 or b.roll_time==10.) and b.bumps>=b.wall_hits+4 and b.bumps==b.wall_hits+2*d.combat.events.filter(func(e):return e.event=="碎刺").size(),"each broken spike adds two points")
 	d._resolve_hit(d.actor.position,d.hp)
 	_require(d.phase==d.Phase.DEFEATED and d.combat.finished and d.combat.poison_left==0,"lethal hit cancels all remaining actions")
 	await _frames(97)
@@ -718,6 +719,20 @@ func _volley() -> void:
 # phase one, five at most in phase two, one shot each, five a bite, gone after
 # eight seconds, and taken away when the fight is left.
 func _minions() -> void:
+	game.op.apply("op_live_crab")
+	await _tell_mode()
+	var cannon = d.combat.player
+	d.combat.feinted = true
+	cannon.begin_move("gun")
+	await _mode("shot")
+	await _frames(3)
+	var missile: Dictionary = cannon.shots[0]
+	var previous_hp: float = d.hp
+	game.cam.position = game.controls.eye()
+	game.cam.look_at(missile.node.global_position)
+	_require(cannon.aimed_fish(true).get("flying",false),"airborne fish can be targeted")
+	_require(d.swat(true).is_finite() and missile.landed and missile.node==null and d.hp==previous_hp,"interception spends one fish and leaves boss intact")
+	_require(not d.swat(true).is_finite(),"intercepted fish cannot be hit twice")
 	for half in [false,true]:
 		game.op.apply("op_live_crab")
 		await _tell_mode()
@@ -886,14 +901,87 @@ func _rings() -> void:
 		_require(not is_instance_valid(stamp) and game.drag_scale()==1.,"water and tint released")
 
 
-	# The boat keeps the original disc, reduced speed and unmodified camera.
+	# Offshore has five simultaneous bands with no shore slow.
 	game.op.apply("op_live_sea")
 	await _tell_mode(1100)
 	var offshore = d.combat.player
+	var fight = d.combat
+	fight.half = true
+	fight.feinted = true
+	var picks := 0
+	for i in 150:
+		var previous: String = fight.last_move
+		if fight._pick()=="seal":
+			_require(previous!="seal","ultimate separated by another attack")
+			picks += 1
+	_require(picks>0 and fight.half_count==0,"random seal leaves threshold count alone")
+	var before_cut: float = game.life.health
+	offshore.begin_move("cut")
+	await _frames(68)
+	_require(offshore.cur.x>1. and offshore.cur.y>1.,"both claws raised")
+	await _mode("blade")
+	_require(offshore.cur.x<0. and offshore.cur.y<0.,"claws strike together")
+	await _frames(20)
+	var bay: MeshInstance3D = game.map.get_node("Water")
+	var patch: MeshInstance3D = offshore.breaker
+	var grid: Vector4 = patch.get_instance_shader_parameter("breaker_grid")
+	var cutout: Vector4 = bay.get_instance_shader_parameter("breaker_grid")
+	_require(patch.mesh.material==bay.mesh.material and grid.z==-cutout.z and grid.z>=18. and grid.x==cutout.x and grid.y==cutout.y,"local ocean subdivision matches bay bounds and material")
+	var front: Vector4 = patch.get_instance_shader_parameter("breaker_front")
+	_require(front.z>3. and front.z<5. and Vector2(front.x,front.y).distance_to(Vector2(offshore.point.x,offshore.point.z))<.001,"swell stays centred on claw impact")
+	await _frames(20)
+	var later: Vector4 = patch.get_instance_shader_parameter("breaker_front")
+	_require(absf(later.z-front.z-3.2)<.17 and is_equal_approx(later.w,offshore.BREAKER_HEIGHT),"swell follows the moving damage crest")
+	await _frames(35)
+	_require(is_equal_approx(before_cut-game.life.health,22.),"one water blade hit across the whole crest")
+	await _mode("rest")
+	await _frames(17)
+	_require(not offshore.breaker and bay.get_instance_shader_parameter("breaker_grid")==Vector4.ZERO,"natural recovery restores uninterrupted water")
+	offshore.begin_move("cut")
+	await _mode("blade")
+	d.grace = 1.37
+	await _frames(80)
+	_require(_count(fight.events,"闪避","水刃")==1 and _count(fight.events,"命中","水刃")==1,"dodge leaves the passing wave harmless")
+	d.grace = 0.
 	offshore.begin_move("seal")
-	_require(offshore.far and not offshore.stamp and offshore.warning and offshore.veil and game.drag_scale()==.5,"offshore keeps its single five metre stamp")
+	_require(not offshore.breaker and bay.get_instance_shader_parameter("breaker_grid")==Vector4.ZERO,"interrupting the wave restores the whole bay")
+	_require(offshore.far and offshore.water_move and offshore.stamp.bands.size()==5 and not offshore.veil and game.drag_scale()==1.,"five raised offshore bands without speed penalty")
+	var seal = offshore.stamp
+	_require(not seal.bands[0].visible,"no surface stamp at start")
+	await _frames(90)
+	_require(seal.bands.all(func(b):return b.visible),"all five airborne bands visible")
+	for r in [3.,7.,11.,15.,19.,20.15]:
+		_require(seal.touches(r,seal.radii),"offshore wave at %.2f"%r)
+	for r in [0.,5.,9.,13.,17.,20.16]:
+		_require(not seal.touches(r,seal.radii),"offshore escape at %.2f"%r)
+	_require(seal.hits(d.combat,seal.centre+Vector3.RIGHT*19.) and not seal.hits(d.combat,seal.centre+Vector3.RIGHT*17.),"outer band and safe lane use same geometry")
 	await _mode("pull")
-	_require(game.drag_scale()==1.,"offshore slow ends on impact")
+	_require(not seal.bands[0].visible,"no surface stamp on impact")
+	_require(game.drag_scale()==1.,"offshore remains free to move")
+
+
+# Cross the same shallow-water crest at the apex of each actual board jump.
+func _surf_jump() -> void:
+	for hold in [0,3,20]:
+		game.op.apply("op_live_lake_cut")
+		var live = d.combat
+		await _mode("blade")
+		_require(game.ride and live.player.water_move,"board ready for the crest")
+		var hp: float = game.life.health
+		var lift := 0.
+		var start := 26 if hold==3 else 4
+		for i in 84:
+			if hold and i==start:
+				Input.action_press("jump")
+			if i==start+hold:
+				Input.action_release("jump")
+			await physics_frame
+			if i==46:
+				lift = game.body.position.y-game.water.board_level(game.body.position)
+		var damage: float = hp-game.life.health
+		print("SURF hold=",hold," height=",lift," damage=",damage)
+		_require(game.ride and (lift>2.5 if hold==20 else (lift>.82 and lift<.91 if hold==3 else lift<.05)),"board height at crossing %d"%hold)
+		_require(is_equal_approx(damage,0. if hold==20 else 22.),"only held jump clears crest %d"%hold)
 
 
 func _slow() -> void:
@@ -938,6 +1026,7 @@ func _run() -> void:
 	await _volley()
 	await _minions()
 	await _rings()
+	await _surf_jump()
 	await _slow()
 	await _leap()
 	await _lead()

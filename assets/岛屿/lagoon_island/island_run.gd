@@ -15,6 +15,7 @@ const HUT := Vector3(30.3,1.47,-15.5)
 const FORGE := HUT
 const PIER := Vector3(33.7,1.22,13.68)
 const SEATS := [Vector3(37,1.47,-10.6),Vector3(43.6,1.55,-11),Vector3(45,1.65,-5),Vector3(37,1.4,-3.8)]
+const SHOP_SEAT := 3
 const TRIPS := ["篝火营地","兔子教练","木舟栈桥","山巅平台","落潮沙滩","瀑布洞口","西岸潮池","沉船海岸","小屋地基","林间树径","北坡观景台"]
 const POSES := [
 	[HOME,Vector3(41.42,2.64,-6.14)],
@@ -77,7 +78,7 @@ var ragdoll: Node3D
 var focus := preload("island_focus.gd").new()
 var cooldown_hint := 0.
 var tide_ready := 0.
-var tide_charge := 0.
+var volley := preload("island_volley.gd").new()
 signal island_event(kind: StringName, payload: Dictionary)
 var cut := -1.
 var revival := 0.
@@ -103,8 +104,37 @@ var title := ""
 var subtitle := ""
 var choices: Array = []
 var index := 0
-var rest := -1
-var ride := false
+var stand_origin := Vector3.ZERO
+var rest := -1:
+	set(value):
+		if value==rest:
+			return
+		if value>=0:
+			stand_origin = body.position
+			var seat: Vector3 = SEATS[value]
+			var toward := (FIRE-seat).slide(Vector3.UP).normalized()
+			var offset := .84 if value==SHOP_SEAT else .34
+			body.position = seat+toward*.055+Vector3.UP.cross(toward)*offset+Vector3.UP*.095
+			body.avatar.rotation.y = atan2(-toward.x,-toward.z)
+			body.velocity = Vector3.ZERO
+			body._update_locomotion_animation(0.)
+			body._rowing_pose.reset_stroke()
+			fists.cancel()
+		elif rest>=0:
+			body.position = stand_origin
+		body._rowing_pose.active = value>=0
+		body.reset_physics_interpolation()
+		rest = value
+var ride := false:
+	set(value):
+		ride = value
+		water.beached = false
+		water.reset_board()
+		if board:
+			board.visible = value
+			board.rotation.z = 0.
+var vehicles := preload("island_vehicles.gd").new()
+var fists := preload("island_fists.gd").new()
 var receipt_clock := 0.
 var burst := 0.
 var recharge := 0.
@@ -173,6 +203,8 @@ func setup(scene) -> void:
 	board = preload("res://assets/冲浪板/surfboard.tscn").instantiate()
 	add_child(board)
 	board.hide()
+	vehicles.setup(self)
+	fists.setup(self)
 	rod = skiff._pole(.026,Color("ae713c"))
 	line = skiff._pole(.006,Color("fff9df"))
 	bobber = art.anchor(self)
@@ -190,6 +222,7 @@ func setup(scene) -> void:
 	add_child(layer)
 	hud = HUD.new()
 	hud.run = self
+	state.income.connect(hud.animate_income)
 	layer.add_child(hud)
 	sidearm.setup(self)
 	add_child(controls)
@@ -278,7 +311,7 @@ func drag_scale() -> float:
 	if duel.kind==1:
 		var director = duel.preview if duel.preview else duel.combat
 		if director and not director.finished and director.player and director.player.mode=="lift":
-			return .4 if director.player.ringed else .5
+			return 1. if director.player.water_move else .4
 	return 1.
 
 
@@ -293,6 +326,10 @@ func move_velocity(dir: Vector3) -> Vector3:
 		return dash_dir*12.4
 	if body.swimming:
 		return dir*(1.95 if water.stamina<water.KICK_COST else 3.85)*drag_scale()
+	if vehicles.mounted:
+		if not body.is_on_floor():
+			return body.velocity*Vector3(1,0,1)
+		return dir*(13. if vehicles.boosting else 6.)
 	return dir*pace()
 
 
@@ -336,6 +373,8 @@ func safe_ground(distance := 1.22, dry := false) -> Vector3:
 # Each caller resolves its own dodge, invulnerability and audio before/after this transition.
 func lose_health(amount: float, source: StringName, direction := Vector3.ZERO) -> void:
 	var before: float = life.health
+	if vehicles.boosting and source not in [&"thorn_poison",&"food",&"drowning",&"hunger"]:
+		amount *= .5
 	var after := maxf(0.,before-amount)
 	if after>=before or revival>0.:
 		return
@@ -371,9 +410,9 @@ func guide_status_line() -> String:
 	elif data.key and not state.level():
 		return "钥匙拿稳。回火边或地基核验，宿舍马上空投。"
 	elif state.level():
-		return "船给你留着。去海口做深海加试，别把船弄沉。" if data.boat else "夜里盯紧湖面——或者买张潮汐之印把考官钓上来。"
+		return "船给你留着。去海口做深海加试，别把船弄沉。" if state.crab_services() else "夜里盯紧湖面——或者买张潮汐之印把考官钓上来。"
 	elif state.crab_won:
-		return "考官认可你了，船已留好。建完宿舍就能出海。"
+		return "考官认可你了。建完宿舍就能找铁匠，去外海加试。"
 	elif data.melee>=0:
 		return "山顶那只蜜獾抢了科目印章。去拿回来，补考免费。"
 	return "驾校学费自筹，烤肉抛我或直接点交付结账。"
@@ -382,8 +421,7 @@ func guide_status_line() -> String:
 func chat() -> void:
 	if data.rabbits >= Camp.RABBIT_QUEST_TARGET and not data.gift:
 		data.gift = true
-		data.points += 30
-		data.earned += 30
+		state.credit(30)
 		talk("行，这十只蹭考的野兔清干净了。绩效给你，+30 点。")
 	else:
 		talk(guide_status_line())
@@ -400,11 +438,11 @@ func guide_sellable_entries() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for i in life.slots.size():
 		var id: int = life.slots[i]
-		var gain: int = bag.value(id)
+		var gain: int = bag.value(id,bag.heat_at(i))
 		if id > 0 and gain > 0:
 			out.append({"slot": i, "id": id, "gain": gain, "label": "%s（格 %d）" % [bag.Heat.label(id,bag.heat_at(i)), i + 1], "feast": Items.is_feast(id)})
 	if bag.overflow > 0:
-		var ogain: int = bag.value(bag.overflow)
+		var ogain: int = bag.value(bag.overflow,bag.heat_at(-1))
 		if ogain > 0:
 			out.append({"slot": -1, "id": bag.overflow, "gain": ogain, "label": "%s（临时手持）" % bag.held_label(), "feast": Items.is_feast(bag.overflow)})
 	return out
@@ -416,8 +454,10 @@ func deliver_guide_slot(slot_idx: int) -> bool:
 		id = bag.overflow
 	elif slot_idx >= 0 and slot_idx < life.slots.size():
 		id = life.slots[slot_idx]
-	var gain: int = bag.value(id)
-	if id <= 0 or gain <= 0:
+	if id<=0:
+		return false
+	var gain: int = bag.value(id,bag.heat_at(slot_idx))
+	if gain <= 0:
 		return false
 	var sold_name := bag.Heat.label(id,bag.heat_at(slot_idx))
 	var is_feast_item: bool = Items.is_feast(id)
@@ -431,8 +471,7 @@ func deliver_guide_slot(slot_idx: int) -> bool:
 		life.slots[slot_idx] = 0
 		if life.selected == slot_idx:
 			life.equip(-1)
-	data.points += gain
-	data.earned += gain
+	state.credit(gain)
 	var msg := ""
 	if is_feast_item and camp != null and camp.cooking != null:
 		msg = camp.cooking.next_guide_feast_quote()
@@ -473,8 +512,7 @@ func deliver_guide_all() -> int:
 		if bool(e.feast):
 			any_feast = true
 		sold_events.append([id, gain])
-	data.points += total_gain
-	data.earned += total_gain
+	state.credit(total_gain)
 	var msg := ""
 	if any_feast and camp != null and camp.cooking != null:
 		msg = camp.cooking.next_guide_feast_quote()
@@ -536,6 +574,8 @@ func travel(dest: int) -> void:
 	angling.target = {}
 	focus.clear()
 	rest = -1
+	vehicles.clear()
+	fists.cancel()
 	ride = false
 	board.hide()
 	body.position = POSES[dest][0]
@@ -577,9 +617,9 @@ func _route() -> void:
 		else:
 			_goal("%s 蹬水  ·  游回木舟"%kick_key,skiff.boat.position)
 		return
-	var sale := bag.value(bag.overflow)
-	for id in life.slots:
-		sale += bag.value(id)
+	var sale := bag.value(bag.overflow,bag.heat_at(-1))
+	for i in life.slots.size():
+		sale += bag.value(life.slots[i],bag.heat_at(i))
 	if data.pass:
 		_goal("科目一已结业 · 暂未签发船长证",FIRE)
 	elif not data.pole:
@@ -595,7 +635,7 @@ func _route() -> void:
 		_goal("回到篝火  ·  核验空投宿舍",FIRE)
 	elif state.level() and not data.sidearm:
 		_goal("领取屋内的赠礼",HUT)
-	elif state.level() and not data.boat:
+	elif state.level() and not state.crab_won:
 		if tides.stage==tides.Stage.ROAM:
 			_goal("钳将军巡岸 · 水上守关蟹",tides.crab.position)
 		elif tides.stage in [tides.Stage.WARNING,tides.Stage.SURGE]:
@@ -607,11 +647,9 @@ func _route() -> void:
 	elif data.points<need:
 		_goal("浅滩钓蟹虾  ·  还差 %d 点"%(need-data.points),PIER)
 	elif data.melee<0:
-		_goal("枕木旁  ·  选取装备",SEATS[1] if data.points<Camp.SHOP_CATALOG[0].price else SEATS[0])
+		_goal("兔子教练旁的枕木  ·  购买装备",SEATS[SHOP_SEAT])
 	elif not state.level():
 		_goal("山巅平台 · 夺回科目印章（蜜獾）",Duel.MOUNTAIN)
-	elif not data.rod:
-		_goal("小屋外  ·  正式鱼竿",HUT)
 	elif data.boat and skiff.boat.sunk:
 		_goal("木舟已沉  ·  回栈桥重召",PIER)
 	elif skiff.mode==0:
@@ -628,6 +666,8 @@ func _goal(label: String, dest: Vector3) -> void:
 
 
 func _close() -> void:
+	if page=="smith":
+		hud.smith.dragging = false
 	page = ""
 	if not test:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -651,7 +691,9 @@ func menu(which: String, row := 0) -> void:
 			title = "熊铁匠  /  潮痕"
 			var default_smith := "真有学员嫌打完没证？外海可不像考场，拿着防身。" if state.lore.has("canopy_letter") else "哪家驾校要发破甲钳？别问，先拿去防海盗。"
 			subtitle = _smith_note if _smith_note != "" else default_smith
-			choices = [["破裂钳","已启用" if data.charm else "启用","charm"],["基础配置","已启用" if not data.charm else "启用","plain"],["远海收藏","未解锁","info"],["陈列柜","暂无可售新品","info"]]
+			choices = []
+			for mod_id in sidearm.Pistol.IDS:
+				choices.append([sidearm.Pistol.NAMES[mod_id],"",mod_id])
 		"map":
 			title = "椰影湾  /  航图"
 			subtitle = goal
@@ -878,6 +920,8 @@ func _clear_transient_runtime() -> void:
 		angling._remove(fish)
 	bag.throwing = -1.0
 	rest = -1
+	vehicles.clear()
+	fists.cancel()
 	ride = false
 	board.hide()
 	water.reset()
@@ -909,6 +953,12 @@ func _clear_transient_runtime() -> void:
 
 
 func _apply_loaded_state(notify_status := true, is_boot := false) -> void:
+	volley.clear()
+	tide_ready = 0.
+	hud.reset_balance()
+	vehicles.remind = false
+	vehicles.exhausted = false
+	vehicles.next_hit = 0.
 	if not is_boot:
 		_clear_transient_runtime()
 	repair_wait = REPAIR_DELAY
@@ -1191,10 +1241,14 @@ func choose() -> void:
 			_close()
 			talk("……少看闲书。螃蟹跑了，不想变成怪物就赶紧练船。", 5.0)
 			return
-		"charm","plain":
-			data.charm = id=="charm"
-			tide_charge = 0.
-			_smith_note = "破甲钳装上了。R 激活潮印，4 秒内首击强化，冷却 8 秒。" if data.charm else "省力气也行，外面那东西皮越来越厚。"
+		"charm","plain","trigger","extended":
+			if page!="smith" or not state.crab_services() or not data.sidearm or duel.kind>=0 or ride or sidearm.reloading:
+				notice("请在脱战、下船并完成换弹后，带手枪来改装。")
+				return
+			sidearm.set_fitting("plain" if id==sidearm.equipped() else id)
+			volley.clear()
+			bag.sync(false)
+			_smith_note = "已装好%s，当前余弹 %d 发。"%[sidearm.Pistol.NAMES[sidearm.equipped()],sidearm.mag]
 			menu("smith",index)
 		"home": travel(0)
 		"info": return
@@ -1217,13 +1271,13 @@ func _pier_posts() -> void:
 	var pier := map.get_node("Island/P_Pier_i_Body") as StaticBody3D
 	var post := CylinderShape3D.new()
 	post.radius = .20
-	post.height = 3.51
+	post.height = 4.20  # Model spans local Y -3.60 through +0.60.
 	for i in 7:
 		for side in [-1.,1.]:
 			var shape := CollisionShape3D.new()
 			shape.name = "Pile%d%s"%[i,"L" if side<0 else "R"]
 			shape.shape = post
-			shape.position = Vector3(.3+3.*i,-1.845,1.6*side)
+			shape.position = Vector3(.3+3.*i,-1.50,1.6*side)
 			pier.add_child(shape)
 
 
@@ -1232,6 +1286,10 @@ func _outer_sea() -> void:
 		state.shark_seen = false
 		return
 	if state.shark_seen or not data.boat or data.pass or skiff.mode==0 or skiff.boat.sunk:
+		return
+	if not state.crab_services():
+		state.shark_seen = true
+		notice("可自由航行 · 建成一级小屋并战胜钳将军后，再出海挑战三头鲨",3.)
 		return
 	if duel.kind>=0 or busy() or cut>=0. or angling.phase!=0 or map.voyage.book.visible:
 		return
@@ -1317,8 +1375,10 @@ func resummon_boat() -> bool:
 
 
 func _context() -> String:
+	if vehicles.mounted:
+		return focus.winner.get("label","")
 	if skiff.mode==2:
-		return "停舟 · Q 上岸" if skiff.is_moored_at_pier() else "停舟"
+		return "停舟 · Shift+Q 上岸" if skiff.is_moored_at_pier() else "停舟"
 	if rest>=0:
 		return "起身（E / 移动）"
 	if angling.phase==angling.Phase.BITE:
@@ -1329,8 +1389,8 @@ func _context() -> String:
 		return focus.winner.label
 	if skiff.mode==1:
 		if skiff.boat.can_sit_rower(body.position):
-			return "掌舵 · Q 上岸" if skiff.is_moored_at_pier() else "掌舵"
-		return "靠泊中 · Q 上岸" if skiff.is_moored_at_pier() else ""
+			return "掌舵 · Shift+Q 上岸" if skiff.is_moored_at_pier() else "掌舵"
+		return "靠泊中 · Shift+Q 上岸" if skiff.is_moored_at_pier() else ""
 	if data.boat and skiff.boat.sunk and _near(PIER, 3.0):
 		return "重新召出木舟"
 	if data.boat and skiff.is_water_climb(body.position):
@@ -1382,7 +1442,11 @@ func _interact() -> bool:
 
 
 func _strike() -> void:
+	if vehicles.boosting:
+		return
 	if elapsed<last_strike:
+		if not bag.held() and fists.time>=0. and last_strike-elapsed<=.14:
+			fists.queued = true
 		return
 	var id := bag.held()
 	var close := id in [Items.Id.FIELD_KNIFE,Items.Id.WOODEN_STICK,Items.Id.BASEBALL_BAT]
@@ -1393,32 +1457,34 @@ func _strike() -> void:
 		if not sidearm.is_reloading() and sidearm.mag <= 0:
 			sidearm.start_reload()
 		return
-	last_strike = elapsed+(sidearm.config.shot_interval_sec() if ranged else .39)
+	var rate := food.attack_speed()
+	if id==0:
+		last_strike = elapsed+.4/rate
+		fists.start(rate)
+		return
+	last_strike = elapsed+(sidearm.config.shot_interval_sec() if ranged else .39)/rate
 	if close:
-		body.play_melee_attack(Items.KEYS[id],-cam.basis.z)
-	var had_tide := ranged and tide_charge > 0.0
+		body.play_melee_attack(Items.KEYS[id],-cam.basis.z,rate)
 	var shot_meta := {"crit": false, "tide_charged": false, "impact_kind": "", "impact_normal": Vector3.UP, "end_pos": Vector3.INF}
 	var contact := _strike_contact(id,ranged,close,shot_meta)
 	# A miss is still a complete input event, even without nearby wildlife.
 	if ranged:
-		if had_tide and tide_charge <= 0.0:
-			shot_meta.tide_charged = true
-		elif had_tide and not contact.is_finite():
-			shot_meta.tide_charged = true
-			tide_charge = 0.0
 		sidearm.play(contact, shot_meta)
 
 
 func _strike_contact(id: int, ranged: bool, close: bool, meta := {}) -> Vector3:
 	var reach: float = sidearm.config.effective_range if ranged else 3.6
-	if angling.strike((25 if tide_charge>0. else 14) if ranged else (17 if close else 9),reach):
-		if ranged and tide_charge > 0.0:
-			meta["tide_charged"] = true
-			meta["crit"] = true
-			tide_charge = 0.
+	meta.claw = ranged and data.charm and state.crab_won
+	if angling.strike(roundi(14*sidearm.damage_scale) if ranged else (17 if close else 9),reach,meta):
 		meta["impact_kind"] = "crit" if meta.get("crit", false) else "water"
 		return angling.target.node.position+Vector3.UP*.24
 	if duel.kind<0 and tides.provoke(26. if ranged else 4.3):
+		if meta.claw:
+			meta.surface = duel.RoundFX.locate(duel.actor,cam,duel.actor.position+Vector3.UP)
+			if meta.surface.is_empty():
+				meta.surface = {"part":"甲壳","anchor":duel.actor,"point":duel.actor.position+Vector3.UP}
+			meta.marks = duel.marks
+			duel.marks.strike(meta.surface.get("part","甲壳"))
 		meta["impact_kind"] = "spark"
 		return duel.actor.position+Vector3.UP
 	if duel.kind>=0:
@@ -1427,8 +1493,8 @@ func _strike_contact(id: int, ranged: bool, close: bool, meta := {}) -> Vector3:
 		if swat.is_finite():
 			meta["impact_kind"] = "water"
 			return swat
-		if (duel.kind==0 and (close or not id)) or (duel.kind==1 and (ranged or ((close or not id) and body.position.distance_to(duel.actor.position)<4.55))) or (duel.kind==2 and ranged):
-			var hit_pt := duel.hit(ranged)
+		if (duel.kind==0 and (close or not id or (ranged and data.key!=State.Key.NONE))) or (duel.kind==1 and (ranged or ((close or not id) and body.position.distance_to(duel.actor.position)<4.55))) or (duel.kind==2 and ranged):
+			var hit_pt := duel.hit(ranged,meta)
 			if hit_pt.is_finite():
 				meta["crit"] = duel.last_hit_crit
 				meta["impact_kind"] = "crit" if duel.last_hit_crit else "dust"
@@ -1437,12 +1503,8 @@ func _strike_contact(id: int, ranged: bool, close: bool, meta := {}) -> Vector3:
 			return hit_pt
 		notice("请切换随身装备",.7)
 	elif close or ranged:
-		var prey := _hunt(ranged)
+		var prey := _hunt(ranged,meta)
 		if prey.is_finite():
-			if ranged and tide_charge > 0.0:
-				meta["tide_charged"] = true
-				meta["crit"] = true
-				tide_charge = 0.0
 			meta["impact_kind"] = "crit" if meta.get("crit", false) else "dust"
 			return prey
 		if ranged:
@@ -1575,6 +1637,8 @@ func action(event: InputEvent) -> bool:
 		return true
 	var op_key: bool = event is InputEventKey and event.pressed and not event.echo and (event.physical_keycode == KEY_KP_MULTIPLY or event.keycode == KEY_KP_MULTIPLY)
 	if page!="":
+		if page=="smith" and hud.smith.handle(event,hud.panel_rect()):
+			return true
 		if k in [KEY_ESCAPE,KEY_M,KEY_Q] or op_key or right:
 			if page=="end":
 				travel(0)
@@ -1627,9 +1691,8 @@ func action(event: InputEvent) -> bool:
 	# V is shared with the shore Player. Keep Tab for journal pages and
 	# lookout cycling, and accept the old shortcut elsewhere.
 	if k==KEY_V or event.is_action_pressed(&"toggle_view") or (k==KEY_TAB and not map.voyage._at_ledge()):
-		if rest<0.:
-			map.voyage._end_focus()
-			controls.toggle()
+		map.voyage._end_focus()
+		controls.toggle()
 		return true
 	if bag.throwing>=0.:
 		if k==KEY_ESCAPE or right:
@@ -1656,10 +1719,29 @@ func action(event: InputEvent) -> bool:
 		if map.voyage.focus<0 and (test or skiff.mode!=0 or duel.kind>=0 or mouse_captured):
 			controls.turn(event.relative*(.00235 if skiff.mode!=0 or duel.kind>=0 else .0025))
 		return true
+	if rest>=0:
+		if k in [KEY_E,KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE]:
+			rest = -1
+		return true
 	if k==KEY_B and skiff.mode!=2:
 		angling.reset()
 		bag.toggle()
 		return true
+	if k==KEY_R:
+		vehicles.toggle()
+		return true
+	if vehicles.mounted:
+		if k==KEY_E:
+			if not angling.phase and bag.throwing<0.:
+				focus.scan()
+				focus.use()
+			return true
+		if k in [KEY_F,KEY_Q,KEY_CTRL]:
+			return true
+		if (left or right) and not vehicles.can_use_item():
+			return true
+		if vehicles.boosting and k==KEY_Z:
+			return true
 	if k==KEY_K and duel.kind<0 and skiff.mode==0:
 		if _near(FIRE,9.) or _near(HUT,5.):
 			angling.reset()
@@ -1670,18 +1752,14 @@ func action(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and bag.held() == Items.Id.PISTOL and skiff.mode != 2:
 		sidearm.set_ads(event.pressed)
 		return true
-	if k==KEY_R and bag.held()==Items.Id.PISTOL and skiff.mode!=2:
-		if sidearm.mag <= 0:
-			sidearm.start_reload()
-		elif data.charm and data.boat and tide_ready <= 0. and tide_charge <= 0.:
-			tide_charge = 4.
-			tide_ready = 8.
-			tone(678,.32)
-		elif sidearm.mag < sidearm.config.mag_size:
+	if k==KEY_Z and bag.held()==Items.Id.PISTOL and skiff.mode!=2:
+		if data.charm and state.crab_services() and volley.detonate(self):
+			return true
+		if sidearm.mag < sidearm.config.mag_size:
 			sidearm.start_reload()
 		return true
 	if k==KEY_CTRL:
-		if data.dash and recharge<=0. and skiff.mode!=2:
+		if data.dash and recharge<=0. and skiff.mode!=2 and not (ride and water.beached):
 			recharge = 1.48
 			burst = .38
 			var dir := Input.get_vector("move_left","move_right","move_forward","move_back")
@@ -1702,15 +1780,24 @@ func action(event: InputEvent) -> bool:
 		if k in [KEY_X,KEY_F3]:
 			_teleport(4 if k==KEY_X else 2)
 			return true
-	if skiff.mode==2:
-		if k==KEY_E:
-			skiff.stand_from_row()
+	if skiff.mode!=0 and event is InputEventKey and event.physical_keycode==KEY_Q:
+		if k!=KEY_Q:
 			return true
-		if k==KEY_Q:
+		if angling.phase:
+			angling.reset()
+			notice("已收线",1.1)
+		elif event.shift_pressed:
 			var reason: String = skiff.try_disembark_at_pier()
 			if reason != "":
 				notice(reason, 2.2)
-			return true
+		elif bag.held():
+			bag.place_on_deck()
+		else:
+			notice("手中没有物品 · 靠泊后 Shift+Q 上岸")
+		return true
+	if skiff.mode==2:
+		if k==KEY_E:
+			skiff.stand_from_row()
 		return true
 	if k>=KEY_1 and k<KEY_1+life.slots.size():
 		angling.reset()
@@ -1749,22 +1836,8 @@ func action(event: InputEvent) -> bool:
 			resummon_boat()
 		elif not data.boat and k==KEY_E and skiff.mode==0 and skiff.is_near_boat_hull(body.position):
 			notice("击败钳将军并建屋后可登舟", 2.0)
-		elif data.boat and k==KEY_Q and skiff.mode==1:
-			var reason: String = skiff.try_disembark_at_pier()
-			if reason != "":
-				notice(reason, 2.0)
 		return true
 	if event is InputEventKey and event.physical_keycode==KEY_Q:
-		if skiff.mode==1:
-			if k==KEY_Q:
-				if angling.phase!=angling.Phase.IDLE:
-					angling.reset()
-					notice("已收线", 1.1)
-				else:
-					var reason: String = skiff.try_disembark_at_pier()
-					if reason != "":
-						notice(reason, 2.2)
-			return true
 		if k==KEY_Q:
 			if angling.phase:
 				angling.reset()
@@ -1780,14 +1853,6 @@ func action(event: InputEvent) -> bool:
 		if skiff.mode==0:
 			bag.previous_slot = life.selected
 		return _interact()
-	if rest>=0:
-		if k in [KEY_W,KEY_S,KEY_A,KEY_D,KEY_SPACE]:
-			rest = -1
-		return true
-	if k==KEY_Z and data.board and (ride or (body.position.y<.52 and floor_at(body.position)<.32)):
-		ride = not ride
-		board.visible = ride
-		return true
 	return k in [KEY_R,KEY_J,KEY_K,KEY_L] or (k>=KEY_5 and k<=KEY_9) or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT)
 
 
@@ -1808,7 +1873,7 @@ func _aimed(who: Node3D, reach: float) -> bool:
 	return -cam.basis.z.dot(cam.position.direction_to(at))>.91 and controls.reachable(at,reach)
 
 
-func _hunt(ranged: bool) -> Vector3:
+func _hunt(ranged: bool,meta := {}) -> Vector3:
 	if not ranged and data.melee<0:
 		return Vector3.INF
 	var reach: float = sidearm.config.effective_range if ranged else 3.8
@@ -1835,11 +1900,14 @@ func _hunt(ranged: bool) -> Vector3:
 			den = entry
 			nearest = dist
 			contact = point
-	_hit_wildlife(den,site_index,ranged)
+	var multiplier := 1.
+	if meta.get("claw",false) and not den and site_index>=0:
+		multiplier = volley.strike(self,meta,fauna._sites[site_index].model,contact,site_index)
+	_hit_wildlife(den,site_index,ranged,multiplier)
 	return contact
 
 
-func _hit_wildlife(den,site_index: int,ranged: bool) -> void:
+func _hit_wildlife(den,site_index: int,ranged: bool,multiplier := 1.) -> void:
 	if den:
 		var species := Items.Id.RABBIT if den.rabbit else Items.Id.SQUIRREL
 		sound.play_at(species,den.who.position)
@@ -1852,7 +1920,7 @@ func _hit_wildlife(den,site_index: int,ranged: bool) -> void:
 			record_rabbit_kill()
 		life.hiding[den] = 33.
 	elif site_index>=0:
-		fauna.tag_animal(site_index,ranged)
+		fauna.tag_animal(site_index,ranged,multiplier)
 
 
 func _upgrade() -> void:
@@ -1934,7 +2002,6 @@ func _drop(dt: float) -> void:
 		effects.chunks(HUT,Vector3.ZERO,"c28f55",.14,54,8.)
 		effects.shake(HUT,.157)
 		data.key = State.Key.USED
-		state.unlock_boat()
 		lodge.collision_layer = 1
 		lodge.position = HUT
 		camp.refresh()
@@ -1950,14 +2017,28 @@ func _drop(dt: float) -> void:
 		cut = -1.
 
 
+func melee_index(item: int) -> int:
+	for i in 3:
+		if Camp.SHOP_CATALOG[i].item_id == item:
+			return i
+	return -1
+
+
 func _begin(which: int, rehearsal := false) -> void:
 	if which==2:
 		state.shark_seen = true
 	map.voyage._end_focus()
 	angling.reset()
 	var id: int = Items.Id.PISTOL
-	if which==0 or (which==1 and not data.sidearm):
-		id = Camp.SHOP_CATALOG[data.melee].item_id if data.melee>=0 else 0
+	if (which==0 and not (data.key and bag.held()==Items.Id.PISTOL)) or (which==1 and not data.sidearm):
+		id = bag.held()
+		if melee_index(id)<0:
+			id = Camp.SHOP_CATALOG[data.melee].item_id if data.melee>=0 else 0
+			if not life.slots.has(id):
+				for item in life.slots:
+					if melee_index(item)>=0:
+						id = item
+						break
 	if rest>=0:
 		rest = -1
 	if bag.held_claw() and life.selected>=0:
@@ -1981,13 +2062,13 @@ func victory(which: int, first: bool) -> void:
 	_finish()
 	match which:
 		0:
-			key_model.show()
-			notice("山巅蜜獾已击败  ·  钥匙掉在平台中央")
+			key_model.visible = data.key==State.Key.GROUND
+			notice("山巅蜜獾已击败  ·  钥匙掉在平台中央" if first else "山巅蜜獾已击败  ·  约 3 分钟后重新出现")
 		1:
 			if first:
 				token.show()
 				receipt_clock = 0.
-				notice("首胜  ·  获得木舟与破裂钳" if state.level() else "首胜已记录  ·  升营后开放木舟和铁匠",3.)
+				notice("首胜  ·  获得破甲钳，开放外海加试" if state.level() else "首胜已记录  ·  升营后开放铁匠和外海加试",3.)
 			else:
 				notice("钳将军已击败",2.)
 		2:
@@ -2025,6 +2106,7 @@ func withdraw(reason := "已撤离战斗") -> void:
 
 
 func die(push := Vector3.ZERO) -> void:
+	volley.clear()
 	claw.clear()
 	if revival>0.:
 		return
@@ -2036,11 +2118,14 @@ func die(push := Vector3.ZERO) -> void:
 	feedback.reset()
 	sidearm.update(0.)
 	life.equip(-1)
+	vehicles.clear()
+	fists.cancel()
 	ride = false
 	board.hide()
 	burst = 0.
 	water.reset()
 	_close()
+	state.moon_seconds = 0.
 	fauna.clear_status()
 	if bag.panel.visible:
 		bag.toggle()
@@ -2070,7 +2155,9 @@ func _physics_process(dt: float) -> void:
 		cam.v_offset = 0.
 	effects.tick(dt)
 	fauna.advance(dt)
+	volley.advance(self,dt)
 	food.tick(dt)
+	fists.tick(dt)
 	feedback.tick(dt)
 	if not data.pass and page not in ["pause", "saves", "slot_detail", "slot_confirm"]:
 		total += dt
@@ -2139,20 +2226,10 @@ func _physics_process(dt: float) -> void:
 		guide.rotation.y = lerp_angle(guide.rotation.y,atan2(BUNNY.x-body.position.x,BUNNY.z-body.position.z),dt*4.)
 	guide.scale.y = 1.+.019*sin(4.72*elapsed)
 	tide_ready = maxf(0.,tide_ready-dt)
-	tide_charge = maxf(0.,tide_charge-dt)
 	burst = maxf(0.,burst-dt)
 	recharge = maxf(0.,recharge-dt)
 	if ride:
-		if floor_at(body.position)<-2.3 or body.position.y>.54 or skiff.mode!=0 or map.water_zones.depth_at(body.position)==WaterZone.Depth.DEEP:
-			ride = false
-			board.hide()
-			notice("离开浅海  ·  冲浪板收回")
-		else:
-			board.position = body.position+Vector3.UP*.052
-			board.rotation.y = cam.rotation.y
-			if body.position.y<.06:
-				body.position.y = .06
-				body.velocity.y = 0.
+		water.place_board()
 	water.tick(dt)
 	_repair_boat(dt)
 	if body.position.y < -4. and revival<=0. and not body.swimming:

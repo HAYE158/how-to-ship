@@ -21,6 +21,17 @@ func _send(event: InputEvent) -> void:
 	Input.flush_buffered_events()
 
 
+func _shift_q() -> void:
+	for down in [true,false]:
+		var event := InputEventKey.new()
+		event.physical_keycode = KEY_Q
+		event.keycode = KEY_Q
+		event.shift_pressed = true
+		event.pressed = down
+		_send(event)
+		await physics_frame
+
+
 func _key(code: Key) -> void:
 	for down in [true,false]:
 		var event := InputEventKey.new()
@@ -215,8 +226,9 @@ func _process_sale(n: int) -> void:
 		await _go(1)
 		await _slot(game.bag.slots.find(cooked_id))
 		var before: int = ledger.points
+		# Single roast: round(6 x 1.25) = 8. No second heating here.
 		await _throw()
-		_require(ledger.points==before+10 and game.bag.drops.is_empty(),"rabbit only pays on receipt")
+		_require(ledger.points==before+8 and game.bag.drops.is_empty(),"rabbit only pays on receipt")
 		await _show("bunny")
 
 
@@ -321,10 +333,10 @@ func _battle(which: int, max_per_opening := 0) -> float:
 				print("CRAB ",mode," at ",fight.actor.position," player ",game.body.position," hp ",game.life.health)
 			# The ringed transition is dodged on foot, so no roll before the stamp.
 			var ringed_lift: bool = mode=="lift" and fight.combat.player.ringed
-			dodge_now = mode in ["tell","side","falling","leap_air","hop"] and fight.span-fight.clock<.12
+			dodge_now = mode in ["paw","tell","side","falling","leap_air","hop"] and fight.span-fight.clock<.12
 			dodge_now = dodge_now or (mode=="lift" and not ringed_lift and fight.span-fight.clock<.12)
 			var gap: float = (fight.actor.position-game.body.position).slide(Vector3.UP).length()
-			if which==0 and mode in ["run","return"]:
+			if which==0 and mode in ["run","short","return"]:
 				dodge_now = gap<3.6 and (game.body.position-fight.actor.position).dot(fight.combat.player.heading)>0.
 			if which==1:
 				# Keep a clear shot and move out of the locked meteor circle.
@@ -502,7 +514,9 @@ func _run() -> void:
 	await _pad(JOY_BUTTON_B)
 	await _key(KEY_F3)
 	await _key(KEY_E)
-	_require(game.skiff.mode==0 and not ledger.pole,"first boat locked")
+	_require(game.skiff.mode==1 and ledger.boat and not ledger.pole,"starter canoe available before pole")
+	await _shift_q()
+	_require(game.skiff.mode==0,"back to pier before collecting pole")
 	_require(is_instance_valid(game.tides.idle_badger),"natural summit spawn")
 	await _key(KEY_H)
 	await _frames(8)
@@ -521,10 +535,10 @@ func _run() -> void:
 	await _key(KEY_ESCAPE)
 	await _spot("guide")
 	await _key(KEY_ESCAPE)
-	_require(not ledger.lure and ledger.points==30,"guide no longer charges")
-	await _walk(game.SEATS[0],2.21)
+	_require(not ledger.lure and ledger.points==24,"guide no longer charges")
+	await _walk(game.SEATS[game.SHOP_SEAT],2.21)
 	await _spot("buy0")
-	_require(ledger.melee==0 and ledger.points==18,"paid bench item")
+	_require(ledger.melee==0 and ledger.points==12,"paid bench item")
 	await _go(3)
 	_require(game.duel.kind==0 and not ledger.lure,"territory encounter")
 	for i in 6000:
@@ -538,7 +552,7 @@ func _run() -> void:
 	_require(game.life.health==100. and is_instance_valid(game.tides.idle_badger),"respawn retains free retry")
 	await _go(3)
 	await _battle(0)
-	_require(ledger.key==1 and not game.state.level(),"key dropped without upgrade")
+	_require(ledger.key==1 and ledger.points==32 and not game.state.level(),"key dropped without upgrade")
 	await _boot(true)
 	_require(game.key_model.visible and ledger.key==1,"physical key persists")
 	await _go(3)
@@ -576,13 +590,13 @@ func _run() -> void:
 	await _walk(seal_pos,2.27)
 	await _show("booth")
 	await _spot("seal")
-	_require(game.bag.current_bait()==Items.Id.TIDE_SEAL and ledger.points==8,"pre-victory seal 20")
+	_require(game.bag.current_bait()==Items.Id.TIDE_SEAL and ledger.points==16,"pre-victory seal 20")
 	await _go(8)
 	await _walk(game.HUT,1.29)
 	await _aim(game.camp.wall.global_position)
 	await _show("wall")
 	await _spot("buy3")
-	_require(ledger.sidearm and ledger.rod and ledger.points==8,"one free claim and formal rod")
+	_require(ledger.sidearm and ledger.rod and ledger.points==16,"one free claim and formal rod")
 	await _go(4)
 	await _slot(0)
 	await _aim(game.tides.LAKE)
@@ -596,7 +610,7 @@ func _run() -> void:
 		await physics_frame
 	_require(not game.bag.current_bait(),"consumed on success")
 	await _battle(1)
-	_require(ledger.boat and ledger.receipt and not ledger.pass,"first boat and proof")
+	_require(ledger.boat and ledger.receipt and not ledger.pass and ledger.points==46,"first boat and proof")
 	await _go(8)
 	await _walk(game.HUT,1.29)
 	await _spot("smith")
@@ -606,18 +620,18 @@ func _run() -> void:
 	await _key(KEY_ESCAPE)
 	await _slot(game.bag.slots.find(Items.Id.PISTOL))
 	_require(game.bag.held()==Items.Id.PISTOL,"pistol equipped after smith")
-	# The last shot can empty the magazine. R then reloads before it can charge.
+	# The last shot can empty the magazine. Z then reloads before it can charge.
 	print("SMITH mag=",game.sidearm.mag," reloading=",game.sidearm.is_reloading())
 	if game.sidearm.mag==0:
 		if not game.sidearm.is_reloading():
-			await _key(KEY_R)
+			await _key(KEY_Z)
 		for tick in 120:
 			if game.sidearm.mag>0:
 				break
 			await physics_frame
 		_require(game.sidearm.mag>0 and game.tide_ready<=0.,"reload leaves tide available")
-	await _key(KEY_R)
-	_require(ledger.charm and game.tide_charge>0. and game.tide_ready>7.,"tide skill independent cooldown")
+	await _key(KEY_Z)
+	_require(ledger.charm and game.tide_ready<=0.,"no cooldown without a live pin")
 	await _key(KEY_F3)
 	await _key(KEY_E)
 	await _key(KEY_E)
@@ -635,7 +649,7 @@ func _run() -> void:
 	_require(ledger.pass and game.page=="end" and not game.state.io_issue,"departure settlement")
 	await _pick(4)
 	await _boot(true)
-	_require(ledger.pass and ledger.key==3 and ledger.caught==6 and ledger.points==8 and ledger.boat,"completed save reload")
+	_require(ledger.pass and ledger.key==3 and ledger.caught==6 and ledger.points==46 and ledger.boat,"completed save reload")
 	var seconds := .001*(Time.get_ticks_msec()-start_time)
 	if DisplayServer.get_name()!="headless":
 		var fps := (Engine.get_process_frames()-first_frame)/seconds

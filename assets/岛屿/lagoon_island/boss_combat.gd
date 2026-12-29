@@ -1,7 +1,7 @@
 extends "boss_director.gd"
 ## Live adapter. This node belongs to one IslandEncounter and owns no rewards.
 ## Damage is provisional for the first F playtest. HP and weapon power stay in IslandEncounter.
-const POWER := {"冲锋":16., "弹球":27.5, "毒刺 · 中毒":6., "横行":22., "鱼弹":5., "陨石":28., "落印":32., "水刃":22., "跃砸":24., "蹦砸":16.}
+const POWER := {"前爪横扫":16., "冲锋":16., "弹球":27.5, "毒刺 · 中毒":6., "横行":22., "鱼弹":5., "陨石":28., "落印":32., "水刃":22., "跃砸":24., "蹦砸":16.}
 const TELLS := ["meteor","side","gun","cut"]
 const STRAFE_SPEED := 3.4
 const SEED := 20261225
@@ -76,7 +76,7 @@ func _next_attack() -> void:
 		half = true
 		half_count += 1
 		cycle = 0
-		last_move = ""
+		last_move = "" if duel.kind==0 else "seal"
 		move_id = "ball" if duel.kind==0 else "seal"
 		record("半血","执行")
 		if duel.kind==0:
@@ -85,7 +85,7 @@ func _next_attack() -> void:
 			player.begin_move("seal")
 	elif duel.kind==0:
 		move_id = "ball" if half else "charge"
-		player.begin_chain()
+		player.begin_chain(true)
 	else:
 		move_id = _pick()
 		player.begin_move(move_id)
@@ -103,7 +103,7 @@ func _pick() -> String:
 	var feet: Vector3 = run.body.position
 	var dist := here.distance_to(duel._flat_player(here))
 	var weights := {}
-	if player.far:
+	if player.on_water():
 		weights = {"side":3.,"meteor":4. if half else 3.5,"gun":2.5}
 		if half:
 			weights["cut"] = 2.5
@@ -113,6 +113,8 @@ func _pick() -> String:
 		weights = {"side":3.,"meteor":4.,"gun":2.5,"cut":2.5,"hops":3. if dist<6.5 else 2.,"leap":1.}
 	else:
 		weights = {"side":3.,"meteor":3.5,"gun":2.5,"leap":1.}
+	if half and last_move!="seal":
+		weights["seal"] = 1.5
 	if weights.has(last_move):
 		weights[last_move] *= .12
 	var total := 0.

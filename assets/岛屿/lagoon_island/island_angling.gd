@@ -266,6 +266,7 @@ func _land(expected: int) -> void:
 			if moon:
 				run.skiff.caught_day = run.skiff.day
 				run.state.moonfin_day = run.skiff.day
+				run.notice("月鳍鱼上船了 · 击倒后按 E 拾取",2.4)
 			run.state.commit()
 		else:
 			run.notice("没有落脚处，渔获回到了水里")
@@ -383,9 +384,11 @@ func _remove(f: Dictionary) -> void:
 	creatures.erase(f)
 
 
-func strike(power: int,reach: float) -> bool:
+func strike(power: int,reach: float,meta := {}) -> bool:
 	if target.is_empty() or target.hp<=0 or not run.in_sight(target.node.position+Vector3.UP*.24,reach,.56):
 		return false
+	if meta.get("claw",false):
+		power = roundi(power*run.volley.strike(run,meta,target.node,target.node.position+Vector3.UP*.24,-1,target))
 	damage_catch(target,power)
 	return true
 
@@ -409,6 +412,12 @@ func _living(dt: float) -> void:
 	for f in creatures.duplicate():
 		var model: Node3D = f.node
 		if f.ship and (run.skiff.mode==2 or run.skiff.boat.sunk):
+			# A landed catch that can already be picked up becomes ordinary
+			# deck cargo when the player takes the oars. Live fish can escape.
+			if not run.skiff.boat.sunk and f.hp<=0:
+				var point: Vector3 = run.skiff.boat.clamp_deck_point(model.position,.10)
+				run.bag.spawn(f.item,point)
+				run.bag.sync()
 			_remove(f)
 			continue
 		f.clock += dt

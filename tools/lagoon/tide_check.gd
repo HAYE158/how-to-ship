@@ -92,6 +92,9 @@ func _run() -> void:
 	_require(tide.stage==tide.Stage.ROAM and game.duel.kind<0,"neutral landfall")
 	await _aim(tide.crab.position+Vector3.UP)
 	await _show("patrol")
+	# A rod casts and an empty hand punches for 8. Use the 10-damage melee provocation.
+	_require(game.bag.receive(Items.Id.FIELD_KNIFE),"equip a patrol weapon")
+	await _slot(game.bag.slots.find(Items.Id.FIELD_KNIFE))
 	await _walk(tide.crab.position,2.75)
 	await _aim(tide.crab.position+Vector3.UP)
 	await _bite()
@@ -135,11 +138,10 @@ func _run() -> void:
 	_require(tide.can_call() and not tide.crab and not game.state.crab_won,"paid departure frees encounter without a win")
 	var state = game.state
 	state.win(1)
-	_require(state.crab_won and not ledger.boat,"early victory queued")
+	_require(state.crab_won and ledger.boat and not state.crab_services(),"early victory queues smith only")
 	ledger.key = 3
-	state.unlock_boat()
 	state.commit()
 	await _boot(true)
-	_require(game.state.crab_won and ledger.boat,"unlock on upgrade persists")
+	_require(game.state.crab_won and ledger.boat and game.state.crab_services(),"smith after upgrade persists")
 	print("TIDE-CHECK ", "FAIL" if bad else "PASS")
 	quit(1 if bad else 0)

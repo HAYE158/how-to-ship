@@ -56,7 +56,18 @@ func consume(grade: int) -> void:
 	_visuals()
 
 
+func moonfin(grade: int) -> void:
+	if grade in [1,2]:
+		run.state.moon_seconds = maxf(run.state.moon_seconds,15. if grade==1 else 20.)
+
+
+func attack_speed() -> float:
+	return 1.2 if run.state.moon_seconds>0. else 1.
+
+
 func tick(dt: float) -> void:
+	if run.state.moon_seconds>0. and not run.busy() and not run.map.voyage.book.visible:
+		run.state.moon_seconds = maxf(0.,run.state.moon_seconds-dt)
 	if not poisoned():
 		return
 	if not run.busy() and not run.map.voyage.book.visible:

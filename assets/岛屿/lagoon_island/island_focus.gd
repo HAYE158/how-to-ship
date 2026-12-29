@@ -51,6 +51,11 @@ func _prune_cache() -> void:
 		_mesh_cache.erase(id)
 
 func offer(node: Node3D, at: Vector3, reach: float, radius: float, kind: String, data, label: String) -> void:
+	if run.vehicles.mounted:
+		if kind!="camp" and (run.vehicles.boosting or kind not in ["drop","animal","fish","fruit"]):
+			return
+		if kind=="camp" and data.key not in ["cook","mixed","order0","order1"]:
+			return
 	if not node.is_visible_in_tree() or node.is_queued_for_deletion():
 		return
 	if not run.controls.reachable(at,reach):

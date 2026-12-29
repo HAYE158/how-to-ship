@@ -3,6 +3,7 @@ render_mode cull_disabled, unshaded;
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform float base_y;
 uniform float phase;
+uniform bool offshore = false;
 uniform float level;
 uniform float after;
 
@@ -34,6 +35,6 @@ void fragment(){
 	col += vec3(.23,.48,.51)*join*smoothstep(.54,.68,phase)*(1.-smoothstep(.78,.87,phase));
 	float spray = step(1.,phase)*smoothstep(.26,.63,n.r+.2*ridges);
 	ALBEDO = mix(col,vec3(.81,1.12,1.23),max(foam,spray));
-	ALPHA = (.83+.15*foam)*smoothstep(.26,.44,phase)*(1.-smoothstep(.2,1.,after))
+	ALPHA = (.83+.15*foam)*(offshore ? smoothstep(.35,1.15,level) : smoothstep(.26,.44,phase))*(1.-smoothstep(.2,1.,after))
 		*smoothstep(.35,1.3,length(VERTEX));
 }

@@ -369,12 +369,18 @@ func _in_hand() -> int:
 	return slots[selected] if selected>=0 else 0
 
 
-func equip(index: int) -> void:
+func cancel_eating() -> void:
 	eating = -1.
 	_bite_sfx_played = false
 	_clear_eat_cam_dip()
 	if player != null and player.has_method("set_eat_progress"):
 		player.set_eat_progress(-1.0)
+	if hand:
+		hand.rotation.x = 0.
+
+
+func equip(index: int) -> void:
+	cancel_eating()
 	if hand:
 		hand.queue_free()
 		hand = null
@@ -423,7 +429,7 @@ func _clear_eat_cam_dip() -> void:
 
 
 func eat() -> void:
-	if eating >= 0. or (journey != null and journey.revival > 0.):
+	if eating >= 0. or (journey != null and (journey.revival > 0. or journey.vehicles.boosting)):
 		return
 	var id := _in_hand()
 	if Items.is_edible(id) and (journey != null or hand != null):
@@ -485,6 +491,8 @@ func _feed(delta: float) -> void:
 			if id==Items.Id.MEAL_ODD:
 				journey.food.consume_odd()
 			else:
+				if id==Items.Id.ROAST_MOONFIN:
+					journey.food.moonfin(journey.bag.held_heat())
 				journey.food.consume(journey.bag.held_heat())
 			journey.bag.take()
 			# The food and its immediate effects belong to the same snapshot.
@@ -617,6 +625,8 @@ func _paint() -> void:
 		if slots[i]!=0:
 			var id := slots[i]
 			var icon: Texture2D = Bar.FISH_ICON if Items.fish_tier(id)>0 else (Bar.BAIT_ICON if Items.is_shop_bait(id) else Bar.ICONS.get(id))
+			if journey and id == Items.Id.PISTOL:
+				icon = journey.bag.pistol_icon()
 			var grade: int = journey.bag.heat_at(i) if journey else 0
 			if icon:
 				var color: Color = journey.bag.Heat.TINT[grade] if grade else Items.fish_tint(id)

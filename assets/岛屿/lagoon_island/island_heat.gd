@@ -18,7 +18,7 @@ static func level(id: int, saved: int) -> int:
 
 
 static func category(id: int) -> String:
-	if id==I.ORDINARY_CRAB:
+	if id in [I.ORDINARY_CRAB,I.ROAST_FISH]:
 		return "seafood"
 	var raw = Items.ROAST.find_key(id)
 	return String(Items.ingredient_category(id if raw==null else int(raw)))

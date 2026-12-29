@@ -5,13 +5,14 @@ const BUTTONS := {
 	JOY_BUTTON_A:KEY_E, JOY_BUTTON_B:KEY_Q, JOY_BUTTON_Y:KEY_M,
 	JOY_BUTTON_LEFT_SHOULDER:KEY_CTRL,
 	JOY_BUTTON_DPAD_UP:KEY_UP, JOY_BUTTON_DPAD_DOWN:KEY_DOWN,
-	JOY_BUTTON_DPAD_LEFT:KEY_H, JOY_BUTTON_DPAD_RIGHT:KEY_Z,
+	JOY_BUTTON_DPAD_LEFT:KEY_H, JOY_BUTTON_DPAD_RIGHT:KEY_R,
 	JOY_BUTTON_START:KEY_ESCAPE, JOY_BUTTON_BACK:KEY_V, JOY_BUTTON_RIGHT_STICK:KEY_SPACE
 }
 const AXES := ["move_left","move_right","move_forward","move_back"]
 var run
 var avatar: DockhandAvatar
 var third := false
+var move_direction := Vector3.ZERO
 var vehicle_third := true
 var look := Vector2.ZERO
 var pull := 0.
@@ -49,6 +50,9 @@ func setup(controller) -> void:
 		ev.axis = JOY_AXIS_LEFT_X if i<2 else JOY_AXIS_LEFT_Y
 		ev.axis_value = -1. if i%2==0 else 1.
 		_bind(AXES[i],ev)
+		var arrow := InputEventKey.new()
+		arrow.keycode = [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN][i]
+		_bind(AXES[i],arrow)
 	for action: String in ["sprint","jump"]:
 		var button := InputEventJoypadButton.new()
 		button.device = -1
@@ -59,12 +63,12 @@ func setup(controller) -> void:
 func _bind(action: String, event: InputEvent) -> void:
 	if not InputMap.action_has_event(action,event):
 		InputMap.action_add_event(action,event)
-		axis_bindings[action] = event
+		axis_bindings[event] = action
 
 
 func _exit_tree() -> void:
-	for action in axis_bindings:
-		InputMap.action_erase_event(action,axis_bindings[action])
+	for event in axis_bindings:
+		InputMap.action_erase_event(axis_bindings[event],event)
 
 
 func adapt_event(event: InputEvent) -> InputEvent:
@@ -103,16 +107,18 @@ func adapt_event(event: InputEvent) -> InputEvent:
 		key.pressed = event.pressed
 		key.physical_keycode = mapped
 		key.keycode = mapped
+		if mapped==KEY_Q and run.skiff.mode!=0:
+			key.shift_pressed = Input.is_action_pressed("sprint")
 		return key
 	return event
 
 
 func _mode() -> int:
-	return 3 if run.ride else run.skiff.mode
+	return 3 if run.ride or run.vehicles.mounted else run.skiff.mode
 
 
 func _driving() -> bool:
-	return run.skiff.mode==2 or run.ride
+	return run.skiff.mode==2 or run.ride or run.vehicles.mounted
 
 
 func toggle() -> void:
@@ -130,7 +136,7 @@ func turn(motion: Vector2) -> void:
 
 
 func eye() -> Vector3:
-	return run.body.position+Vector3.UP*(1.62-.265*seated)
+	return run.body.position+Vector3.UP*(1.355 if run.rest>=0 else 1.62-.265*seated)
 
 
 # The crosshair picks a point in the rendered view. Check that the actual
@@ -153,13 +159,13 @@ func _follow(dt: float, external: bool, rowing: bool, speed: float) -> void:
 	var body: Player = run.body
 	seated = move_toward(seated,1. if rowing else 0.,dt*5.)
 	pull = move_toward(pull,1. if external else 0.,dt*3.6)
-	aboard = move_toward(aboard,1. if run.skiff.mode!=0 or run.ride else 0.,dt*3.6)
+	aboard = move_toward(aboard,1. if run.skiff.mode!=0 or run.ride or run.vehicles.mounted else 0.,dt*3.6)
 	var pivot := eye()
 	if run.skiff.mode!=0:
 		# Stay attached to the rendered rider instead of the next physics pose.
 		pivot += body.get_global_transform_interpolated().origin-body.global_position
 	var mix_view := smoothstep(0.,1.,pull)
-	var stride := minf(speed/3.85,1.) if not rowing and body.is_on_floor() else 0.
+	var stride := minf(speed/3.85,1.) if not _driving() and body.is_on_floor() else 0.
 	pivot.y += .026*stride*sin(run.map.elapsed*11.)*(1.-mix_view)
 	if run.skiff.mode==1 and run.duel.kind>=0:
 		pivot += camera.basis.x*run.duel.turn*sin(run.duel.lurch*PI/.48)*1.05
@@ -192,7 +198,7 @@ func _follow(dt: float, external: bool, rowing: bool, speed: float) -> void:
 
 
 func _process(dt: float) -> void:
-	if not run or run.busy() or run.map.voyage.book.visible or run.map.voyage.focus>=0:
+	if not run or (run.busy() and run.rest<0) or run.map.voyage.book.visible or run.map.voyage.focus>=0:
 		return
 	# A seat command can arrive between simulation ticks. Wait for the new
 	# rider anchor so the transition isn't calculated from the previous seat.
@@ -204,6 +210,10 @@ func _process(dt: float) -> void:
 	_follow(dt,vehicle_third if _driving() else third,run.skiff.mode==2,speed)
 
 
+func aiming() -> bool:
+	return run.elapsed<run.last_strike or run.sidearm.ads_held or run.angling.phase!=0 or run.claw.owner_id!=0 or run.claw.sweep_left>0.
+
+
 func _physics_process(dt: float) -> void:
 	if run.revival>0.:
 		return
@@ -212,14 +222,14 @@ func _physics_process(dt: float) -> void:
 	var rowing: bool = run.skiff.mode==2
 	var external := vehicle_third if _driving() else third
 	var focus: bool = run.map.voyage.focus>=0
-	if focus or run.rest>=0:
+	if focus:
 		external = false
 	var show_body := external or (not focus and arm_length>.92 and not body.first_person)
 	if show_body==body.first_person:
 		body.first_person = not show_body
 		body.apply_view_mode()
 	if run.life.hand:
-		run.life.hand.visible = body.first_person and not rowing
+		run.life.hand.visible = body.first_person and not rowing and run.rest<0 and not run.vehicles.boosting
 	if rowing:
 		var boat: Canoe = run.skiff.boat
 		body.set_rowing(boat.seat,boat.right_grip,boat.left_grip)
@@ -239,9 +249,7 @@ func _physics_process(dt: float) -> void:
 	if run.page!="" or run.bag.panel.visible or run.map.voyage.book.visible:
 		return
 	if run.rest>=0:
-		# Allow free head look (mouse & right stick) while resting on a campfire log.
-		if pad and look.length()>.18:
-			turn(look.limit_length()*Vector2(2.55,1.84)*dt)
+		# Body faces the fire while the camera orbits independently.
 		body.camera_rig.rotation.y = camera.rotation.y
 		body.pitch_pivot.rotation.x = camera.rotation.x
 		return
@@ -256,12 +264,18 @@ func _physics_process(dt: float) -> void:
 	var speed := Vector2(body.velocity.x,body.velocity.z).length()
 	if not rowing:
 		var facing := camera.rotation.y
-		if speed>.25 and external and not run.bag.held() and not run.ride:
-			facing = atan2(-body.velocity.x,-body.velocity.z)
 		body.camera_rig.rotation.y = camera.rotation.y
 		body.pitch_pivot.rotation.x = camera.rotation.x
-		body._update_locomotion_animation(speed,body.velocity.y,body.is_on_floor() or run.camp.on_crown or (run.skiff.mode==1 and run.skiff.boat.is_over_deck(body.position)))
-		avatar.rotation.y = lerp_angle(avatar.rotation.y,facing,1.-exp(-dt*14.))
+		body._update_locomotion_animation(0. if _driving() else speed,body.velocity.y,_driving() or body.is_on_floor() or run.camp.on_crown or (run.skiff.mode==1 and run.skiff.boat.is_over_deck(body.position)))
+		if run.vehicles.mounted:
+			facing = run.vehicles.bike.rotation.y
+		var attacking := aiming()
+		if external and not run.vehicles.mounted and not attacking:
+			# Same movement-facing and idle hold as the shore player.
+			if not (run.ride and run.water.beached):
+				body._update_avatar_facing(move_direction,dt)
+		else:
+			avatar.rotation.y = lerp_angle(avatar.rotation.y,facing,1.-exp(-dt*20.))
 	var fade := 0.
 	if external and camera.rotation.x<-.41:
 		for den in run.life.dens:
